@@ -17,7 +17,7 @@ local ENSPELLS = {
 }
 
 local BARSPELLS = {
-    'Barfira', 'Barblizzara', 'Baraera', 'Barstonra', 'Barthundra', 'Barwatera',
+    'None', 'Barfira', 'Barblizzara', 'Baraera', 'Barstonra', 'Barthundra', 'Barwatera',
     'Barsleepra', 'Barpoisonra', 'Barparalyzra', 'Barblindra', 'Barsilencera',
     'Barvira', 'Barpetra', 'Baramnesra',
 }
@@ -105,7 +105,13 @@ end
 
 function Job_WHM_Barspell()
     local v = S() and S().job_whm_barspell
-    return (v and v ~= '') and v or 'Barfira'
+    if not v or v == '' then return 'Barfira' end
+    return v
+end
+function Job_WHM_Barspell_Status()
+    local v = S() and S().job_whm_barspell_status
+    if not v or v == '' then return 'None' end
+    return v
 end
 
 function Job_SMN_Avatar()

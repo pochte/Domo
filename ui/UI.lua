@@ -428,7 +428,6 @@ local SECTIONS = {
               run = function() if Bump_UI_Scale then Bump_UI_Scale(0.01) end end },
             { label = 'Radius -5', run = Bump_Radius(-5), tip = Radius_Tip(-5) },
             { label = 'Radius +5', run = Bump_Radius(5),  tip = Radius_Tip(5) },
-            { label = 'Show Settings', cmd = 'show', tip = 'Print current settings and modes to chat.' },
             { label = 'Save Settings', cmd = 'save', tip = "Save this character's settings." },
         },
     },
@@ -445,10 +444,10 @@ local SECTIONS = {
         title = 'SETTINGS: party-chat permissions',
         buttons = {
             { label = 'Allowed Players', cmd = 'trust list', tip = 'Show who may use party-chat commands.' },
-            { label = 'Allow Target',  tip = 'Let your target use party-chat commands.',
-              run = With_Target('Allow Target', function(name) Run('trust add ' .. name) end) },
-            { label = 'Disallow Target', tip = 'Remove them; an empty list allows everyone.',
-              run = With_Target('Disallow Target', function(name) Run('trust remove ' .. name) end) },
+            { label = 'Add to Trusted', tip = 'Let the targeted player use party-chat commands.',
+              run = With_Target('Add to Trusted', function(name) Run('trust add ' .. name) end) },
+            { label = 'Remove Trusted', tip = 'Remove them; an empty list allows everyone.',
+              run = With_Target('Remove Trusted', function(name) Run('trust remove ' .. name) end) },
         },
     },
     {
@@ -530,6 +529,7 @@ local hover = nil                 -- button index under the mouse
 local hover_tab = nil             -- tab index under the mouse
 local pressed = nil               -- what the left button went down on
 local drag = nil                  -- { dx, dy } while dragging
+local resize_drag = nil           -- { start_x, start_y, start_scale } corner resize
 local icon_pos = { x = DEFAULT_ICON_POS.x, y = DEFAULT_ICON_POS.y }
 local icon_drag = nil             -- { dx, dy } while dragging the launcher icon
 local icon_pressed = false
@@ -831,7 +831,13 @@ local function Resolve_Job_Settings()
         end
     end
 
-    add('Job: ' .. (job ~= '' and job or '?'), 'Your current main job. Change jobs in-game to see other options.', function() end)
+    add('Job: ' .. (job ~= '' and job or '?'), 'Click to re-check your main job and reload the profile (fixes Moogle job swaps Domo missed).', function()
+            if Reload_Job_Profile then
+                Reload_Job_Profile()
+            elseif Update_Job_Profile then
+                Update_Job_Profile(true)
+            end
+        end)
 
     if job == 'BLM' or job == 'SCH' then
         local cur = (Job_BLM_Element and Job_BLM_Element()) or 'Auto'
@@ -847,9 +853,14 @@ local function Resolve_Job_Settings()
         end)
     elseif job == 'WHM' then
         local cur = (Job_WHM_Barspell and Job_WHM_Barspell()) or 'Barfira'
-        add('Barspell: ' .. cur, 'Party barspell preference.', function()
-            local n = Job_Cycle and Job_Cycle('job_whm_barspell', JobSettings_Barspells and JobSettings_Barspells() or { 'Barfira' })
-            save_note('WHM barspell: ' .. tostring(n))
+        local cur2 = (Job_WHM_Barspell_Status and Job_WHM_Barspell_Status()) or 'None'
+        add('Element Bar: ' .. cur, 'Elemental barspell. None = skip.', function()
+            local n = Job_Cycle and Job_Cycle('job_whm_barspell', JobSettings_Barspells and JobSettings_Barspells() or { 'None', 'Barfira' })
+            save_note('WHM elemental bar: ' .. tostring(n))
+        end)
+        add('Status Bar: ' .. cur2, 'Status barspell. None = skip.', function()
+            local n = Job_Cycle and Job_Cycle('job_whm_barspell_status', JobSettings_Barspells and JobSettings_Barspells() or { 'None', 'Barsleepra' })
+            save_note('WHM status bar: ' .. tostring(n))
         end)
     elseif job == 'SMN' then
         local cur = (Job_SMN_Avatar and Job_SMN_Avatar()) or 'Ifrit'
@@ -1519,6 +1530,17 @@ end
 -- used; right-click is left alone for the game. Returning true keeps the
 -- click from also reaching the game underneath the panel.
 -- The launcher icon is always interactive (even when the panel is hidden).
+
+-- Bottom-right corner hit for drag-resize (TrustSupport-style scale change).
+local RESIZE_EDGE = 14
+local function In_Resize_Corner(mx, my)
+    if not shown or minimized or not layout then return false end
+    local right = pos.x + BASE_W * scale
+    local bottom = pos.y + (layout.height or 100) * scale
+    return mx >= right - RESIZE_EDGE * scale and mx <= right + 4
+        and my >= bottom - RESIZE_EDGE * scale and my <= bottom + 4
+end
+
 windower.register_event('mouse', function(kind, x, y, delta, blocked)
     mouse_x, mouse_y = x, y
 
@@ -1573,6 +1595,24 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         return
     end
 
+    -- Corner resize (drag bottom-right): scales the whole panel like TrustSupport.
+    if resize_drag then
+        if kind == 0 then
+            local dx = x - resize_drag.start_x
+            local dy = y - resize_drag.start_y
+            local delta = (dx + dy) * 0.0015
+            scale = math.max(0.5, math.min(2.5, resize_drag.start_scale + delta))
+            Layout()
+            return true
+        elseif kind == 2 then
+            resize_drag = nil
+            Save_Pos()
+            windower.add_to_chat(2, string.format('[Domo] UI scale: %.0f%%', scale * 100))
+            return true
+        end
+        return true
+    end
+
     -- Pressing something and then moving the mouse turns into a drag, so the
     -- panel can be grabbed anywhere; a press that stays put is still a click.
     if pressed and kind == 0
@@ -1613,7 +1653,11 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         return
     end
 
-    if kind == 1 and inside then
+    if kind == 1 and (inside or In_Resize_Corner(x, y)) then
+        if In_Resize_Corner(x, y) then
+            resize_drag = { start_x = x, start_y = y, start_scale = scale }
+            return true
+        end
         if target then
             pressed = { kind = target, idx = idx, x = x, y = y }
         else

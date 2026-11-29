@@ -62,4 +62,127 @@ windower.register_event('action', function(act)
         local is_lucky = num == 11 or (lucky and num == lucky[1])
         roll_callback(name, num, is_lucky)
     end
-end)
+end)-- COR ROLL DECISIONS
+-- Lucky numbers: first value = lucky, second = unlucky (from RollTracker data).
+-- Policy (player rules):
+--   lucky (or 11)     -> stop
+--   unlucky           -> Double-Up
+--   lucky-1           -> Snake Eyes if ready, else Double-Up
+--   high / near bust  -> leave it (no Double-Up)
+--   otherwise low     -> Double-Up
+-- Bust (12)           -> stop (nothing to do)
+
+function Rolls_Lucky_Table()
+    return roll_lucky
+end
+
+-- Returns: 'stop' | 'double' | 'snake' | 'leave'
+function Rolls_Decide(name, num)
+    num = tonumber(num) or 0
+    if num <= 0 then
+        return 'stop'
+    end
+    if num == 12 then
+        return 'stop' -- bust
+    end
+    if num == 11 then
+        return 'stop' -- eleven is always lucky
+    end
+    local pair = name and roll_lucky[name]
+    local lucky = pair and pair[1]
+    local unlucky = pair and pair[2]
+    if lucky and num == lucky then
+        return 'stop'
+    end
+    if unlucky and num == unlucky then
+        return 'double'
+    end
+    if lucky and num == (lucky - 1) then
+        return 'snake' -- Snake Eyes if up; caller falls back to double
+    end
+    -- Near cap: 9+ without being lucky → leave (don't risk bust)
+    if num >= 9 then
+        return 'leave'
+    end
+    -- Low rolls: try to improve
+    if num <= 6 then
+        return 'double'
+    end
+    return 'leave'
+end
+
+-- Active COR roll state (set when we fire a Phantom Roll).
+cor_roll_pending = cor_roll_pending or nil -- { name, t }
+
+local function Can_JA(name)
+    if Can_Cast_Ability then
+        return Can_Cast_Ability(name)
+    end
+    return false
+end
+
+local function Send_JA(name)
+    windower.send_command('input /ja "' .. name .. '" <me>')
+    isBusy = (Action_Delay or 2)
+end
+
+-- Called from rolls action event for our own rolls.
+local function Cor_On_Roll_Result(name, num, is_lucky)
+    local decision = Rolls_Decide(name, num)
+    if decision == 'stop' or decision == 'leave' then
+        cor_roll_pending = nil
+        if Debug and Debug.enabled then
+            Debug.Log(string.format('COR ROLL %s = %s -> %s', tostring(name), tostring(num), decision))
+        end
+        return
+    end
+    -- Small delay so the roll animation settles.
+    coroutine.schedule(function()
+        if decision == 'snake' and Can_JA('Snake Eye') then
+            windower.add_to_chat(207, '[Domo] COR: Snake Eye on ' .. tostring(name) .. ' (' .. tostring(num) .. ')')
+            Send_JA('Snake Eye')
+            coroutine.schedule(function()
+                if Can_JA('Double-Up') then
+                    Send_JA('Double-Up')
+                end
+            end, 1.2)
+        elseif Can_JA('Double-Up') then
+            windower.add_to_chat(207, '[Domo] COR: Double-Up on ' .. tostring(name) .. ' (' .. tostring(num) .. ')')
+            Send_JA('Double-Up')
+        end
+        cor_roll_pending = nil
+    end, 0.8)
+end
+
+-- Install callback once.
+if not cor_roll_callback_installed then
+    rolls_set_callback(Cor_On_Roll_Result)
+    cor_roll_callback_installed = true
+end
+
+-- Keep preferred Phantom Rolls up (Job Settings roll 1 / roll 2).
+function COR_Roll_Tick()
+    if current_job ~= 'COR' then
+        return false
+    end
+    if (isBusy or 0) > 0 or isCasting then
+        return false
+    end
+    local player = windower.ffxi.get_player()
+    if not player or player.status == 2 or player.status == 3 then
+        return false -- dead / cutscene-ish
+    end
+    local rolls = Job_COR_Roll_Buff_Names and Job_COR_Roll_Buff_Names() or {}
+    for _, full in ipairs(rolls) do
+        if full and full ~= '' then
+            local short = full:gsub('%s*Roll%s*$', '')
+            if not (buffactive and buffactive[full]) and Can_JA(full) then
+                windower.add_to_chat(207, '[Domo] COR: rolling ' .. full)
+                Send_JA(full)
+                cor_roll_pending = { name = short, t = os.clock() }
+                return true
+            end
+        end
+    end
+    return false
+end

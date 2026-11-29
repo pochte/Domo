@@ -201,11 +201,13 @@ return moving
 end
 -- JOB PROFILE
 -- JOB PROFILE
-function Update_Job_Profile()
+-- force=true: re-read main job even if current_job matches (Moogle job change).
+function Update_Job_Profile(force)
 local player = windower.ffxi.get_player()
 if not player or not player.main_job then return end
 local job = player.main_job
-if job == current_job then return end
+if not force and job == current_job then return end
+local prev = current_job
 current_job = job
 active_profile = JOB_PROFILES[job] or JOB_PROFILES.DEFAULT
 self_buff_last_cast = {}
@@ -220,7 +222,17 @@ entrust_ability_last_success = {}
 dispel_last_cast = {}
 mob_spell_last_cast = {}
 Load_Profile_Logic(job)
-windower.add_to_chat(2, '[Domo] Main job: ' .. job)
+if force and prev and prev ~= job then
+    windower.add_to_chat(2, '[Domo] Job changed: ' .. tostring(prev) .. ' → ' .. job .. ' (profile reloaded)')
+elseif force then
+    windower.add_to_chat(2, '[Domo] Job profile reloaded: ' .. job)
+else
+    windower.add_to_chat(2, '[Domo] Main job: ' .. job)
+end
+end
+
+function Reload_Job_Profile()
+    Update_Job_Profile(true)
 end
 -- Food helpers live in Logic/FoodLogic.lua (loaded after settings).
 
@@ -270,6 +282,7 @@ selected_food = '',   -- player pick from inventory (empty = use profile default
 job_blm_element = 'Auto',
 job_rdm_enspell = 'Enthunder',
 job_whm_barspell = 'Barfira',
+job_whm_barspell_status = 'None',
 job_smn_avatar = 'Ifrit',
 job_cor_roll1 = "Fighter's",
 job_cor_roll2 = 'Chaos',
@@ -595,6 +608,10 @@ return
 end
 if command == 'save' then
 Domo_Save_Player_Settings(false)
+return
+end
+if command == 'reloadjob' or command == 'jobreload' then
+Reload_Job_Profile()
 return
 end
 if command == 'show' then
@@ -952,6 +969,7 @@ buffactive = convert_buff_list(player.buffs or {})
 if Follower_Idle and Follower_Idle() then
 -- FOLLOWER SAFETY: do nothing until the leader has started.
 elseif isBusy < 1 then
+if COR_Roll_Tick then pcall(COR_Roll_Tick) end
 pcall(Combat)
 else
 isBusy = isBusy - 1

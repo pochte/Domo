@@ -1,5 +1,122 @@
 # Domo — Patch Notes
 
+## Patch — Jobs, COR rolls, engage failsafe, docs (Nov 2026)
+
+**Focus:** stop the “stare into space” hang, Job Settings, COR auto-rolls, UI polish, autosave, and docs people will actually read.
+
+---
+
+### Highlights
+
+- **5s engage failsafe** — any job, any profile: if not engaged after 5 seconds on a committed target, walk into melee and `/attack`. Ignores broken NIN `ranged_pull` edits.
+- **Pull → melee fallback** — ranged/spell pull times out; never soft-locks on isBusy. Ninjutsu casts use `/nin`.
+- **Job Settings tab** — per-character prefs (element, enspell, barspells, COR rolls, NIN utsusemi/elements, BRD songs, SMN avatar). Auto-saved.
+- **Click Job: XXX** — force-reloads main job profile after Moogle swaps Domo missed (`//domo reloadjob` too).
+- **COR auto-rolls** — preferred Roll 1 / Roll 2 from Job Settings; lucky/11 stop, unlucky Double-Up, lucky−1 Snake Eye then Double-Up.
+- **Food tab** — inventory scan, pick food, auto-eat; continue if empty.
+- **UI** — five tabs (Controls / Trusts / Food / Job / Settings); scale via wheel, ±1%, or **drag bottom-right corner**; wider panel; Trusted labels fixed.
+- **Docs** — `ReadMe.md` + **`cheatsheet.txt`** (lazy one-pager).
+
+---
+
+### Combat / engage
+
+- `claim_id == nil` treated as unclaimed (no longer blocks or drops targets).
+- Locked but not engaged → reselect + resend `/attack` (not silent success).
+- Debug `/attack` safety gate softened: no silent drops on lock/`<t>` mismatch; reselect locked mob instead.
+- Needed buffs: one attempt per interval, then skip; never stalls the rotation.
+- Pull hard timeout aligned to ~5s; `Stop_Range` only uses pull distance while pull is active.
+
+---
+
+### Job Settings (per character)
+
+| Job | Controls |
+|-----|----------|
+| BLM / SCH | Preferred nuke element (or Auto) — wired into free/burst family |
+| RDM | Enspell |
+| WHM | Elemental bar + status bar (`None` = skip) |
+| COR | Roll 1, Roll 2, Light Shot toggle; rolls drive `needed_buffs` |
+| NIN | Utsusemi on/off; multi-select elements |
+| BRD | Up to 5 party songs (stored) |
+| SMN | Preferred avatar (stored) |
+| GEO | Info placeholders (Indi/Geo still profile-driven) |
+
+In-game edits auto-save to that character’s `data/settings.xml` (`Domo_Save_Player_Settings`). Shared `Profiles/*.lua` are not overwritten.
+
+---
+
+### COR roll decisions
+
+Lucky numbers from RollTracker data in `Logic/rolls.lua`.
+
+| Result | Action |
+|--------|--------|
+| Lucky # or 11 | Stop |
+| Unlucky # | Double-Up |
+| Lucky − 1 | Snake Eye if ready, else Double-Up |
+| ≥ 9 (not lucky) | Leave |
+| Low | Double-Up |
+| Bust (12) | Stop |
+
+`COR_Roll_Tick` keeps preferred rolls up when the buff is missing.
+
+---
+
+### UI
+
+- Tabs: **Controls · Trusts · Food · Job · Settings**
+- Removed legacy **Show Settings** button
+- **Add to Trusted** / **Remove Trusted** (was Allow/Disallow Target)
+- Settings: Skin | Reload, Scale ±, Radius ±, Save
+- Debug section kept (log on/off only; no “open folder” — Windower limitation)
+- Corner drag resize + mouse wheel + scale buttons
+- Job tab: click current job label to **Reload Job**
+
+---
+
+### Crafting (backlog only)
+
+- Folder `Logic/Crafting/` with **`README.lua` blueprint** — no runtime code.
+- Future: record one manual synth → repeat until mats run out. Not in this patch.
+
+---
+
+### Docs
+
+- **ReadMe.md** — install, features, tabs, commands, party phrases, Job Settings, combat notes
+- **cheatsheet.txt** — TL;DR + command list for people who won’t read the full ReadMe
+
+---
+
+### Suggested test checklist (this patch)
+
+1. Load Domo → icon + panel; drag bottom-right corner to scale.  
+2. Moogle job change → Job tab → click **Job: XXX** → profile matches new job.  
+3. NIN / any job: stand on a mob 5s without engage → walks in and attacks.  
+4. COR: set two rolls on Job tab → they roll; lucky stops, bad Double-Ups.  
+5. BLM Job element ≠ Auto → nukes that family.  
+6. Food tab: pick item, auto-eat on; empty bag continues.  
+7. Toggle buffs/food/mode → survives `//lua r Domo` (autosave).  
+8. Party Start → Leader line + followers assist.  
+
+---
+
+### Package notes
+
+Prefer latest combined drops over stacking every intermediate zip:
+
+| Zip / area | Role |
+|------------|------|
+| Engage failsafe + nin pull + job settings + jobs phase1 | Core logic + UI |
+| `Domo-docs.zip` | ReadMe + cheatsheet only |
+
+When packaging a full release, ship one full `Domo/` tree including `Logic/Crafting/README.lua`, updated `ReadMe.md`, and `cheatsheet.txt`.
+
+---
+
+## Prior notes (combat reliability / group / launcher)
+
 **Build focus:** combat reliability, group coordination, UI polish, and cleanup after the stalled Claude merge.  
 **Baseline:** Claude’s `Domo-current` working copy (TargetLogic split + CampLogic).
 

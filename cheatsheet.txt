@@ -1,0 +1,135 @@
+================================================================================
+  DOMO — CHEATSHEET (lazy edition)
+  Domo arigato, Mr. Roboto.
+================================================================================
+
+TL;DR
+-----
+Domo is a Windower FFXI farming bot. It hunts, fights, buffs, cures, uses
+Trusts, and coordinates multi-box via party chat.
+
+  Leader   = auto-hunt + on Start says "I'm the Leader" (others follow)
+  Follower = assist the leader; idle until they start
+  Semi-Auto= YOU engage; Domo only fights after that
+
+Click the Domo face icon to open the UI.
+Tabs: Controls | Trusts | Food | Job | Settings
+
+Load:   //lua load Domo
+Start:  //domo start     (or UI Start / party "start")
+Stop:   //domo stop
+
+
+QUICK COMMANDS  (all start with //domo)
+--------------------------------------
+start / stop              Run or stop Domo
+reload                    Reload the addon
+reloadjob                 Force job profile refresh (after Moogle)
+save                      Save this character's settings
+show                      Print modes/settings to chat
+debug on|off              Debug log file
+
+leader                    Auto-hunt mode
+follower [name|<t>]       Assist mode
+semiauto                  You engage; Domo fights after
+
+autotarget on|off         Leader hunting toggle
+target "Mob Name"         Lock a monster name
+fight                     Lock current target as fight name
+range 25                  Hunting radius (yalms)
+camp                      Set camp / camp mode
+stuck                     Emergency regroup on leader
+
+buffs on|off
+cure on|off
+rest on|off
+food on|off|list|clear|"Item Name"
+
+burstmode / freenuke      Nuke mode
+chainmode / openmode / partychain   WS skillchain mode
+
+retrust                   Refresh trust list
+addtrust "Trust Name"     Remember a trust name
+tnl                       Session EXP/CP/kills/hour
+
+join <name> / join cancel
+inv <name>
+sync <name> / sync off
+trust add|remove|list|clear <name>
+phrase / setphrase your secret words
+party start               Run a party phrase on this char only
+
+ui / ui show / ui hide / ui reset
+ui skin ffxi|ffxiv
+
+
+PARTY CHAT  (say the whole line; trusted only — empty list = everyone)
+----------------------------------------------------------------------
+start          Everyone resume; followers regroup on leader
+stop           Stop + print what ran out + final stats
+hold           Pause pulls until next start
+tnl            Print session stats
+go home        Warp out, stop, stats
+trust dismiss Name
+trust summon Name
+
+Legacy: reset / rebuff / regroup / resume  →  all mean "start"
+
+Tell join phrase (default):  chicken nuggets
+  Change:  //domo setphrase something private
+
+
+UI TABS
+-------
+Controls   Start Stop Hold Stats GoHome | buffs/cure/rest | modes | target
+Trusts     Dismiss party trusts; summon names Domo has SEEN while running
+Food       Pick inventory food; auto-eat on/off
+Job        Job-specific options; click "Job: XXX" to reload after Moogle
+Settings   Skin, UI scale, radius, save, reload, trusted, phrase, debug
+
+
+JOB SETTINGS (per character — auto-saved)
+-----------------------------------------
+BLM/SCH   Element preference (or Auto)
+RDM       Enspell
+WHM       Element bar + status bar (None = skip)
+COR       Roll 1, Roll 2, Light Shot on/off
+NIN       Utsusemi on/off + multi-element select
+BRD       Up to 5 party songs
+SMN       Preferred avatar
+GEO       Mostly automatic (Indi/Geo/luopan)
+
+
+COR ROLLS (automatic)
+---------------------
+Keeps your two preferred rolls up.
+  Lucky # or 11     → stop
+  Unlucky #         → Double-Up
+  Lucky − 1         → Snake Eye (if ready) then Double-Up
+  High (9+)         → leave it
+  Low               → Double-Up
+
+
+COMBAT SAFETY (why it used to stare)
+------------------------------------
+Missing buffs / food / pull → one try, then continue (never freeze).
+5 seconds no engage → walk up and /attack anyway.
+Ranged pull fails → fall through to melee.
+
+
+UI SCALE
+--------
+Mouse wheel on panel, Settings ±1%, or drag the bottom-right corner.
+
+
+FILES YOU CARE ABOUT
+--------------------
+Profiles/JOB.lua     Shared job defaults (don't edit per-player chaos)
+data/settings.xml    YOUR character defaults (Job Settings, toggles, food)
+data/known_trusts.txt Trusts Domo has seen summoned
+data/trusted_players.txt  Who may use party chat commands
+Logic/Crafting/      Future craft bot — blueprint only, not live
+
+
+THAT'S IT. Click icon → Start. Go make tea.
+================================================================================
