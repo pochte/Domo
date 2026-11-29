@@ -91,48 +91,40 @@ tostring(combat_locked_target_id)
 )
 Clear_Combat_Target()
 else
--- Retry an engage that may have been ignored while
--- casting. Restore the locked target if necessary;
--- never attack whichever mob happens to be <t>.
+-- Pre-engage: retry, then at 5s force melee smack (any job / any profile).
 local now = os.clock()
 local lock_age = combat_lock_time
-and (now - combat_lock_time)
-or 0
-if lock_age > 10 then
-Debug.Log(
-'>>> ENGAGE NEVER STARTED - GIVING UP <<< target=' ..
-tostring(combat_locked_target_id)
-)
-unattackable_until[combat_locked_target_id] =
-now + 15
-Clear_Combat_Target()
+    and (now - combat_lock_time)
+    or 0
+local failsafe = (ENGAGE_FAILSAFE_SEC or 5)
+if lock_age >= failsafe and Force_Melee_Smack then
+    Force_Melee_Smack(locked)
 elseif lock_age >= 2
-and not isCasting
-and now - (engage_retry_time or 0) >= 2
+    and not isCasting
+    and now - (engage_retry_time or 0) >= 2
 then
-engage_retry_time = now
-local cur =
-windower.ffxi.get_mob_by_target('t')
-if not cur or cur.id ~= locked.id then
-Debug.Log(
-'>>> RESTORING LOCKED TARGET <<< target=' ..
-tostring(locked.id)
-)
-Select_Target_By_Id(locked)
-else
-local dist = locked.distance
-and math.sqrt(locked.distance)
-if dist
-and dist <= Stop_Range(locked) + 1
-then
-Debug.Log(
-'>>> RESENDING /attack on <<< target=' ..
-tostring(locked.id)
-)
-windower.send_command('input /attack on')
+    engage_retry_time = now
+    local cur = windower.ffxi.get_mob_by_target('t')
+    if not cur or cur.id ~= locked.id then
+        Debug.Log(
+            '>>> RESTORING LOCKED TARGET <<< target=' ..
+            tostring(locked.id)
+        )
+        Select_Target_By_Id(locked)
+    else
+        local dist = locked.distance and math.sqrt(locked.distance)
+        if dist and dist <= ((Stop_Range and Stop_Range(locked)) or 3) + 1 then
+            Debug.Log(
+                '>>> RESENDING /attack on <<< target=' ..
+                tostring(locked.id)
+            )
+            windower.send_command('input /attack on')
+        elseif dist and dist > 3.5 then
+            windower.ffxi.follow(locked.index)
+        end
+    end
 end
-end
-end
+-- No longer bench the mob after 10s — keep trying melee instead.
 end
 end
 coroutine.sleep(0.1)
@@ -187,6 +179,26 @@ support_return_target_id = nil
 end
 elseif support_return_target_id and target and target.id == support_return_target_id then
 support_return_target_id = nil
+end
+-- 5s engage failsafe for managed targets that never got a combat lock
+-- (e.g. pull path stuck without Engage_Target committing).
+if player and player.status ~= 1 and managed_target_id and Force_Melee_Smack then
+    local mid = managed_target_id
+    local now = os.clock()
+    if engage_failsafe_id ~= mid then
+        engage_failsafe_id = mid
+        engage_failsafe_since = now
+    elseif engage_failsafe_since
+        and (now - engage_failsafe_since) >= (ENGAGE_FAILSAFE_SEC or 5)
+    then
+        local mob = windower.ffxi.get_mob_by_id(mid)
+        if mob and mob.valid_target and type(mob.hpp) == 'number' and mob.hpp > 0 then
+            Force_Melee_Smack(mob)
+        else
+            engage_failsafe_since = nil
+            engage_failsafe_id = nil
+        end
+    end
 end
 end
 end

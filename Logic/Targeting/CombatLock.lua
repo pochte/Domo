@@ -14,6 +14,8 @@ pending_target_time = 0
 engage_sent_target_id = nil
 combat_lock_time = nil
 combat_started = false
+engage_failsafe_since = nil
+engage_failsafe_id = nil
 if Camp_Fight_Complete then
 Camp_Fight_Complete()
 end

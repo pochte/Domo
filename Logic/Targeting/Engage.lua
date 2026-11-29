@@ -69,7 +69,7 @@ function Try_Ranged_Pull(mob, distance)
     local info = pull_attempts[mob.id] or { count = 0, last = 0, started = now }
     local max_tries = rp.max_tries or 3
     local retry = rp.retry or 6
-    local hard_timeout = rp.timeout or 20
+    local hard_timeout = rp.timeout or (ENGAGE_FAILSAFE_SEC or 5)
 
     -- Hard timeout from first attempt: always fall through to melee.
     if info.started and (now - info.started) >= hard_timeout then
@@ -145,6 +145,67 @@ function Try_Ranged_Pull(mob, distance)
     end
     pull_attempts[mob.id] = info
     isBusy = Action_Delay or 2
+    return true
+end
+
+-- UNIVERSAL FAILSAFE (any job, ignores profile pull settings)
+-- Walk into melee and /attack. Called when we have sat on a target for
+-- ENGAGE_FAILSAFE_SEC without entering combat — stops NIN/profile pull
+-- edits from leaving a character staring forever.
+function Force_Melee_Smack(mob)
+    if not mob or not mob.id then
+        return false
+    end
+    local player = windower.ffxi.get_player()
+    if not player then
+        return false
+    end
+    if player.status == 1 then
+        engage_failsafe_since = nil
+        engage_failsafe_id = nil
+        return true
+    end
+    -- Kill any in-progress pull so Stop_Range becomes melee distance.
+    if pull_attempts then
+        pull_attempts[mob.id] = nil
+    end
+    if Mode_May_Engage and not Mode_May_Engage() then
+        return false
+    end
+    if Targeting_Paused and Targeting_Paused() then
+        return false
+    end
+
+    local cur = windower.ffxi.get_mob_by_target('t')
+    if not cur or cur.id ~= mob.id then
+        Debug.Target('FAILSAFE RESELECT', mob)
+        if Select_Target then
+            Select_Target(mob)
+        end
+        return false
+    end
+
+    local dist = type(mob.distance) == 'number' and math.sqrt(mob.distance) or 99
+    if dist > 3.5 then
+        Debug.Target('FAILSAFE APPROACH MELEE', mob)
+        windower.ffxi.follow(mob.index)
+        return false
+    end
+
+    windower.ffxi.follow(0)
+    combat_locked_target_id = mob.id
+    managed_target_id = mob.id
+    engage_sent_target_id = mob.id
+    if not combat_lock_time then
+        combat_lock_time = os.clock()
+    end
+    combat_started = false
+    Debug.Log('>>> FAILSAFE /attack on (5s no engage) <<< id=' .. tostring(mob.id))
+    windower.send_command('input /attack on')
+    if not lockon_done then
+        windower.send_command('input /lockon')
+        lockon_done = true
+    end
     return true
 end
 

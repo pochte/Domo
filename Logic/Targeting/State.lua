@@ -20,6 +20,12 @@ combat_lock_time = combat_lock_time or nil
 -- True only after FFXI has actually reported status == 1
 -- for the currently committed combat target.
 combat_started = combat_started or false
+-- Universal engage failsafe: os.clock() when we first committed to a mob
+-- without being engaged. After ENGAGE_FAILSAFE_SEC, force melee + /attack
+-- regardless of profile ranged_pull / job settings.
+engage_failsafe_since = engage_failsafe_since or nil
+engage_failsafe_id = engage_failsafe_id or nil
+ENGAGE_FAILSAFE_SEC = 5
 
 -- COMBAT DAMAGE WATCH
 last_party_damage_to_target = nil
