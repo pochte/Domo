@@ -34,7 +34,8 @@ local BASE_W = 320
 local TITLE_X, TITLE_Y, TITLE_H = 12, 8, 26
 local STRIP_Y, STRIP_W, STRIP_H = 36, 296, 8
 local HEADER_H, HEADER_GAP, SECTION_GAP = 18, 6, 6
-local TAB_H, TAB_W, TAB_GAP = 22, 72, 4   -- four short-name tabs fit BASE_W
+local TAB_H, TAB_W, TAB_GAP = 22, 58, 3   -- five tabs fit BASE_W
+local JOB_SETTING_SLOTS = 24
 local MIN_H = 58                  -- height when minimized
 local BTN_W, BTN_H = 142, 22
 local COL_X = { 12, 166 }
@@ -52,12 +53,13 @@ local ICON_SIZE = 48                  -- on-screen size of the Domo launcher ico
 local DRAG_THRESHOLD = 4
 local TIP_DELAY, TIP_WRAP, TIP_SIZE = 0.35, 38, 11
 
--- Short tab labels so four tabs fit without stacking on each other.
-local TABS = { 'Controls', 'Trusts', 'Food', 'Settings' }
+-- Five tabs: slightly narrower pills.
+local TABS = { 'Controls', 'Trusts', 'Food', 'Job', 'Settings' }
 local TAB_TIPS = {
     'Everyday controls for this character and the party.',
     'Party Trust Control: ask the party leader to summon or dismiss trusts.',
     'Pick a food from inventory; Domo keeps eating it until you change or turn food off.',
+    'Job Settings: element, enspell, songs, rolls, avatar — depends on your current job.',
     'Domo settings: skin, UI scale, hunting radius, debug, save, reload and permissions.',
 }
 
@@ -409,6 +411,12 @@ local SECTIONS = {
     },
     {
         tab = 4,
+        title = 'JOB SETTINGS (this character)',
+        job_settings = true,
+        buttons = {},
+    },
+    {
+        tab = 5,
         title = 'SETTINGS: Domo',
         buttons = {
             -- 2-col rows: Skin | Reload, Scale-/+, Radius-/+, Show | Save
@@ -425,7 +433,7 @@ local SECTIONS = {
         },
     },
     {
-        tab = 4,
+        tab = 5,
         title = 'SETTINGS: Debug',
         buttons = {
             { label = 'Debug Log', On_Off('debug', function() return Debug and Debug.enabled end),
@@ -433,7 +441,7 @@ local SECTIONS = {
         },
     },
     {
-        tab = 4,
+        tab = 5,
         title = 'SETTINGS: party-chat permissions',
         buttons = {
             { label = 'Allowed Players', cmd = 'trust list', tip = 'Show who may use party-chat commands.' },
@@ -444,7 +452,7 @@ local SECTIONS = {
         },
     },
     {
-        tab = 4,
+        tab = 5,
         title = 'PHRASE SETTING: invite command',
         buttons = {
             { label = 'Current Phrase', tip = 'Show the secret join phrase and how to change it.',
@@ -475,6 +483,16 @@ for _, sec in ipairs(SECTIONS) do
                 food_slot = true,
                 hidden = true,
                 tip = 'Click to select this food. Domo will keep eating it.',
+            }
+        end
+    elseif sec.job_settings then
+        for _ = 1, JOB_SETTING_SLOTS do
+            sec.buttons[#sec.buttons + 1] = {
+                label = '',
+                slot = true,
+                job_slot = true,
+                hidden = true,
+                tip = '',
             }
         end
     end
@@ -793,6 +811,144 @@ local function Resolve_Trust_Slots()
         end
     end
     -- Slot visibility changed: re-measure tallest tab so frame stays stable.
+    fixed_panel_height = nil
+end
+
+
+-- Fill Job Settings tab from current_job + JobSettings.lua helpers.
+local function Resolve_Job_Settings()
+    local job = tostring(current_job or (windower.ffxi.get_player() and windower.ffxi.get_player().main_job) or '')
+    local entries = {}
+    local function add(label, tip, run, active)
+        entries[#entries + 1] = { label = label, tip = tip, run = run, active = active }
+    end
+    local function save_note(msg)
+        windower.add_to_chat(3, '[Domo] ' .. msg)
+        if Domo_Save_Player_Settings then
+            Domo_Save_Player_Settings(true)
+        elseif config and settings and windower.ffxi.get_player() then
+            pcall(config.save, settings, windower.ffxi.get_player().name)
+        end
+    end
+
+    add('Job: ' .. (job ~= '' and job or '?'), 'Your current main job. Change jobs in-game to see other options.', function() end)
+
+    if job == 'BLM' or job == 'SCH' then
+        local cur = (Job_BLM_Element and Job_BLM_Element()) or 'Auto'
+        add('Element: ' .. cur, 'Preferred nuke element. Auto = weakness table.', function()
+            local n = Job_Cycle and Job_Cycle('job_blm_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
+            save_note('BLM element: ' .. tostring(n))
+        end)
+    elseif job == 'RDM' then
+        local cur = (Job_RDM_Enspell and Job_RDM_Enspell()) or 'Enthunder'
+        add('Enspell: ' .. cur, 'Enspell Domo maintains on you.', function()
+            local n = Job_Cycle and Job_Cycle('job_rdm_enspell', JobSettings_Enspells and JobSettings_Enspells() or { 'Enthunder' })
+            save_note('RDM enspell: ' .. tostring(n))
+        end)
+    elseif job == 'WHM' then
+        local cur = (Job_WHM_Barspell and Job_WHM_Barspell()) or 'Barfira'
+        add('Barspell: ' .. cur, 'Party barspell preference.', function()
+            local n = Job_Cycle and Job_Cycle('job_whm_barspell', JobSettings_Barspells and JobSettings_Barspells() or { 'Barfira' })
+            save_note('WHM barspell: ' .. tostring(n))
+        end)
+    elseif job == 'SMN' then
+        local cur = (Job_SMN_Avatar and Job_SMN_Avatar()) or 'Ifrit'
+        add('Avatar: ' .. cur, 'Preferred avatar (smn_logic).', function()
+            local n = Job_Cycle and Job_Cycle('job_smn_avatar', JobSettings_Avatars and JobSettings_Avatars() or { 'Ifrit' })
+            save_note('SMN avatar: ' .. tostring(n))
+        end)
+    elseif job == 'COR' then
+        local r1 = (Job_COR_Roll1 and Job_COR_Roll1()) or "Fighter's"
+        local r2 = (Job_COR_Roll2 and Job_COR_Roll2()) or 'Chaos'
+        add('Roll 1: ' .. r1, 'First Corsair roll.', function()
+            local n = Job_Cycle and Job_Cycle('job_cor_roll1', JobSettings_Cor_Rolls and JobSettings_Cor_Rolls() or { "Fighter's" })
+            save_note('COR roll 1: ' .. tostring(n))
+        end)
+        add('Roll 2: ' .. r2, 'Second Corsair roll.', function()
+            local n = Job_Cycle and Job_Cycle('job_cor_roll2', JobSettings_Cor_Rolls and JobSettings_Cor_Rolls() or { 'Chaos' })
+            save_note('COR roll 2: ' .. tostring(n))
+        end)
+        local ls = not (settings and settings.job_cor_light_shot == false)
+        add('Light Shot: ' .. (ls and 'ON' or 'OFF'), 'When a party Dia is on the mob, use Light Shot.', function()
+            if settings then
+                settings.job_cor_light_shot = not ls
+                save_note('COR Light Shot: ' .. tostring(settings.job_cor_light_shot ~= false))
+            end
+        end, function() return not (settings and settings.job_cor_light_shot == false) end)
+    elseif job == 'NIN' then
+        local utsu = not (settings and settings.job_nin_utsusemi == false)
+        add('Utsusemi: ' .. (utsu and 'ON' or 'OFF'), 'Keep shadows up; also recast under 60% HP.', function()
+            if settings then
+                settings.job_nin_utsusemi = not utsu
+                save_note('NIN Utsusemi: ' .. tostring(settings.job_nin_utsusemi ~= false))
+            end
+        end, function() return not (settings and settings.job_nin_utsusemi == false) end)
+        local selected = {}
+        if Job_NIN_Elements then
+            for _, e in ipairs(Job_NIN_Elements() or {}) do selected[e] = true end
+        end
+        for _, el in ipairs({ 'Fire', 'Blizzard', 'Aero', 'Stone', 'Thunder', 'Water' }) do
+            local on = selected[el]
+            add((on and '* ' or '') .. el, 'Toggle NIN nuke element (multi-select).', function()
+                if Job_NIN_Toggle_Element then Job_NIN_Toggle_Element(el) end
+                save_note('NIN elements: ' .. tostring(settings and settings.job_nin_elements or ''))
+            end, function()
+                if not Job_NIN_Elements then return false end
+                for _, e in ipairs(Job_NIN_Elements() or {}) do if e == el then return true end end
+                return false
+            end)
+        end
+    elseif job == 'BRD' then
+        add('Songs (max 5)', 'Toggle party songs below. Dummy songs stay on profile.', function() end)
+        local selected = {}
+        if Job_BRD_Songs then
+            for _, s in ipairs(Job_BRD_Songs() or {}) do selected[s] = true end
+        end
+        local songs = (JobSettings_Brd_Songs and JobSettings_Brd_Songs()) or {}
+        for _, song in ipairs(songs) do
+            local on = selected[song]
+            local short = #song > 14 and (song:sub(1, 13) .. '..') or song
+            add((on and '* ' or '') .. short, song, function()
+                if Job_BRD_Toggle_Song then Job_BRD_Toggle_Song(song) end
+                save_note('BRD songs updated')
+            end, function()
+                if not Job_BRD_Songs then return false end
+                for _, s in ipairs(Job_BRD_Songs() or {}) do if s == song then return true end end
+                return false
+            end)
+        end
+    elseif job == 'GEO' then
+        add('GEO auto', 'Indi-Fury / Geo-Frailty / Entrust / Refresh swap are automatic.', function() end)
+        add('Refresh <300 MP', 'Casts Indi-Refresh when MP falls below 300, back to Fury at 700.', function() end)
+    else
+        add('No job options', 'This job has no Job Settings yet.', function() end)
+    end
+
+    for _, sec in ipairs(SECTIONS) do
+        if sec.job_settings then
+            local k = 0
+            for _, b in ipairs(sec.buttons) do
+                if b.job_slot then
+                    k = k + 1
+                    local e = entries[k]
+                    if e then
+                        b.hidden = false
+                        b.label = e.label
+                        b.tip = e.tip
+                        b.run = e.run
+                        b.active = e.active
+                        b.partytext = nil
+                    else
+                        b.hidden = true
+                        b.label = ''
+                        b.tip = nil
+                        b.run = nil
+                        b.active = nil
+                    end
+                end
+            end
+        end
+    end
     fixed_panel_height = nil
 end
 
@@ -1115,6 +1271,7 @@ local function Render()
 
     Resolve_Trust_Slots()
     Resolve_Food_Slots()
+    Resolve_Job_Settings()
 
     local status, color = Status()
 

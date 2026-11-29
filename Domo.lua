@@ -267,8 +267,33 @@ cure_active = true,
 rest_active = true,
 food_active = true,   -- auto-eat the selected / profile food
 selected_food = '',   -- player pick from inventory (empty = use profile default)
+job_blm_element = 'Auto',
+job_rdm_enspell = 'Enthunder',
+job_whm_barspell = 'Barfira',
+job_smn_avatar = 'Ifrit',
+job_cor_roll1 = "Fighter's",
+job_cor_roll2 = 'Chaos',
+job_cor_light_shot = true,
+job_nin_utsusemi = true,
+job_nin_elements = '',
+job_brd_songs = "Honor March,Knight's Minne V,Valor Minuet V,Mage's Ballad III",
 }
 settings = config.load(defaults)
+
+-- Persist character settings after any in-game edit so they become this
+-- player's defaults on the next load (settings.xml for the character).
+function Domo_Save_Player_Settings(quiet)
+    local player = windower.ffxi.get_player()
+    if not player or not settings or not config then
+        return false
+    end
+    local ok = pcall(config.save, settings, player.name)
+    if ok and not quiet then
+        windower.add_to_chat(2, '[Domo] Saved defaults for ' .. player.name)
+    end
+    return ok and true or false
+end
+
 -- LOAD SHARED LOGIC MODULES
 -- TargetLogic.lua owns ALL targeting: selection, combat lock, origin/pathing,
 -- follow/target monitors, damage tracking, aggro queue, Engagement_Sync.
@@ -278,6 +303,7 @@ settings = config.load(defaults)
 -- It must load before TargetLogic.lua, which calls Debug.* everywhere.
 dofile(windower.addon_path .. 'debug/Debug.lua')
 dofile(windower.addon_path .. 'Logic/FoodLogic.lua')
+dofile(windower.addon_path .. 'Logic/JobSettings.lua')
 dofile(windower.addon_path .. 'Logic/TargetLogic.lua')
 dofile(windower.addon_path .. 'Logic/CampLogic.lua')
 dofile(windower.addon_path .. 'Logic/TrustLogic.lua')
@@ -568,10 +594,7 @@ windower.send_command('wait 0.5; lua reload Domo' .. restart)
 return
 end
 if command == 'save' then
-local player = windower.ffxi.get_player()
-if player then
-config.save(settings, player.name)
-end
+Domo_Save_Player_Settings(false)
 return
 end
 if command == 'show' then
@@ -609,20 +632,24 @@ windower.add_to_chat(3, 'Autotarget: ' .. tostring(settings.autotarget))
 if settings.semi_auto and settings.autotarget then
 windower.add_to_chat(207, '[Domo] Semi-Auto ignores autotarget. Use //domo leader to hunt automatically.')
 end
+Domo_Save_Player_Settings(true)
 return
 end
 if command == 'target' then
 settings.target = args[2] or ''
+Domo_Save_Player_Settings(true)
 return
 end
 if command == 'buffs' then
 settings.buffs_active = (args[2] ~= 'off')
 windower.add_to_chat(3, 'Buffs: ' .. tostring(settings.buffs_active))
+Domo_Save_Player_Settings(true)
 return
 end
 if command == 'cure' then
 settings.cure_active = (args[2] ~= 'off')
 windower.add_to_chat(3, 'Auto Cure: ' .. tostring(settings.cure_active))
+Domo_Save_Player_Settings(true)
 return
 end
 -- Food: on|off | clear | list | <item name>
@@ -631,11 +658,13 @@ if command == 'food' then
     if sub == 'on' or sub == 'off' then
         settings.food_active = (sub == 'on')
         windower.add_to_chat(3, '[Domo] Food: ' .. tostring(settings.food_active))
+        Domo_Save_Player_Settings(true)
         return
     end
     if sub == 'clear' or sub == 'default' then
         settings.selected_food = ''
         windower.add_to_chat(3, '[Domo] Food selection cleared — using profile default.')
+        Domo_Save_Player_Settings(true)
         return
     end
     if sub == 'list' or sub == '' then
@@ -663,6 +692,7 @@ if command == 'food' then
         settings.selected_food = name
         settings.food_active = true
         windower.add_to_chat(3, '[Domo] Will eat: ' .. name)
+        Domo_Save_Player_Settings(true)
     else
         windower.add_to_chat(167, '[Domo] //domo food on|off|list|clear|"Item Name"')
     end
@@ -721,6 +751,7 @@ if command == 'leader' then
 settings.assist = ''
 settings.semi_auto = false
 settings.autotarget = true
+Domo_Save_Player_Settings(true)
 -- Force leader hunting: clear stale assist-only targeting so Targeting()
 -- falls through to the autotarget branch.
 if not combat_locked_target_id then
@@ -742,6 +773,7 @@ if command == 'semiauto' then
 settings.semi_auto = true
 settings.assist = ''
 settings.autotarget = false
+Domo_Save_Player_Settings(true)
 -- Let go of leader/follower targeting, but never disturb an established fight.
 local player = windower.ffxi.get_player()
 if not combat_locked_target_id
@@ -804,6 +836,7 @@ if command == 'follower' then
     settings.assist = name
     settings.semi_auto = false
     settings.autotarget = false
+    Domo_Save_Player_Settings(true)
 
     -- Clear stale leader-mode targeting, but never disturb
     -- an established fight.
@@ -858,6 +891,7 @@ end
 if command == 'rest' then
 settings.rest_active = (args[2] ~= 'off')
 windower.add_to_chat(3, 'Rest: ' .. tostring(settings.rest_active))
+Domo_Save_Player_Settings(true)
 return
 end
 if command == 'retrust' then
