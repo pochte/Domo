@@ -11,7 +11,7 @@ JOB_PROFILES.BLM = {
 	haste_active = false,
 	self_buffs = {
 		{ name = 'Klimaform', interval = 3.2 },
-		{ name = 'Windstorm', interval = 3.2 },
+		{ name = 'Firestorm', interval = 3.2 },
 	},
 
 	-- DEFENSIVE ABILITIES

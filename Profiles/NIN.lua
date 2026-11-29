@@ -11,6 +11,12 @@ JOB_PROFILES.NIN = {
 	self_buffs = {
 		{ name = 'Kakka: Ichi', interval = 5 },
 	},
+			needed_buffs = {
+		'Berserk',
+		'Aggressor',
+		'Yonin',
+		'Issekigan',
+	},
 	magic_burst = true,
 	burst_spells = {
 		Fire     = { 'Katon: San', 'Katon: Ni', 'Katon: Ichi' },
@@ -23,7 +29,7 @@ JOB_PROFILES.NIN = {
 		Darkness = { 'Hyoton: San', 'Hyoton: Ni', 'Hyoton: Ichi' },
 	},
 	ws_sc_starter = {
-		'Blade: Ten',
+		'Blade: Chi',
 		2000
 	},
 	ws_sc_closers = {
@@ -33,9 +39,9 @@ JOB_PROFILES.NIN = {
 	-- the window ends, so it repeats. //domo openmode uses the starter and
 	-- closers above instead.
 	ws_sc_chain = {
-		{ 'Blade: Shun', 1000 },
+		{ 'Blade: Chi', 1000 },
 		{ 'Blade: Kamu', 1000 },
-		{ 'Blade: Shun', 1000 },
+		{ 'Blade: Chi', 1000 },
 	},
-	food = 'Soy Ramen',
+	food = 'Hydra Kofte',
 }

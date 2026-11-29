@@ -6,6 +6,16 @@
         <buffs_active>true</buffs_active>
         <cure_active>true</cure_active>
         <food_active>true</food_active>
+        <job_blm_element>Auto</job_blm_element>
+        <job_brd_songs>Honor March,Knight&apos;s Minne V,Valor Minuet V,Mage&apos;s Ballad III</job_brd_songs>
+        <job_cor_light_shot>true</job_cor_light_shot>
+        <job_cor_roll1>Fighter&apos;s</job_cor_roll1>
+        <job_cor_roll2>Chaos</job_cor_roll2>
+        <job_nin_elements />
+        <job_nin_utsusemi>true</job_nin_utsusemi>
+        <job_rdm_enspell>Enthunder</job_rdm_enspell>
+        <job_smn_avatar>Ifrit</job_smn_avatar>
+        <job_whm_barspell>Barfira</job_whm_barspell>
         <rest_active>true</rest_active>
         <selected_food />
         <semi_auto>false</semi_auto>
@@ -21,9 +31,14 @@
     <baelfire>
         <assist>norrec</assist>
         <autotarget>true</autotarget>
+        <job_blm_element>Fire</job_blm_element>
+        <job_whm_barspell>Barblizzara</job_whm_barspell>
         <target>rank eft</target>
     </baelfire>
     <ullona>
         <autotarget>true</autotarget>
+        <job_blm_element>Fire</job_blm_element>
+        <job_whm_barspell>Barblizzara</job_whm_barspell>
+        <target>Locus Tomb Worm</target>
     </ullona>
 </settings>
