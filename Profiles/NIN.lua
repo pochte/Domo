@@ -5,6 +5,9 @@ JOB_PROFILES.NIN = {
 	auto_engage = true,
 	use_weaponskills = true,
 	haste_active = false,
+	-- Melee by default. Avoid ranged_pull with only /ra unless this char has
+	-- a ranged weapon — failed /ra used to leave NIN staring at pull range.
+	-- Optional: ranged_pull = { spell = 'Kurayami: Ni', range = 18, max_tries = 2, engage_distance = 3 },
 	self_buffs = {
 		{ name = 'Kakka: Ichi', interval = 5 },
 	},

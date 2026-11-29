@@ -139,17 +139,32 @@ if not Debug._attack_wrapper_installed then
                 Debug.Log(string.format('[Domo ATTACK TRACE] /attack on | target=%s id=%s status=%s managed=%s locked=%s engage_sent=%s', tostring(target and target.name), tostring(target and target.id), tostring(player and player.status), tostring(managed_target_id), tostring(combat_locked_target_id), tostring(engage_sent_target_id)))
                 Debug.Log('[Domo ATTACK TRACE] CALL STACK:\n' .. debug.traceback('ATTACK ON REQUEST', 2))
             end
-            if not combat_locked_target_id then
-                if Debug.enabled then Debug.Log('[Domo ATTACK TRACE] BLOCKED /attack on -- NO COMBAT LOCK') end
-                return
-            end
-            if target and target.id and target.id ~= combat_locked_target_id then
-                if Debug.enabled then Debug.Log('[Domo ATTACK TRACE] BLOCKED /attack on -- WRONG TARGET') end
-                return
-            end
+            -- Soft safety: only hard-block when already engaged.
+            -- No lock / wrong <t> used to silent-drop /attack and leave the
+            -- character staring. Prefer reselecting the locked mob and allowing
+            -- the command through so Target_Monitor / Engage_Target can recover.
             if player and player.status == 1 then
-                if Debug.enabled then Debug.Log('[Domo ATTACK TRACE] BLOCKED /attack on -- ALREADY ENGAGED') end
+                if Debug.enabled then Debug.Log('[Domo ATTACK TRACE] SKIPPED /attack on -- ALREADY ENGAGED') end
                 return
+            end
+            if combat_locked_target_id then
+                if (not target) or (not target.id) or (target.id ~= combat_locked_target_id) then
+                    local locked = windower.ffxi.get_mob_by_id(combat_locked_target_id)
+                    if locked and locked.valid_target then
+                        if Debug.enabled then
+                            Debug.Log('[Domo ATTACK TRACE] <t> mismatch -- reselecting locked target then /attack')
+                        end
+                        if Select_Target then
+                            Select_Target(locked)
+                        elseif Select_Target_By_Id then
+                            Select_Target_By_Id(locked)
+                        end
+                    elseif Debug.enabled then
+                        Debug.Log('[Domo ATTACK TRACE] locked id gone; allowing /attack anyway')
+                    end
+                end
+            elseif Debug.enabled then
+                Debug.Log('[Domo ATTACK TRACE] /attack with no combat lock (allowed)')
             end
         end
         return Debug._original_send_command(command)

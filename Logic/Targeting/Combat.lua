@@ -157,6 +157,8 @@ local interval = rule.interval or 15
 local fm_ok = (not rule.min_finishing_moves)
 or (Finishing_Move_Count() >= rule.min_finishing_moves)
 local last_try = needed_buff_try[ability_name] or 0
+-- Missing needed buffs must never stall combat. One attempt per interval,
+-- then skip. Cooldown / no TP / no food = continue the rotation.
 if not buffactive[ability_name]
 and fm_ok
 and (os.clock() - last_try) >= interval then
@@ -170,8 +172,6 @@ windower.send_command(
 isBusy = Action_Delay
 return
 end
--- No food configured, or none left in bags: mark tried and continue.
--- Never freeze the bot waiting for food that does not exist.
 needed_buff_try[ability_name] = os.clock()
 if food_item and not (food_exhausted_notified) then
 food_exhausted_notified = true
@@ -181,16 +181,16 @@ windower.add_to_chat(207, '[Domo] No food left (' .. tostring(food_item) .. ') -
 end
 else
 local ability = res.job_abilities:with('name', ability_name)
-if ability and recasts[ability.recast_id] == 0 and Can_Cast_Ability and Can_Cast_Ability(ability_name) then
+local recast_ready = ability and recasts[ability.recast_id] == 0
+local can = recast_ready and Can_Cast_Ability and Can_Cast_Ability(ability_name)
+if can then
 needed_buff_try[ability_name] = os.clock()
 if Cast_Ability(ability_name) then
 return
 end
--- Cast was rejected (wrong state, TP, target, etc.). Timer is set so
--- we do not spam; fight continues without this buff.
+-- Cast rejected: timer set, keep fighting without this buff.
 else
--- On cooldown or unknown ability: mark the try so we skip it until
--- the interval passes instead of re-checking every tick.
+-- Cooldown, not ready, or unknown: skip until interval elapses.
 needed_buff_try[ability_name] = os.clock()
 end
 end

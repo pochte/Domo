@@ -8,11 +8,20 @@ local MELEE_ENGAGE_RANGE = 3
 local FOLLOW_CAST_RANGE = 20
 function Stop_Range(mob)
 local rp = active_profile and active_profile.ranged_pull
-if rp and mob and mob.claim_id == 0 then
-return rp.range or 20
-end
-if rp and mob and mob.claim_id ~= 0 then
-return rp.engage_distance or MELEE_ENGAGE_RANGE
+local claim = mob and mob.claim_id
+-- nil claim = unclaimed
+local unclaimed = (claim == nil or claim == 0)
+if rp and mob then
+    if unclaimed then
+        -- Stay at pull range only while a pull is still actively trying.
+        -- After give-up, close to melee so we do not /attack from 20 yalms
+        -- and stare (common NIN hang when /ra does nothing).
+        if Pull_Active and Pull_Active(mob.id) then
+            return rp.range or 20
+        end
+        return rp.engage_distance or MELEE_ENGAGE_RANGE
+    end
+    return rp.engage_distance or MELEE_ENGAGE_RANGE
 end
 if active_profile and active_profile.engage_distance then
 return active_profile.engage_distance

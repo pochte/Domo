@@ -208,9 +208,12 @@ Debug.Target('MAIN LOOP RESELECT', managed_mob)
 Select_Target(managed_mob)
 else
 local party_ids = Get_Party_Claim_Ids() or {}
-if target.claim_id ~= 0
-and target.claim_id ~= player.id
-and not party_ids[target.claim_id]
+-- nil claim_id = still unknown / treat as unclaimed (do not drop).
+local claim = target.claim_id
+if claim ~= nil
+and claim ~= 0
+and claim ~= player.id
+and not party_ids[claim]
 then
 -- Someone else claimed it. Drop it and allow a new
 -- target to be selected on a later tick.

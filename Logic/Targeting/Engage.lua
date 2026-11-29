@@ -3,74 +3,149 @@
 -- debuff target selected.
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
 
--- RANGED PULL
--- Returns true while a ranged pull is still in progress (caller should wait).
--- Returns false when ranged pull is not applicable or has given up -- caller
--- must fall through to melee Select_Target / Engage_Target.
--- After max tries (or when the pull action is unavailable), we do NOT bench
--- the mob as unattackable; we simply engage in melee instead.
+-- RANGED / SPELL PULL
+-- Returns true while a pull is still in progress (caller should wait).
+-- Returns false when pull is not applicable or has given up -- caller must
+-- fall through to melee Select_Target / Engage_Target.
+--
+-- CRITICAL: never soft-lock. If /ra or the pull spell is unavailable (NIN
+-- without a ranged weapon, tools missing, on cooldown), give up quickly and
+-- melee. Holding "return true" while isBusy/moving is what left NIN staring.
+--
+-- Profile:
+--   ranged_pull = {
+--     range = 20,
+--     max_tries = 3,
+--     retry = 6,
+--     engage_distance = 3,
+--     -- optional: spell pull instead of /ra (e.g. NIN enfeeble)
+--     spell = 'Kurayami: Ni',   -- or ability = 'Provoke'
+--   }
 pull_attempts = {}
+
+local function Pull_Gave_Up(mob_id)
+    pull_attempts[mob_id] = nil
+end
+
+function Pull_Active(mob_id)
+    local info = mob_id and pull_attempts[mob_id]
+    if not info then
+        return false
+    end
+    local rp = active_profile and active_profile.ranged_pull
+    local max_tries = (rp and rp.max_tries) or 3
+    return (info.count or 0) < max_tries
+end
+
 function Try_Ranged_Pull(mob, distance)
-local rp = active_profile and active_profile.ranged_pull
-if not rp or not mob or not mob.id then
-return false
-end
--- Ranged pulls are only for unclaimed enemies.
-if mob.claim_id ~= 0 then
-return false
-end
--- Never attempt to pull invalid, dead, or player-owned targets.
-if not mob.valid_target
-or not mob.hpp
-or mob.hpp <= 0
-then
-return false
-end
-if Is_Player_Pet and Is_Player_Pet(mob) then
-return false
-end
-if Is_Unattackable(mob.id) then
-return false
-end
-if not distance or distance > (rp.range or 20) then
-return false
-end
-windower.ffxi.follow(0)
-local current = windower.ffxi.get_mob_by_target('t')
-if not current or current.id ~= mob.id then
-Debug.Target('RANGED PULL SELECT', mob)
-Select_Target(mob)
-return true
-end
-if (isBusy or 0) > 0
-or isCasting
-or (Is_Moving and Is_Moving())
-then
-return true
-end
-local now = os.clock()
-local info = pull_attempts[mob.id] or {
-count = 0,
-last = 0
-}
-local retry = rp.retry or 6
-if now - info.last < retry then
-return true
-end
--- Out of attempts, or pull ability/weapon unavailable: fall through to melee.
--- Do not mark the mob unattackable -- that caused the "stare into space" hang.
-if info.count >= (rp.max_tries or 3) then
-Debug.Target('RANGED PULL GAVE UP - MELEE ENGAGE', mob)
-pull_attempts[mob.id] = nil
-return false
-end
-Debug.Target('RANGED PULL', mob)
-windower.send_command('input /ra <t>')
-info.count = info.count + 1
-info.last = now
-pull_attempts[mob.id] = info
-isBusy = Action_Delay
-return true
+    local rp = active_profile and active_profile.ranged_pull
+    if not rp or not mob or not mob.id then
+        return false
+    end
+
+    -- Only for unclaimed (nil or 0).
+    local claim = mob.claim_id
+    if claim ~= nil and claim ~= 0 then
+        Pull_Gave_Up(mob.id)
+        return false
+    end
+
+    if not mob.valid_target or not mob.hpp or mob.hpp <= 0 then
+        return false
+    end
+    if Is_Player_Pet and Is_Player_Pet(mob) then
+        return false
+    end
+    if Is_Unattackable(mob.id) then
+        return false
+    end
+
+    local pull_range = rp.range or 20
+    if not distance or distance > pull_range then
+        return false
+    end
+
+    local now = os.clock()
+    local info = pull_attempts[mob.id] or { count = 0, last = 0, started = now }
+    local max_tries = rp.max_tries or 3
+    local retry = rp.retry or 6
+    local hard_timeout = rp.timeout or 20
+
+    -- Hard timeout from first attempt: always fall through to melee.
+    if info.started and (now - info.started) >= hard_timeout then
+        Debug.Target('RANGED PULL TIMEOUT - MELEE ENGAGE', mob)
+        Pull_Gave_Up(mob.id)
+        return false
+    end
+    if info.count >= max_tries then
+        Debug.Target('RANGED PULL GAVE UP - MELEE ENGAGE', mob)
+        Pull_Gave_Up(mob.id)
+        return false
+    end
+
+    windower.ffxi.follow(0)
+    local current = windower.ffxi.get_mob_by_target('t')
+    if not current or current.id ~= mob.id then
+        Debug.Target('RANGED PULL SELECT', mob)
+        Select_Target(mob)
+        pull_attempts[mob.id] = info
+        return true
+    end
+
+    -- Busy/moving: wait briefly, but do not hold forever.
+    if (isBusy or 0) > 0 or isCasting or (Is_Moving and Is_Moving()) then
+        if info.last > 0 and (now - info.last) < retry then
+            return true
+        end
+        -- Been stuck idle too long while "busy" -- melee instead.
+        if info.count > 0 and (now - info.started) >= math.min(hard_timeout, retry * 2) then
+            Debug.Target('RANGED PULL STUCK BUSY - MELEE ENGAGE', mob)
+            Pull_Gave_Up(mob.id)
+            return false
+        end
+        return true
+    end
+
+    if info.last > 0 and (now - info.last) < retry then
+        return true
+    end
+
+    -- Prefer explicit spell/ability pull (NIN enfeebles, Provoke, etc.).
+    if rp.spell and rp.spell ~= '' then
+        local spell_name = rp.spell
+        local prefix = spell_name:match('^(%a+):')
+        local cmd = prefix and '/nin' or '/ma'
+        -- Ninjutsu tools: if none, skip to melee instead of staring.
+        if prefix and Has_Ninja_Tools and not Has_Ninja_Tools(spell_name) then
+            Debug.Target('RANGED PULL NO NIN TOOLS - MELEE ENGAGE', mob)
+            Pull_Gave_Up(mob.id)
+            return false
+        end
+        Debug.Target('SPELL PULL ' .. spell_name, mob)
+        windower.send_command('input ' .. cmd .. ' "' .. spell_name .. '" <t>')
+    elseif rp.ability and rp.ability ~= '' then
+        if Can_Cast_Ability and not Can_Cast_Ability(rp.ability) then
+            Debug.Target('RANGED PULL ABILITY NOT READY - MELEE ENGAGE', mob)
+            Pull_Gave_Up(mob.id)
+            return false
+        end
+        Debug.Target('ABILITY PULL ' .. rp.ability, mob)
+        windower.send_command('input /ja "' .. rp.ability .. '" <t>')
+    else
+        -- Default: ranged weapon shot. Melee-only jobs (NIN without bow) will
+        -- burn max_tries then fall through to melee.
+        Debug.Target('RANGED PULL /ra', mob)
+        windower.send_command('input /ra <t>')
+    end
+
+    info.count = (info.count or 0) + 1
+    info.last = now
+    if not info.started then
+        info.started = now
+    end
+    pull_attempts[mob.id] = info
+    isBusy = Action_Delay or 2
+    return true
 end
 
 -- NORMAL FFXI ENGAGE
@@ -127,8 +202,22 @@ end
 -- COMBAT ALREADY LOCKED
 if combat_locked_target_id then
 if combat_locked_target_id == mob.id then
-Debug.State('ENGAGE IGNORED - ALREADY LOCKED')
-return true
+    -- Same mob: if we are still not engaged, keep pushing /attack.
+    -- Returning true without attacking is what caused "staring into space".
+    local p = windower.ffxi.get_player()
+    if p and p.status == 1 then
+        Debug.State('ENGAGE IGNORED - ALREADY ENGAGED ON LOCK')
+        return true
+    end
+    local cur = windower.ffxi.get_mob_by_target('t')
+    if not cur or cur.id ~= mob.id then
+        Select_Target(mob)
+        Debug.State('ENGAGE RETRY - RESELECT LOCKED TARGET')
+        return false
+    end
+    Debug.State('ENGAGE RETRY - RESENDING /attack on LOCKED TARGET')
+    windower.send_command('input /attack on')
+    return true
 end
 Debug.Target('ENGAGE BLOCKED - DIFFERENT COMBAT LOCK', mob)
 return false
@@ -175,16 +264,18 @@ Debug.Target('BLOCKED - MARKED UNATTACKABLE', mob)
 return false
 end
 -- CLAIMED BY SOMEONE ELSE
+-- claim_id nil is treated as unclaimed (0). Blocking on nil caused the
+-- bot to stand in front of a mob forever ("staring into space").
 local claim_id = mob.claim_id
+if claim_id == nil then
+    claim_id = 0
+end
 local party_ids = Get_Party_Claim_Ids()
-if claim_id == nil
-or (
-claim_id ~= 0
-and claim_id ~= player.id
-and not (party_ids and party_ids[claim_id])
-)
+if claim_id ~= 0
+    and claim_id ~= player.id
+    and not (party_ids and party_ids[claim_id])
 then
-Debug.Target('ENGAGE BLOCKED - CLAIMED BY SOMEONE ELSE OR UNKNOWN CLAIM', mob)
+Debug.Target('ENGAGE BLOCKED - CLAIMED BY SOMEONE ELSE', mob)
 return false
 end
 -- CAMP MODE ENGAGEMENT GATE

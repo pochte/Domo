@@ -229,6 +229,14 @@ function Can_Cast_Ability(ability_name)
         and not isCasting
         and isBusy == 0
 end
+-- Ninjutsu (Katon:, Kakka:, etc.) must use /nin, not /ma.
+local function Spell_Command_Prefix(spell_name)
+    if tostring(spell_name or ''):match('^%a+:') then
+        return '/nin'
+    end
+    return '/ma'
+end
+
 function Cast_Spell(spell_name)
     local spell = res.spells:with('name', spell_name)
     if not spell then return false end
@@ -237,8 +245,9 @@ function Cast_Spell(spell_name)
     if recasts[spell.id] ~= 0 or isCasting or isBusy > 0 then
         return false
     end
+    local cmd = Spell_Command_Prefix(spell_name)
     windower.send_command(
-        'input /ma "' .. spell_name .. '" <t>'
+        'input ' .. cmd .. ' "' .. spell_name .. '" <t>'
     )
     isBusy = Action_Delay
     return true
@@ -258,8 +267,9 @@ function Cast_Spell_On(spell_name, target)
     then
         return false
     end
+    local cmd = Spell_Command_Prefix(spell_name)
     windower.send_command(
-        'input /ma "' .. spell_name .. '" ' .. target
+        'input ' .. cmd .. ' "' .. spell_name .. '" ' .. target
     )
     isBusy = Action_Delay
     return true
