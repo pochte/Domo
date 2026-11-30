@@ -290,6 +290,8 @@ job_cor_light_shot = true,
 job_nin_utsusemi = true,
 job_nin_elements = '',
 job_brd_songs = "Honor March,Knight's Minne V,Valor Minuet V,Mage's Ballad III",
+mage_engage = false,  -- nukers: engage + TP weaponskills
+aoe_mode = false,     -- AOE nukes + AOE weaponskills
 }
 settings = config.load(defaults)
 
@@ -918,6 +920,20 @@ end
 if command == 'burstmode' then
 Update_Job_Profile()
 Set_Nuke_Mode('burst')
+return
+end
+if command == 'engage' or command == 'mageengage' then
+local on = args[2] ~= 'off'
+settings.mage_engage = on
+if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+windower.add_to_chat(3, '[Domo] Mage engage (TP): ' .. tostring(on))
+return
+end
+if command == 'aoe' then
+local on = args[2] ~= 'off'
+settings.aoe_mode = on
+if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+windower.add_to_chat(3, '[Domo] AOE mode: ' .. tostring(on))
 return
 end
 if command == 'freenuke' then

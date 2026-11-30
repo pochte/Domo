@@ -6,12 +6,16 @@ JOB_PROFILES.BLM = {
 	-- MELEE
 	auto_engage = false,
 	use_weaponskills = false,
+	-- Close-only example (enable use_weaponskills + set closers):
+	-- ws_close_only = true,
+	-- ws_sc_starter = false,
+	-- ws_sc_closers = { "Black Halo" },
 
 	-- SUPPORT
 	haste_active = false,
 	self_buffs = {
 		{ name = 'Klimaform', interval = 3.2 },
-		{ name = 'Firestorm', interval = 3.2 },
+		{ name = 'Windstorm', interval = 3.2 },
 	},
 
 	-- DEFENSIVE ABILITIES

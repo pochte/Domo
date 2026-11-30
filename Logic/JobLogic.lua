@@ -86,11 +86,23 @@ local function Open_Pair_From_Chain()
 end
 -- { name, min_tp } for the opening weaponskill.
 function Get_WS_Starter()
+    local p = active_profile
+    -- Close-only profiles: never open a skillchain.
+    -- ws_sc_starter = false  OR  ws_close_only = true  OR  starter omitted with closers set.
+    if p then
+        if p.ws_close_only or p.ws_sc_starter == false then
+            return nil
+        end
+    end
     local chain = Get_WS_Chain() or Open_Pair_From_Chain()
     if chain then
         return chain[1]
     end
-    local starter = active_profile and active_profile.ws_sc_starter or ws_sc_starter
+    local starter = (p and p.ws_sc_starter) or ws_sc_starter
+    -- Explicit empty / false already handled; nil with only closers = close-only.
+    if starter == nil and p and p.ws_sc_closers and not p.ws_sc_chain then
+        return nil
+    end
     if starter and starter[1] and starter[2] == nil then
         return { starter[1], 1000 }
     end
@@ -102,6 +114,84 @@ function Get_WS_Closers()
         return { (pair[2] or pair[1])[1] }
     end
     return active_profile and active_profile.ws_sc_closers or ws_sc_closers
+end
+
+-- True if main or sub is Scholar (storm spells).
+function Has_Scholar()
+    local player = windower.ffxi.get_player()
+    if not player then return false end
+    return player.main_job == 'SCH' or player.sub_job == 'SCH'
+end
+
+-- Learned weaponskill?
+local function Knows_WS(name)
+    if not name then return false end
+    local player = windower.ffxi.get_player()
+    if not player or not player.weaponskills then return false end
+    local ws = res.weapon_skills and res.weapon_skills:with('en', name)
+    if not ws then return false end
+    return player.weaponskills[ws.id] and true or false
+end
+
+-- Club (single): Black Halo > Hexa Strike > Judgement
+-- Staff (single): Myrkr > Spirit Taker
+-- Club AOE: Flash Nova > Realmrazer > Black Halo
+-- Staff AOE: Cataclysm > Sunburst > Earth Crusher > Retribution
+local MAGE_CLUB_SINGLE = { 'Black Halo', 'Hexa Strike', 'Judgement', 'Judgment' }
+local MAGE_STAFF_SINGLE = { 'Myrkr', 'Spirit Taker' }
+local MAGE_CLUB_AOE = { 'Flash Nova', 'Realmrazer', 'Black Halo', 'Hexa Strike' }
+local MAGE_STAFF_AOE = { 'Cataclysm', 'Sunburst', 'Earth Crusher', 'Retribution', 'Myrkr' }
+
+function Mage_Engage_Enabled()
+    if settings and settings.mage_engage then return true end
+    if active_profile and active_profile.mage_engage then return true end
+    return false
+end
+
+function AOE_Mode_Enabled()
+    if settings and settings.aoe_mode then return true end
+    if active_profile and active_profile.aoe_mode then return true end
+    return false
+end
+
+-- Highest unlocked mage WS for current mode. Prefer staff list if Myrkr known.
+function Pick_Mage_WS()
+    local aoe = AOE_Mode_Enabled()
+    local staff = aoe and MAGE_STAFF_AOE or MAGE_STAFF_SINGLE
+    local club = aoe and MAGE_CLUB_AOE or MAGE_CLUB_SINGLE
+    -- Prefer staff weaponskills if any staff WS is known (staff equipped / unlocked).
+    local has_staff = false
+    for _, n in ipairs(MAGE_STAFF_SINGLE) do
+        if Knows_WS(n) then has_staff = true break end
+    end
+    local list = has_staff and staff or club
+    for _, name in ipairs(list) do
+        if Knows_WS(name) then
+            return name
+        end
+    end
+    -- Fallback: try the other weapon family.
+    list = has_staff and club or staff
+    for _, name in ipairs(list) do
+        if Knows_WS(name) then
+            return name
+        end
+    end
+    return nil
+end
+
+-- First closer the player can use (name string), or nil.
+function Pick_WS_Closer()
+    local closers = Get_WS_Closers() or {}
+    for _, e in ipairs(closers) do
+        local name = type(e) == 'table' and e[1] or e
+        if name and Knows_WS(name) then
+            return name
+        end
+        -- If not in weaponskills table, still try (some servers lag unlock list).
+        if name then return name end
+    end
+    return nil
 end
 local function WS_Names(list)
     local names = {}
@@ -163,7 +253,26 @@ function Get_WS_Mode_Text()
         ((ws_mode == 'chain') and ' [no chain defined]' or '')
 end
 function Get_Needed_Buffs()
-    return active_profile and active_profile.needed_buffs or needed_buffs
+    local list = active_profile and active_profile.needed_buffs or needed_buffs or {}
+    -- COR: replace default rolls with Job Settings picks when present.
+    if current_job == 'COR' and Job_COR_Roll_Buff_Names then
+        local rolls = Job_COR_Roll_Buff_Names() or {}
+        local out = {}
+        local seen = {}
+        for _, r in ipairs(rolls) do
+            if r and not seen[r] then
+                seen[r] = true
+                out[#out + 1] = r
+            end
+        end
+        for _, name in ipairs(list) do
+            if name and not tostring(name):find('Roll') and not seen[name] then
+                out[#out + 1] = name
+            end
+        end
+        return out
+    end
+    return list
 end
 -- PARTY HELPER
 function Party_Member_In_Range(m, range)

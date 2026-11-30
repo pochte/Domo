@@ -338,6 +338,20 @@ local SECTIONS = {
             { label = 'Cure',       On_Off('cure',       function() return settings.cure_active end),  tip = 'Turn automatic curing on or off.' },
             { label = 'Rest',       On_Off('rest',       function() return settings.rest_active end),  tip = 'Turn mage resting on or off.' },
             { label = 'Autotarget', On_Off('autotarget', function() return settings.autotarget end),   tip = 'Turn automatic hunting on or off.' },
+            { label = 'Mage Engage', tip = 'Nukers: engage the mob and weaponskill for TP (club/staff).',
+              run = function()
+                  settings.mage_engage = not settings.mage_engage
+                  if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+                  windower.add_to_chat(3, '[Domo] Mage engage: ' .. tostring(settings.mage_engage))
+              end,
+              active = function() return settings and settings.mage_engage end },
+            { label = 'AOE Mode', tip = 'AOE nukes + AOE weaponskills (burn parties / farming).',
+              run = function()
+                  settings.aoe_mode = not settings.aoe_mode
+                  if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+                  windower.add_to_chat(3, '[Domo] AOE mode: ' .. tostring(settings.aoe_mode))
+              end,
+              active = function() return settings and settings.aoe_mode end },
         },
     },
     {

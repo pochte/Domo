@@ -336,6 +336,18 @@ function Try_Magic_Burst()
 	if not spell_name then
 		return false
 	end
+	-- SCH main/sub: put up matching storm before the burst when needed.
+	do
+		local player = windower.ffxi.get_player()
+		local spell = res.spells:with('name', spell_name)
+		if player and spell and type(spell.element) == 'number' and Try_Weather then
+			local recasts = windower.ffxi.get_spell_recasts()
+			local known = windower.ffxi.get_spells()
+			if Try_Weather(spell.element, player, recasts, known, spell.mp_cost or 0) then
+				return true
+			end
+		end
+	end
 	local spell = res.spells:with('name', spell_name)
 	if not spell then
 		return false
@@ -484,6 +496,13 @@ function Follower_Tier_Cap(target)
 end
 -- Find the spell family for the target's known elemental weakness.
 function Nuke_Family_For(target)
+	-- Job Settings preferred element (BLM / SCH / NIN) overrides weakness table.
+	if Job_Preferred_Nuke_Family then
+		local pref = Job_Preferred_Nuke_Family()
+		if pref and pref ~= '' then
+			return pref
+		end
+	end
 	local list = (active_profile and active_profile.nuke_weakness)
 		or nuke_weakness
 		or {}
@@ -512,10 +531,25 @@ function Weather_Matches(element_id)
 		return true
 	end
 	local storm = STORM_NAMES[element_id]
-	return (storm and buffactive and buffactive[storm]) and true or false
+	if not storm or not buffactive then
+		return false
+	end
+	-- Storm and Storm II share the same element buff name in most cases;
+	-- check both labels just in case.
+	if buffactive[storm] or buffactive[storm .. ' II'] then
+		return true
+	end
+	return false
 end
--- Cast Storm II or Storm if weather doesn't match.
+-- Cast Storm II / Storm when element does not match, but ONLY if main or
+-- sub is SCH (only Scholars can cast storms).
 local function Try_Weather(element_id, player, recasts, known, mp_after)
+	if not player then
+		return false
+	end
+	if player.main_job ~= 'SCH' and player.sub_job ~= 'SCH' then
+		return false
+	end
 	if Weather_Matches(element_id) then
 		return false
 	end
@@ -530,7 +564,7 @@ local function Try_Weather(element_id, player, recasts, known, mp_after)
 	for _, name in ipairs({ base .. ' II', base }) do
 		local spell = res.spells:with('name', name)
 		if Spell_Ready(spell, player, recasts, known)
-			and player.vitals.mp >= spell.mp_cost + mp_after
+			and player.vitals.mp >= (spell.mp_cost or 0) + (mp_after or 0)
 		then
 			weather_last_try[element_id] = now
 			windower.send_command('input /ma "' .. name .. '" <me>')
@@ -540,6 +574,17 @@ local function Try_Weather(element_id, player, recasts, known, mp_after)
 	end
 	return false
 end
+
+-- AOE nuke ladders (highest first) for burn parties / AoE farming.
+local AOE_NUKE_SPELLS = {
+	Fire     = { 'Flare II', 'Flare', 'Firaga III', 'Firaga II', 'Firaga' },
+	Blizzard = { 'Freeze II', 'Freeze', 'Blizzaga III', 'Blizzaga II', 'Blizzaga' },
+	Aero     = { 'Tornado II', 'Tornado', 'Aeroga III', 'Aeroga II', 'Aeroga' },
+	Stone    = { 'Quake II', 'Quake', 'Stonega III', 'Stonega II', 'Stonega' },
+	Thunder  = { 'Burst II', 'Burst', 'Thundaga III', 'Thundaga II', 'Thundaga' },
+	Water    = { 'Flood II', 'Flood', 'Waterga III', 'Waterga II', 'Waterga' },
+	Darkness = { 'Comet', 'Impact' },
+}
 -- Cast one free nuke or its matching weather spell.
 function Try_Free_Nuke()
 	-- This gate also ensures the off mode blocks free nuking.
@@ -605,19 +650,34 @@ function Try_Free_Nuke()
 		max_tier = math.min(max_tier, follower_cap)
 	end
 	local chosen
-	for tier = max_tier, 1, -1 do
-		local name = family .. ROMAN[tier]
-		local spell = res.spells:with('name', name)
-		if Spell_Ready(spell, player, recasts, known)
-			and player.vitals.mp >= spell.mp_cost + reserve
-		then
-			chosen = spell
-			break
+	local aoe = (AOE_Mode_Enabled and AOE_Mode_Enabled()) or (settings and settings.aoe_mode)
+	if aoe and AOE_NUKE_SPELLS[family] then
+		for _, name in ipairs(AOE_NUKE_SPELLS[family]) do
+			local spell = res.spells:with('name', name)
+			if Spell_Ready(spell, player, recasts, known)
+				and player.vitals.mp >= spell.mp_cost + reserve
+			then
+				chosen = spell
+				break
+			end
+		end
+	end
+	if not chosen then
+		for tier = max_tier, 1, -1 do
+			local name = family .. ROMAN[tier]
+			local spell = res.spells:with('name', name)
+			if Spell_Ready(spell, player, recasts, known)
+				and player.vitals.mp >= spell.mp_cost + reserve
+			then
+				chosen = spell
+				break
+			end
 		end
 	end
 	if not chosen then
 		return false
 	end
+	-- Match storm to nuke element when SCH main or sub.
 	if active_profile.free_nuke_weather ~= false
 		and Try_Weather(
 			element_id,

@@ -80,9 +80,12 @@ end
 -- Free nuking is independent of the magic-burst gate. In particular, GEO
 -- must still free-nuke when a burst-only prerequisite buff is absent.
 if Try_Free_Nuke and Try_Free_Nuke() then return end
--- Jobs that never melee (auto_engage = false: BLM, GEO, SCH) stop here.
+-- Jobs that never melee (auto_engage = false: BLM, GEO, SCH) stop here
+-- unless mage engage mode is on (they want TP / weaponskills).
 -- Melee jobs with magic burst (e.g. NIN) continue to their WS logic.
-if active_profile and active_profile.auto_engage == false then
+if active_profile and active_profile.auto_engage == false
+    and not (Mage_Engage_Enabled and Mage_Engage_Enabled())
+then
 return
 end
 -- A melee job must not open a new chain on top of a window it is about to
@@ -200,6 +203,40 @@ end
 TurnToTarget()
 if target and target.distance and math.sqrt(target.distance) <= 3 then
 local tp = player.vitals.tp
+-- Close-only / party closer: fire closer when a skillchain window is open.
+if sc_active and sc_active(target.id)
+and tp >= 1000
+and active_profile
+and active_profile.use_weaponskills ~= false
+then
+local closer = Pick_WS_Closer and Pick_WS_Closer()
+if closer then
+windower.send_command('input /ws "' .. closer .. '" <t>')
+isBusy = Action_Delay
+dnc_flourish_pending = true
+return
+end
+end
+-- Mage engage mode: TP weaponskills (club/staff single or AOE lists).
+if Mage_Engage_Enabled and Mage_Engage_Enabled()
+and tp >= 1000
+and player.status == 1
+then
+local mage_ws = Pick_Mage_WS and Pick_Mage_WS()
+if mage_ws then
+-- Close-only mages still wait for a window when closers are defined
+-- unless AOE/engage spam is intended.
+local close_only = active_profile and (active_profile.ws_close_only or active_profile.ws_sc_starter == false)
+if close_only and sc_active and not sc_active(target.id) and not (AOE_Mode_Enabled and AOE_Mode_Enabled()) then
+-- hold TP for the close
+else
+windower.send_command('input /ws "' .. mage_ws .. '" <t>')
+isBusy = Action_Delay
+return
+end
+end
+end
+-- Normal opener (never when close-only / no starter).
 if sc_active
 and not sc_active(target.id)
 and starter

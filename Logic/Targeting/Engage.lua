@@ -311,8 +311,10 @@ Select_Target(mob)
 -- The caller must retry after the target actually changes.
 return false
 end
--- AUTO ENGAGE DISABLED
-if active_profile and active_profile.auto_engage == false then
+-- AUTO ENGAGE DISABLED (unless mage engage mode wants TP)
+if active_profile and active_profile.auto_engage == false
+    and not (Mage_Engage_Enabled and Mage_Engage_Enabled())
+then
 pending_target_id = nil
 pending_target_time = 0
 windower.ffxi.follow(0)
