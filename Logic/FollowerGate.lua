@@ -43,6 +43,10 @@ local function Lower(s)
 end
 
 local function Follower_Leader_Name()
+    -- Sticky Leader never counts as a follower, even if assist is dirty.
+    if settings and settings.force_leader then
+        return nil
+    end
     local assist = settings and settings.assist or ''
 
     if assist == '' then

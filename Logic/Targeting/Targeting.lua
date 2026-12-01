@@ -68,7 +68,7 @@ windower.ffxi.follow(0)
 -- ASSIST MODE
 -- Follower mode always gets priority over stale managed targets
 -- and pending leader-mode selections.
-elseif settings.assist ~= '' then
+elseif settings.assist ~= '' and not (settings.force_leader) then
     local target
 
     -- Already committed: stay with this enemy.
@@ -215,18 +215,29 @@ and claim ~= 0
 and claim ~= player.id
 and not party_ids[claim]
 then
--- Someone else claimed it. Drop it and allow a new
--- target to be selected on a later tick.
+-- Someone else claimed it. Drop it, bench the mob briefly, and keep
+-- Leader mode (never /assist the claimer).
 Debug.Target(
 'MANAGED TARGET CLAIMED BY SOMEONE ELSE',
 target
 )
+if target.id and unattackable_until then
+    unattackable_until[target.id] = os.clock() + 25
+end
+if combat_locked_target_id == target.id then
+    combat_locked_target_id = nil
+end
 managed_target_id = nil
 pending_target_id = nil
 pending_target_time = 0
 engage_sent_target_id = nil
 combat_lock_time = nil
 combat_started = false
+-- Leader stays leader; clear any accidental assist residue.
+if settings and settings.force_leader then
+    settings.assist = ''
+    settings.autotarget = true
+end
 windower.ffxi.follow(0)
 elseif Is_Unattackable(target.id) then
 Debug.Target('MANAGED TARGET BENCHED - DROPPING', target)

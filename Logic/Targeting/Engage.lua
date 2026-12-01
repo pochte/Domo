@@ -234,7 +234,7 @@ end
 
 -- FOLLOWER HP GATE
 -- Followers must never engage a target until the leader has damaged it.
-if settings and settings.assist ~= ''
+if settings and settings.assist ~= '' and not settings.force_leader
     and (
         type(mob.hpp) ~= 'number'
         or mob.hpp <= 0
@@ -339,6 +339,13 @@ if claim_id ~= 0
     and not (party_ids and party_ids[claim_id])
 then
 Debug.Target('ENGAGE BLOCKED - CLAIMED BY SOMEONE ELSE', mob)
+-- Bench so autotarget does not immediately re-pick this mob.
+if mob.id and unattackable_until then
+    unattackable_until[mob.id] = os.clock() + 25
+end
+if settings and settings.force_leader then
+    settings.assist = ''
+end
 return false
 end
 -- CAMP MODE ENGAGEMENT GATE

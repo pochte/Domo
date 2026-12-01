@@ -59,7 +59,7 @@ end
 else
 windower.ffxi.follow(0)
 end
-elseif settings.assist ~= '' and not managed_target_id then
+elseif settings.assist ~= '' and not settings.force_leader and not managed_target_id then
     -- Follower has not committed to a damaged target yet.
     -- Do not follow the leader's untouched target.
     windower.ffxi.follow(0)

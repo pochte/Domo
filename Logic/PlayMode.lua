@@ -21,6 +21,12 @@ end
 
 -- 'leader', 'follower' or 'semi'
 function Get_Play_Mode()
+    -- Sticky Leader always wins (claim steal / nearby players / party chat
+    -- must never flip a character that the user set to Leader).
+    if settings and settings.force_leader then
+        return 'leader'
+    end
+
     if Semi_Auto_Active() then
         return 'semi'
     end
@@ -29,17 +35,17 @@ function Get_Play_Mode()
         return 'follower'
     end
 
-    -- Explicit Leader lock always wins.
-    if settings and settings.force_leader then
-        return 'leader'
-    end
-
     -- Mage (or user-picked follower) with no assist name yet.
     if settings and settings.default_role == 'follower' then
         return 'follower'
     end
 
     return 'leader'
+end
+
+-- True when this character must hunt as Leader regardless of assist residue.
+function Is_Forced_Leader()
+    return settings and settings.force_leader and true or false
 end
 
 function Is_Engaged()
