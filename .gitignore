@@ -1,5 +1,18 @@
+# Runtime / per-character data — never commit
+data/
+data/**
+**/data/
+**/settings.xml
+**/settings/*.xml
+
+# Debug dumps
 TargetLogic_Debug.txt
-data/trusted_players.txt
-data/join_phrase.txt
-data/ui_pos.txt
-data/settings.xml
+**/TargetLogic_Debug.txt
+debug/*.log
+debug/**/*.log
+
+# OS junk
+.DS_Store
+Thumbs.db
+*.swp
+*~

@@ -20,6 +20,11 @@ local loaded_job_logic = {}
 local MAGE_LOGIC_JOBS = {
 WHM = true, RDM = true, BLM = true, GEO = true, SCH = true, SMN = true,
 }
+-- Jobs that default to Follower mode (click Leader to hunt solo).
+-- Melee / hybrid jobs default to Leader.
+MAGE_MODE_JOBS = {
+    WHM = true, RDM = true, BLM = true, GEO = true, SCH = true, SMN = true, BRD = true,
+}
 -- Loaded once per session, on demand, from Update_Job_Profile().
 -- These files redefine functions this file also defines, so they MUST be
 -- loaded at runtime (after this whole file has run) for them to win.
@@ -222,6 +227,9 @@ entrust_ability_last_success = {}
 dispel_last_cast = {}
 mob_spell_last_cast = {}
 Load_Profile_Logic(job)
+if Apply_Job_Mode_Default then
+    Apply_Job_Mode_Default(job)
+end
 if force and prev and prev ~= job then
     windower.add_to_chat(2, '[Domo] Job changed: ' .. tostring(prev) .. ' → ' .. job .. ' (profile reloaded)')
 elseif force then
@@ -234,6 +242,36 @@ end
 function Reload_Job_Profile()
     Update_Job_Profile(true)
 end
+
+-- Melee default = Leader (autotarget). Mage default = Follower (wait for a leader).
+-- Only applied until the player explicitly picks a mode in the UI / commands.
+function Apply_Job_Mode_Default(job)
+    if not settings or not job then
+        return
+    end
+    if settings.role_set_by_user then
+        return
+    end
+    local mage = MAGE_MODE_JOBS and MAGE_MODE_JOBS[job]
+    if mage then
+        settings.semi_auto = false
+        settings.autotarget = false
+        settings.force_leader = false
+        settings.default_role = 'follower'
+        -- Keep an existing assist name; otherwise stay follower-without-leader
+        -- until party "I'm the Leader" or the user picks a mode.
+        if not settings.assist or settings.assist == '' then
+            settings.assist = ''
+        end
+    else
+        settings.assist = ''
+        settings.semi_auto = false
+        settings.autotarget = true
+        settings.force_leader = true
+        settings.default_role = 'leader'
+    end
+end
+
 -- Food helpers live in Logic/FoodLogic.lua (loaded after settings).
 
 -- Session-scoped list of tools/items that ran out (reported on stop).
@@ -274,6 +312,9 @@ autotarget = false,
 target = '',
 assist = '',
 semi_auto = false,
+force_leader = false, -- sticky Leader: ignore party "I'm the Leader"/start assist hijack
+role_set_by_user = false, -- true after player clicks Leader/Follower/Semi
+default_role = '', -- 'leader' or 'follower' from job until user overrides
 buffs_active = true,
 cure_active = true,
 rest_active = true,
@@ -479,8 +520,13 @@ function Domo_Do_Start(opts)
         is_resting = false
         rest_monitor_started = false
 
-        if settings.assist == '' and not settings.semi_auto and not settings.autotarget then
+        if settings.force_leader then
+            settings.assist = ''
+            settings.semi_auto = false
             settings.autotarget = true
+        elseif settings.assist == '' and not settings.semi_auto and not settings.autotarget then
+            settings.autotarget = true
+            settings.force_leader = true
             windower.add_to_chat(207, '[Domo] No mode selected -- defaulting to leader.')
         end
 
@@ -514,12 +560,21 @@ function Domo_Do_Start(opts)
         -- from_party starts still announce if THIS client is the leader mode
         -- character who is starting (opts.claim_leader).
         local mode = Get_Play_Mode and Get_Play_Mode() or 'leader'
-        if mode == 'leader' and (not opts.from_party or opts.claim_leader) then
-            windower.send_command('input /p I\'m the Leader')
-        end
-
-        if opts.announce and not opts.from_party then
-            windower.send_command('input /p start')
+        do
+            local function say(msg)
+                if Party_Say then
+                    Party_Say(msg)
+                else
+                    windower.send_command('input /p ' .. msg)
+                end
+            end
+            -- Neutral party only; queued so FFXI does not reject multi /p.
+            if mode == 'leader' and (not opts.from_party or opts.claim_leader) then
+                say("I'm the Leader")
+            end
+            if opts.announce and not opts.from_party then
+                say('start')
+            end
         end
     end, 0)
 end
@@ -770,6 +825,9 @@ if command == 'leader' then
 settings.assist = ''
 settings.semi_auto = false
 settings.autotarget = true
+settings.force_leader = true
+settings.role_set_by_user = true
+settings.default_role = 'leader'
 Domo_Save_Player_Settings(true)
 -- Force leader hunting: clear stale assist-only targeting so Targeting()
 -- falls through to the autotarget branch.
@@ -792,6 +850,9 @@ if command == 'semiauto' then
 settings.semi_auto = true
 settings.assist = ''
 settings.autotarget = false
+settings.force_leader = false
+settings.role_set_by_user = true
+settings.default_role = 'semi'
 Domo_Save_Player_Settings(true)
 -- Let go of leader/follower targeting, but never disturb an established fight.
 local player = windower.ffxi.get_player()
@@ -855,6 +916,9 @@ if command == 'follower' then
     settings.assist = name
     settings.semi_auto = false
     settings.autotarget = false
+    settings.force_leader = false
+    settings.role_set_by_user = true
+    settings.default_role = 'follower'
     Domo_Save_Player_Settings(true)
 
     -- Clear stale leader-mode targeting, but never disturb

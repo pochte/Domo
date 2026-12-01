@@ -477,7 +477,11 @@ end
 -- Never starts with a command phrase, so it can't trigger anything.
 local function Trust_Reply(msg)
     Trust_Say(msg)
-    windower.send_command('input /p ' .. msg)
+    if Party_Say then
+        Party_Say(msg)
+    else
+        windower.send_command('input /p ' .. msg)
+    end
 end
 local function Lower(s)
     return string.lower(tostring(s or ''))

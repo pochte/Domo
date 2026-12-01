@@ -29,6 +29,16 @@ function Get_Play_Mode()
         return 'follower'
     end
 
+    -- Explicit Leader lock always wins.
+    if settings and settings.force_leader then
+        return 'leader'
+    end
+
+    -- Mage (or user-picked follower) with no assist name yet.
+    if settings and settings.default_role == 'follower' then
+        return 'follower'
+    end
+
     return 'leader'
 end
 

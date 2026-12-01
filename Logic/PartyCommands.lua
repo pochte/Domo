@@ -8,6 +8,42 @@
 -- Request_Own_Status, Set_Level_Sync, Clear_Level_Sync, Get_Party_Member_Job)
 -- come from TrustLogic.lua, which loads first.
 
+
+-- Party chat queue: FFXI rejects multiple /p lines in the same tick
+-- ("A command error occurred"). Space them out.
+local party_say_q = {}
+local party_say_running = false
+local PARTY_SAY_GAP = 1.25
+
+function Party_Say(msg)
+    if not msg or msg == '' then
+        return
+    end
+    msg = tostring(msg)
+    -- Never put addon/bot branding in party chat.
+    msg = msg:gsub('%[Domo%]', ''):gsub('%[domo%]', '')
+    msg = msg:gsub('[Dd]omo%s*', '')
+    msg = msg:gsub('[Bb]otting', ''):gsub('[Bb]ot%s+', '')
+    msg = msg:gsub('%s+', ' '):match('^%s*(.-)%s*$') or ''
+    if msg == '' then
+        return
+    end
+    party_say_q[#party_say_q + 1] = msg
+    if party_say_running then
+        return
+    end
+    party_say_running = true
+    coroutine.schedule(function()
+        while #party_say_q > 0 do
+            local line = table.remove(party_say_q, 1)
+            windower.send_command('input /p ' .. line)
+            if #party_say_q > 0 then
+                coroutine.sleep(PARTY_SAY_GAP)
+            end
+        end
+        party_say_running = false
+    end, 0.35)
+end
 local TRUST_PARTY_KEYS = {'p0', 'p1', 'p2', 'p3', 'p4', 'p5'}
 local MAX_PARTY_SIZE = 6
 
@@ -925,7 +961,11 @@ local function Normalize(message)
 end
 
 local function Chat(msg)
-    windower.send_command('input /p ' .. msg)
+    if Party_Say then
+        Party_Say(msg)
+    else
+        windower.send_command('input /p ' .. tostring(msg))
+    end
 end
 
 local function Clear_Table(t)
@@ -2109,9 +2149,14 @@ windower.register_event('chat message', function(message, sender, mode)
     if Semi_Auto_Active and Semi_Auto_Active() then
         return
     end
+    -- User explicitly chose Leader on this character: do not hijack mode.
+    if settings and settings.force_leader then
+        return
+    end
     settings.assist = sender
     settings.semi_auto = false
     settings.autotarget = false
+    settings.force_leader = false
     windower.send_command('input /assist ' .. sender)
     windower.add_to_chat(2, '[Domo] Following leader ' .. sender .. '.')
 end)
@@ -2127,10 +2172,12 @@ PHRASE_HANDLERS.start = function(sender)
         local me = windower.ffxi.get_player()
         if me and sender and string.lower(sender) ~= string.lower(me.name)
             and not (Semi_Auto_Active and Semi_Auto_Active())
+            and not (settings and settings.force_leader)
         then
             settings.assist = sender
             settings.semi_auto = false
             settings.autotarget = false
+            settings.force_leader = false
             windower.send_command('input /assist ' .. sender)
         end
     end

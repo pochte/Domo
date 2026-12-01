@@ -104,7 +104,7 @@ path_tick = 0
 return
 end
 origin_unreachable_since = nil
-windower.ffxi.follow()
+windower.ffxi.follow(0)
 if distance > 3 then
 local now = os.clock()
 if not path_last_distance

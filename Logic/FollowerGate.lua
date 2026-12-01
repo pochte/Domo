@@ -8,10 +8,9 @@
 --
 -- How the leader's start state is detected
 --   1. A leader running Domo announces it in party chat:
---        "[Domo] Leader started."   when it starts running as a leader
---        "[Domo] Leader stopped."   when it stops, or becomes a follower
---      A follower that starts without having heard from its leader asks once
---        "[Domo] Waiting for the leader."
+--        "I'm the Leader"   when it starts running as a leader
+--        "Leader stopped."  when it stops (optional)
+--      Followers also treat party "I'm the Leader" as the start signal.
 --      and a Domo that is not a follower answers with its current state.
 --      Only messages sent by the leader (the name in settings.assist) count.
 --   2. A leader that is not running Domo never answers. Until a Domo leader
@@ -25,9 +24,11 @@
 -- combat, buff, cure, rest, trust, party, burst and skillchain loops. As a
 -- second line of defence, action commands and movement are also refused at
 -- the command layer (see Install_Action_Net) while idle.
-local PROTO_STARTED = '[Domo] Leader started.'
-local PROTO_STOPPED = '[Domo] Leader stopped.'
-local PROTO_ASK     = '[Domo] Waiting for the leader.'
+-- Party chat must stay neutral (no addon/bot branding).
+-- Start signal is the same line Domo_Do_Start already sends.
+local PROTO_STARTED = "I'm the Leader"
+local PROTO_STOPPED = 'Leader stopped.'
+local PROTO_ASK     = 'Waiting for the leader.'
 
 local PARTY_KEYS = { 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }
 
@@ -186,7 +187,12 @@ local function In_Party()
 end
 
 local function Announce(text)
-    if In_Party() then
+    if not In_Party() then
+        return
+    end
+    if Party_Say then
+        Party_Say(text)
+    else
         windower.send_command('input /p ' .. text)
     end
 end
@@ -208,7 +214,10 @@ windower.register_event('chat message', function(message, sender, mode)
     if name and Lower(sender) == Lower(name) then
         Sync_State_Owner(name)
 
-        if text:find(PROTO_STARTED, 1, true) then
+        if text:find(PROTO_STARTED, 1, true)
+            or text:find("Im the Leader", 1, true)
+            or text:find("I'm the Leader", 1, true)
+        then
             leader_state = 'started'
             cache_until = 0
         elseif text:find(PROTO_STOPPED, 1, true) then
@@ -236,7 +245,10 @@ local function Gate_Tick()
 
     if running ~= last_leader_running then
         last_leader_running = running
-        Announce(running and PROTO_STARTED or PROTO_STOPPED)
+        -- Start is already "I'm the Leader" from Domo_Do_Start — do not spam a second /p.
+        if not running then
+            Announce(PROTO_STOPPED)
+        end
     end
 
     -- Follower side.
@@ -254,7 +266,8 @@ local function Gate_Tick()
 
         if leader_state == nil and asked_for ~= Lower(name) then
             asked_for = Lower(name)
-            Announce(PROTO_ASK)
+            -- Local only — never put addon status in party chat.
+            windower.add_to_chat(2, 'Waiting for ' .. name .. ' to start.')
         end
 
         local idle = Follower_Idle()
@@ -336,7 +349,12 @@ local function Install_Action_Net()
         local raw_follow = ffxi.follow
 
         ffxi.follow = function(index, ...)
-            if index and index ~= 0 and index ~= -1 and Follower_Idle() then
+            -- Origin and some pathing paths used to call follow() with no
+            -- argument (nil). Windower expects a number; treat nil as stop.
+            if index == nil then
+                index = 0
+            end
+            if index ~= 0 and index ~= -1 and Follower_Idle() then
                 return
             end
 
