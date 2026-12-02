@@ -1,11 +1,14 @@
 <?xml version="1.1" ?>
 <settings>
     <global>
+        <aoe_mode>false</aoe_mode>
         <assist />
         <autotarget>false</autotarget>
         <buffs_active>true</buffs_active>
         <cure_active>true</cure_active>
+        <default_role />
         <food_active>true</food_active>
+        <force_leader>false</force_leader>
         <job_blm_element>Auto</job_blm_element>
         <job_brd_songs>Honor March,Knight&apos;s Minne V,Valor Minuet V,Mage&apos;s Ballad III</job_brd_songs>
         <job_cor_light_shot>true</job_cor_light_shot>
@@ -14,9 +17,14 @@
         <job_nin_elements />
         <job_nin_utsusemi>true</job_nin_utsusemi>
         <job_rdm_enspell>Enthunder</job_rdm_enspell>
+        <job_run_rune>Ignis</job_run_rune>
         <job_smn_avatar>Ifrit</job_smn_avatar>
+        <job_smn_mode>Mewling</job_smn_mode>
         <job_whm_barspell>Barfira</job_whm_barspell>
+        <job_whm_barspell_status>None</job_whm_barspell_status>
+        <mage_engage>false</mage_engage>
         <rest_active>true</rest_active>
+        <role_set_by_user>false</role_set_by_user>
         <selected_food />
         <semi_auto>false</semi_auto>
         <spell>Sinker Drill</spell>
@@ -31,14 +39,23 @@
     <baelfire>
         <assist>norrec</assist>
         <autotarget>true</autotarget>
+        <default_role>leader</default_role>
+        <force_leader>true</force_leader>
         <job_blm_element>Fire</job_blm_element>
+        <job_smn_avatar>Cait Sith</job_smn_avatar>
         <job_whm_barspell>Barblizzara</job_whm_barspell>
+        <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
         <target>rank eft</target>
     </baelfire>
     <ullona>
         <autotarget>true</autotarget>
+        <default_role>leader</default_role>
+        <force_leader>true</force_leader>
         <job_blm_element>Fire</job_blm_element>
+        <job_run_rune>Auto</job_run_rune>
+        <job_smn_avatar>Cait Sith</job_smn_avatar>
         <job_whm_barspell>Barblizzara</job_whm_barspell>
-        <target>Locus Tomb Worm</target>
+        <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
+        <target>Locus Dire Bat</target>
     </ullona>
 </settings>

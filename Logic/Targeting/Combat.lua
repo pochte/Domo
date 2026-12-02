@@ -98,6 +98,10 @@ and Get_Burst_Spell(target)
 then
 return
 end
+-- THF: TH proc chain, Mug under 50%, /DNC Waltz while HP is falling.
+if Try_THF_Actions and Try_THF_Actions(target) then
+return
+end
 -- Haste Samba (DNC or /DNC): every 90s, before the DNC rotation or any chain.
 if Try_Haste_Samba and Try_Haste_Samba(target) then
 return

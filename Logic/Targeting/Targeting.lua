@@ -275,6 +275,9 @@ end
 end
 -- AUTOTARGET
 elseif settings.autotarget then
+local skip_pull = limbus_floor_done
+    or (Is_Camp_Mode and Is_Camp_Mode() and camp_puller_name
+        and not (Is_Camp_Puller and Is_Camp_Puller()))
 local target_id
 local expected_name =
 (settings.target and settings.target ~= '')
@@ -284,7 +287,7 @@ local party_ids = Get_Party_Claim_Ids() or {}
 if expected_name then
 target_id = Find_Named_Target(settings.target)
 else
-target_id = Choose_Target(party_ids)
+target_id = (not skip_pull) and Choose_Target(party_ids) or nil
 end
 if type(target_id) ~= 'number' or target_id <= 0 then
 Path_To_Origin()
@@ -306,14 +309,22 @@ pending_target_time = 0
 engage_sent_target_id = nil
 combat_lock_time = nil
 combat_started = false
+-- Failsafe: no locked fight target → lock the closest pick so the run has a name.
+if settings and (not settings.target or settings.target == '') and mob.name then
+    settings.target = mob.name
+    if Domo_Save_Player_Settings then
+        pcall(Domo_Save_Player_Settings, true)
+    end
+end
 Debug.Target('AUTOTARGET CHOSE', mob)
 Debug.State('AFTER AUTOTARGET')
 local distance = type(mob.distance) == 'number'
 and math.sqrt(mob.distance)
 or nil
-if not Try_Ranged_Pull(mob, distance) then
--- Record the requested target so the target
--- confirmation logic can track the selection.
+if BRD_May_Engage and not BRD_May_Engage() then
+-- BRD: finish songs before opening a new fight.
+Debug.Target('BRD WAITING ON SONGS', mob)
+elseif not Try_Ranged_Pull(mob, distance) then
 pending_target_id = mob.id
 pending_target_time = os.clock()
 Select_Target(mob)

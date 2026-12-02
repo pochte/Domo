@@ -12,22 +12,24 @@ See **`cheatsheet.txt`** for a one-page command list and TL;DR.
 
 ## Features
 
-- **Play modes:** Leader (auto-hunt), Follower (assist someone), Semi-Auto (you engage; Domo fights after that).
-- **Camp / Free Roam:** Stay near a camp origin, or roam within radius.
-- **Combat and targeting:** Origin-based hunting, ranged/spell pull with melee failsafe (5s), needed-buff gates that never stall forever.
-- **Weaponskills:** Full chain, opener-only, or party skillchain continuation.
-- **Magic:** Bursts, free nuking (BLM/SCH/GEO), weather support, Job Settings element preference.
-- **Job profiles:** Per-job buffs, debuffs, cures, abilities, food, weaponskills, and magic (`Profiles/`).
-- **Job Settings tab:** Per-character prefs (element, enspell, barspells, COR rolls, NIN utsusemi, BRD songs, SMN avatar, …). Click **Job: XXX** to force-reload the profile after a Moogle job change.
-- **COR rolls:** Preferred rolls from Job Settings; lucky → stop, unlucky → Double-Up, lucky−1 → Snake Eye then Double-Up.
+- **Play modes:** Leader (auto-hunt), Follower (assist), Semi-Auto (you engage; Domo fights after that). Melee defaults to Leader; mages default to Follower (click to change).
+- **Camp / Free Roam:** Stay near a camp origin, or roam within radius (default radius 20).
+- **Camp puller:** Optional puller role (COR/RNG → BRD → PLD/RUN/WAR). Puller may roam up to 30 yalms; others fight assigned mobs. Leader focuses Trust control when a puller is set.
+- **Combat and targeting:** Origin hunting, ranged/spell pull with melee failsafe (~5s), needed-buff gates that never stall forever.
+- **Weaponskills:** Full chain, opener-only, closer-only, or party skillchain continuation.
+- **Magic:** Bursts (end-of-chain aware), free nuking, weather support, AOE mode, mage engage/TP option.
+- **Job profiles:** Per-job buffs, debuffs, cures, abilities, food, weaponskills (`Profiles/`).
+- **Job tab:** Collapsible sections in **FFXI job-list order**. Per-job options (element, enspell, bars, rolls, songs, GEO bubbles, RUN runes, …). Display All lists every job; each still opens/closes alone.
+- **COR rolls:** Preferred rolls; lucky → stop, unlucky → Double-Up, lucky−1 → Snake Eye then Double-Up.
 - **Healing:** Automatic curing, emergency cures, mage resting, party debuff cleansing.
-- **Trust management:** Tracks Trusts *seen while Domo is running*, resummons fallen ones; leader summon/dismiss via party chat.
-- **Party coordination:** Start / Stop / Hold / Go Home / Stats; Leader announces `I'm the Leader` on Start so followers assist.
-- **Session stats:** Kills, EXP, limit / exemplar / capacity points and per-hour rates (`tnl`).
-- **Food tab:** Scan inventory, pick a food, auto-eat; starve-continue if empty.
-- **UI:** Tabs Controls / Trusts / Food / Job / Settings; launcher icon; scale via wheel, ±1%, or drag bottom-right corner.
-
-**Backlog (not implemented yet):** full crafting automation — see `Logic/Crafting/README.lua`.
+- **Trust management:** Tracks Trusts seen while Domo is running; leader summon/dismiss; soft “don’t have X” replies.
+- **Party coordination:** Start/Stop toggle, Hold, Go Home, Session Stats. Leader announces `I'm the Leader` on Start. Party chat is **command-only** (queued, rate-limited) — no Domo/bot spam.
+- **Session stats (`tnl`):** Kills, EXP, LP, EP, CP + per-hour rates; Master Level CP ETA when applicable.
+- **Food:** Auto-eat selected food; continue if empty. Combined with Job on the same tab area.
+- **Limbus (Apollyon/Temenos):** Watches unit-summary chat; on objective complete → party hold + `Next floor! <call16>`.
+- **Warp / Go Home:** Scans bags for warp items (no safe/storage/locker moves); BLM can warp party and self last.
+- **UI:** Tabs Controls / Trusts / Job / Settings; launcher icon; scale via wheel or **drag bottom-right corner**; mute BGM+SE via `/mutebgm` + `/mutese`.
+- **Crafting (light):** Record one synth → Start Craft repeats `/lastsynth` until mats fail.
 
 ---
 
@@ -41,25 +43,23 @@ See **`cheatsheet.txt`** for a one-page command list and TL;DR.
 Domo/
 ├── Domo.lua
 ├── settings.lua
-├── skills.lua
 ├── ReadMe.md
+├── PATCH_NOTES.md
 ├── cheatsheet.txt
-├── Profiles/              (WAR, WHM, BLM, NIN, COR, …)
+├── Profiles/                 (WAR, WHM, BLM, NIN, COR, RUN, …)
 ├── Logic/
-│   ├── Targeting/         (engage, combat, failsafe)
-│   ├── JobSettings.lua
-│   ├── FoodLogic.lua
-│   ├── rolls.lua          (COR lucky numbers + decisions)
-│   ├── Crafting/          (blueprint only — future)
-│   ├── PartyCommands.lua
-│   ├── TrustLogic.lua
-│   └── …
+│   ├── Combat/               (skills, skillchain, magicburst, JobLogic)
+│   ├── Party/                (Camp, FollowerGate, Leader, PartyCommands, Trust, Warp)
+│   ├── Jobs/                 (JobSettings, cor/thf/smn/brd/… logic, HealBuff, Rest)
+│   ├── Targeting/            (TargetLogic loader + Selection, Engage, Combat, …)
+│   ├── Crafting/             (CraftLogic)
+│   └── FoodLogic.lua
 ├── ui/
 │   ├── UI.lua
-│   └── assets/            (domologo.png, skins, …)
+│   └── assets/               (domologo.png — do not replace casually)
 ├── debug/
 │   └── Debug.lua
-└── data/                  (runtime; keep private)
+└── data/                     (runtime; gitignore)
     ├── settings.xml
     ├── trusted_players.txt
     ├── known_trusts.txt
@@ -81,9 +81,9 @@ Or `lua load Domo` in your Windower init script.
 | **Click** the Domo face icon | Show / hide the panel |
 | **Drag** the icon | Move it (saved) |
 | Panel **X** / **−** | Hide / minimize |
-| **Mouse wheel** over panel | Scale ±5% |
+| **Mouse wheel** over panel | Scale |
 | **Drag bottom-right corner** | Scale (TrustSupport-style) |
-| Settings **UI Scale ±1%** | Fine scale |
+| **Mute** (Settings) | Toggle `/mutebgm` + `/mutese` |
 | Drag the panel body | Move panel |
 
 ```text
@@ -94,13 +94,12 @@ Or `lua load Domo` in your Windower init script.
 
 ### Tabs
 
-1. **Controls** — Start / Stop / Hold / Stats / Go Home, toggles, modes, targeting.
-2. **Trusts** — Party trust dismiss/summon (names Domo has actually seen).
-3. **Food** — Inventory food pick + auto-eat on/off.
-4. **Job** — Job-specific settings; click **Job: XXX** to reload profile after Moogle swaps.
-5. **Settings** — Skin, scale, radius, save, reload, trusted players, join phrase, debug.
+1. **Controls** — Start/Stop (one toggle), Hold, Session Stats, Go Home; character toggles (buffs, cure, rest, autotarget, mage engage, AOE); modes (role, camp/roam, nuke/WS).
+2. **Trusts** — Dismiss/summon trusts Domo has seen; leader can summon locally when solo/leader.
+3. **Job** — Food auto-eat + **collapsible job sections** (FFXI order). Reload Job after Moogle swaps. Display All = all headers, still one-open-at-a-time.
+4. **Settings** — Skin, radius, mute, craft record/start, trusted players, join phrase, debug.
 
-In-game edits **auto-save** to that character’s `data/settings.xml` (player defaults). Shared `Profiles/*.lua` files are not rewritten.
+In-game edits **auto-save** to that character’s `data/settings.xml`. Shared `Profiles/*.lua` are not rewritten.
 
 ---
 
@@ -112,6 +111,8 @@ In-game edits **auto-save** to that character’s `data/settings.xml` (player de
 | **Follower** | Assist named player / party leader. Idle until the leader has started. |
 | **Semi-Auto** | You pick targets and engage; Domo only runs combat after you are engaged. |
 
+Cycle order in UI: **Semi-Auto → Leader → Follower**.
+
 ```text
 //domo leader
 //domo follower [name|<t>]
@@ -120,104 +121,65 @@ In-game edits **auto-save** to that character’s `data/settings.xml` (player de
 
 ---
 
-## Commands
+## Job Settings (per character)
 
-All commands: `//domo …`
-
-### Core
-
-| Command | Description |
-|---------|-------------|
-| `start` / `stop` | Start or stop (Start = group-style reset + combat) |
-| `reload` | Reload addon (restarts if it was running) |
-| `reloadjob` | Force re-read main job + load profile |
-| `save` | Save this character’s settings |
-| `show` | Print settings/modes to chat |
-| `debug on\|off` | Debug log |
-
-### Modes & targeting
-
-| Command | Description |
-|---------|-------------|
-| `leader` / `follower` / `semiauto` | Play mode |
-| `autotarget on\|off` | Auto hunting (Leader) |
-| `target "Name"` / `fight` | Lock monster name / current target |
-| `range <yalms>` | Hunting radius |
-| `camp` / `location free` | Camp origin / free roam |
-| `stuck` | Emergency regroup |
-
-### Support
-
-| Command | Description |
-|---------|-------------|
-| `buffs` / `cure` / `rest` `on\|off` | Support toggles |
-| `food on\|off\|list\|clear\|"Item"` | Food control |
-| `burstmode` / `freenuke` | Nuke mode |
-| `chainmode` / `openmode` / `partychain` | WS / SC mode |
-| `retrust` | Refresh Trust snapshot |
-| `addtrust "Name"` | Add known Trust name |
-
-### Party / social
-
-| Command | Description |
-|---------|-------------|
-| `join <name>` / `join cancel` | Join flow |
-| `inv <name>` | Trust + invite |
-| `sync <name>` / `sync off` | Level sync |
-| `trust add\|remove\|list\|clear` | Trusted for party chat |
-| `phrase` / `setphrase …` | Tell-join phrase |
-| `party <phrase>` | Run a party phrase locally |
-| `tnl` | Session stats |
-| `ui …` | Panel |
-
----
-
-## Party chat phrases
-
-Whole party line. Trusted senders only (empty list = everyone).
-
-| Phrase | Action |
-|--------|--------|
-| `start` | Clear hold, reset buffs, followers regroup, resume |
-| `stop` | Stop; print depletes + final stats |
-| `hold` | Pause new pulls until `start` |
-| `tnl` | Session statistics |
-| `go home` | Warp, stop, stats |
-| `trust dismiss <name>` | Leader dismisses Trust |
-| `trust summon <name>` | Leader summons if known |
-
-Legacy `reset` / `rebuff` / `regroup` / `resume` map to **start**.
-
-Default tell-join phrase: `chicken nuggets` (`//domo setphrase …`).
-
----
-
-## Job Settings (summary)
-
-Saved **per character**. Open the **Job** tab while on that job.
+Jobs appear in **FFXI job-list order** (WAR … RUN). Expand a job to edit.
 
 | Job | Controls |
 |-----|----------|
-| BLM / SCH | Preferred nuke element (or Auto) |
-| RDM | Enspell |
-| WHM | Elemental bar + status bar (`None` = skip) |
-| COR | Roll 1, Roll 2, Light Shot toggle |
-| NIN | Utsusemi on/off, multi element select |
-| BRD | Up to 5 party songs |
-| SMN | Preferred avatar |
-| GEO | Info (auto Indi/Geo flow still profile-driven) |
+| THF | TH Mode (Feint → SA → TA → WS) |
+| WHM | Element bar + status bar (status names only) |
+| BLM / SCH | Nuke element; SCH also storm helpers + ML solo SC preference |
+| RDM | Enspell + **separate** nuke element |
+| BRD | 4/5 songs, Honor March, Aria |
+| NIN | Utsusemi, single Element cycle |
+| SMN | Normal / Mewling (forces Cait Sith), avatar |
+| COR | Roll 1, Roll 2 |
+| GEO | Indi / Entrust / Geo (Refresh only when MP critical) |
+| RUN | Rune wheel; Temper + Foil as needed buffs |
+| Others | Placeholder until options are added |
+
+Toggles save **silently** (UI shows state; no chat spam).
 
 ---
 
-## Combat notes
+## Party chat protocol
 
-- Missing needed buffs / food / pull ability: **one try, then continue** — never stare forever.
-- **5s engage failsafe:** if not engaged on a committed target, walk in and `/attack`.
-- Pull logic falls through to **melee** after timeout (NIN without ranged weapon).
-- Ninjutsu uses `/nin` (not `/ma`).
+Only **command** lines are sent to `/p` (queued ~1.6s apart):
+
+- `I'm the Leader`
+- `start` / `stop` / `hold`
+- `go home` / `tnl`
+- `trust summon|dismiss …`
+- `sync …`
+- `Name is puller.`
+- `Next floor! <call16>`
+- Short join phrase / soft trust rejects
+
+Status messages stay in the local Windower log.
 
 ---
 
-## Privacy
+## Common commands
 
-Files under `data/` are character-specific. Do not commit them to shared repos.
+```text
+//domo start | stop | hold
+//domo tnl
+//domo go home
+//domo leader | follower | semiauto
+//domo camp | roam
+//domo reloadjob
+//domo ui
+```
+
+Party: type the same phrases in party chat (or use Controls buttons) so the whole group acts together.
+
+---
+
+## Notes
+
+- **Do not edit `ui/assets/domologo.png` in releases** unless replacing the official logo asset.
+- `data/` is runtime per character — keep it out of public git.
+- Crafting is best-effort (`/lastsynth`); full recipe injection is still limited by the client.
+- Limbus completion depends on unit-summary text patterns in the chat log.
+

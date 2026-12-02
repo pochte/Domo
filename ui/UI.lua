@@ -35,7 +35,7 @@ local TITLE_X, TITLE_Y, TITLE_H = 12, 8, 26
 local STRIP_Y, STRIP_W, STRIP_H = 36, 296, 8
 local HEADER_H, HEADER_GAP, SECTION_GAP = 18, 6, 6
 local TAB_H, TAB_W, TAB_GAP = 22, 58, 3   -- five tabs fit BASE_W
-local JOB_SETTING_SLOTS = 24
+local JOB_SETTING_SLOTS = 64
 local MIN_H = 58                  -- height when minimized
 local BTN_W, BTN_H = 142, 22
 local COL_X = { 12, 166 }
@@ -54,12 +54,11 @@ local DRAG_THRESHOLD = 4
 local TIP_DELAY, TIP_WRAP, TIP_SIZE = 0.35, 38, 11
 
 -- Five tabs: slightly narrower pills.
-local TABS = { 'Controls', 'Trusts', 'Food', 'Job', 'Settings' }
+local TABS = { 'Controls', 'Trusts', 'Job', 'Settings' }
 local TAB_TIPS = {
     'Everyday controls for this character and the party.',
     'Party Trust Control: ask the party leader to summon or dismiss trusts.',
-    'Pick a food from inventory; Domo keeps eating it until you change or turn food off.',
-    'Job Settings: element, enspell, songs, rolls, avatar — depends on your current job.',
+    'Food (top) + Job Settings (below): pick food, then job options for this character.',
     'Domo settings: skin, UI scale, hunting radius, debug, save, reload and permissions.',
 }
 
@@ -140,7 +139,7 @@ local function With_Target(what, fn)
 end
 
 local function Radius()
-    return tonumber(Safe(function() return origin_radius end)) or 10
+    return tonumber(Safe(function() return origin_radius end)) or 20
 end
 
 local function Bump_Radius(delta)
@@ -162,17 +161,41 @@ local function Trust_Phrase(kind)
     return (Party_Phrase_Text and Party_Phrase_Text('trust_' .. kind)) or ('trust ' .. kind)
 end
 
--- Trusts currently standing in your party (NPC members, not you).
+-- Trusts currently standing in your party (NPC members / known trust names).
 local function Trusts_In_Party()
     local out = {}
     local party = windower.ffxi.get_party()
+    local me = windower.ffxi.get_player()
+    local me_name = me and me.name and me.name:lower() or ''
 
     if party then
-        for _, key in ipairs({ 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+        for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
             local m = party[key]
-
-            if m and m.name and m.mob and m.mob.is_npc then
-                out[#out + 1] = m.name
+            if not m or not m.name then
+                -- skip
+            elseif me_name ~= '' and m.name:lower() == me_name then
+                -- skip self
+            else
+                local is_trust = false
+                if m.mob and m.mob.is_npc then
+                    is_trust = true
+                elseif Is_Known_Trust_Name and Is_Known_Trust_Name(m.name) then
+                    is_trust = true
+                elseif Get_Known_Trusts then
+                    for _, n in ipairs(Get_Known_Trusts() or {}) do
+                        if n:lower() == m.name:lower() then
+                            is_trust = true
+                            break
+                        end
+                    end
+                end
+                -- Party slot with no player job info often means trust/NPC.
+                if not is_trust and m.mob and m.mob.spawn_type == 1 then
+                    -- spawn_type 1 can be PC; leave false
+                end
+                if is_trust then
+                    out[#out + 1] = m.name
+                end
             end
         end
     end
@@ -188,6 +211,11 @@ local current_tab = 1
 local minimized = false
 local skin_index = 1
 local collapsed = {}
+local job_display_all = false
+local job_collapsed = {}  -- [job] = true when collapsed
+local game_muted = false
+local game_sound_saved = nil  -- previous Windower Sound setting (true/false/nil)
+
 local Apply_Skin                  -- defined further down
 
 -- CYCLE BUTTONS
@@ -322,8 +350,9 @@ local SECTIONS = {
         tab = 1,
         title = 'PARTY: you and the party',
         buttons = {
-            { label = 'Start',   party = 'start',   tip = 'Group start: clear hold, regroup on leader, reset buffs, resume combat.' },
-            { label = 'Stop',    party = 'stop',    tip = 'You and the party stop Domo.' },
+            { label = 'Start/Stop', tip = 'Green = running. Grey = stopped. Click to toggle. Group start/stop for the whole party.',
+              start_stop = true,
+              active = function() return Start_Engine and true or false end },
             { label = 'Hold',    party = 'hold',    tip = 'Pause new pulls for the whole party until Start.' },
             { label = 'Session Stats', party = 'tnl', tip = 'Print session EXP / CP / rates to chat.' },
             { label = 'Go Home', party = 'go_home', confirm = true,
@@ -338,13 +367,17 @@ local SECTIONS = {
             { label = 'Cure',       On_Off('cure',       function() return settings.cure_active end),  tip = 'Turn automatic curing on or off.' },
             { label = 'Rest',       On_Off('rest',       function() return settings.rest_active end),  tip = 'Turn mage resting on or off.' },
             { label = 'Autotarget', On_Off('autotarget', function() return settings.autotarget end),   tip = 'Turn automatic hunting on or off.' },
-            { label = 'Mage Engage', tip = 'Nukers: engage the mob and weaponskill for TP (club/staff).',
+            { label = 'Mage Engage', tip = 'Mages only (WHM/BLM/SCH/SMN/GEO + RDM/BLU): engage and WS for TP. Default OFF.',
               run = function()
                   settings.mage_engage = not settings.mage_engage
                   if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
                   windower.add_to_chat(3, '[Domo] Mage engage: ' .. tostring(settings.mage_engage))
               end,
-              active = function() return settings and settings.mage_engage end },
+              active = function() return settings and settings.mage_engage end,
+              visible = function()
+                  local j = tostring(current_job or (windower.ffxi.get_player() and windower.ffxi.get_player().main_job) or '')
+                  return ({ WHM=true, BLM=true, SCH=true, SMN=true, GEO=true, RDM=true, BLU=true })[j] or false
+              end },
             { label = 'AOE Mode', tip = 'AOE nukes + AOE weaponskills (burn parties / farming).',
               run = function()
                   settings.aoe_mode = not settings.aoe_mode
@@ -424,29 +457,43 @@ local SECTIONS = {
         buttons = {},
     },
     {
-        tab = 4,
-        title = 'JOB SETTINGS (this character)',
+        tab = 3,
+        title = 'JOB: options by job',
         job_settings = true,
         buttons = {},
     },
     {
-        tab = 5,
+        tab = 4,
         title = 'SETTINGS: Domo',
         buttons = {
-            -- 2-col rows: Skin | Reload, Scale-/+, Radius-/+, Show | Save
             SKIN_CYCLE,
             { label = 'Reload Domo',   cmd = 'reload', tip = 'Reload the addon; restarts if it was running.' },
-            { label = 'UI Scale -1%', tip = 'Shrink the panel by 1%.',
-              run = function() if Bump_UI_Scale then Bump_UI_Scale(-0.01) end end },
-            { label = 'UI Scale +1%', tip = 'Enlarge the panel by 1%.',
-              run = function() if Bump_UI_Scale then Bump_UI_Scale(0.01) end end },
+            -- Clickable scale bar: click left = smaller, right = larger (50%–250%).
             { label = 'Radius -5', run = Bump_Radius(-5), tip = Radius_Tip(-5) },
             { label = 'Radius +5', run = Bump_Radius(5),  tip = Radius_Tip(5) },
             { label = 'Save Settings', cmd = 'save', tip = "Save this character's settings." },
         },
     },
     {
-        tab = 5,
+        tab = 4,
+        title = 'SETTINGS: Crafting',
+        buttons = {
+            { label = 'Craft Record', tip = 'Record the next manual synthesis as the recipe to repeat.',
+              run = function() if Craft_Record_Toggle then Craft_Record_Toggle() end end },
+            { label = 'Start Craft', tip = 'Repeat the recorded recipe until materials run out or you stop.',
+              run = function() if Craft_Start_Toggle then Craft_Start_Toggle() end end },
+        },
+    },
+    {
+        tab = 4,
+        title = 'SETTINGS: Audio',
+        buttons = {
+            { label = 'Mute Game', tip = 'Mutes FFXI sound via Windower Sound off, remembering your previous setting. Click again to restore.',
+              mute_toggle = true },
+        },
+    },
+    {
+        tab = 4,
         title = 'SETTINGS: Debug',
         buttons = {
             { label = 'Debug Log', On_Off('debug', function() return Debug and Debug.enabled end),
@@ -454,7 +501,7 @@ local SECTIONS = {
         },
     },
     {
-        tab = 5,
+        tab = 4,
         title = 'SETTINGS: party-chat permissions',
         buttons = {
             { label = 'Allowed Players', cmd = 'trust list', tip = 'Show who may use party-chat commands.' },
@@ -465,7 +512,7 @@ local SECTIONS = {
         },
     },
     {
-        tab = 5,
+        tab = 4,
         title = 'PHRASE SETTING: invite command',
         buttons = {
             { label = 'Current Phrase', tip = 'Show the secret join phrase and how to change it.',
@@ -481,7 +528,9 @@ local SECTIONS = {
 -- The trust sections get their dismiss/summon slots after any fixed buttons.
 for _, sec in ipairs(SECTIONS) do
     if sec.trusts == 'personal' then
-        for _, slot in ipairs(Trust_Slots(PERSONAL_TRUST_SLOTS, true)) do
+        -- Not leader_only: solo / trust-only parties must still click DIS.
+        -- Trust_Dismiss itself enforces real party-leader rules.
+        for _, slot in ipairs(Trust_Slots(PERSONAL_TRUST_SLOTS, false)) do
             sec.buttons[#sec.buttons + 1] = slot
         end
     elseif sec.trusts == 'party' then
@@ -635,6 +684,12 @@ end
 
 -- BUTTON STATE
 local function Is_Active(b)
+    if b.mute_toggle then
+        return game_muted
+    end
+    if b.scale_bar then
+        return false
+    end
     return b.active and b.active() and true or false
 end
 
@@ -642,7 +697,32 @@ local function Is_Gated(b)
     return b.leader_only and not Is_Leader()
 end
 
+local function Scale_Bar_Label()
+    local pct = math.floor((scale or 1) * 100 + 0.5)
+    -- Wide visual bar 50% .. 250%
+    local frac = ((scale or 1) - 0.50) / 2.0
+    if frac < 0 then frac = 0 end
+    if frac > 1 then frac = 1 end
+    local cells = 24
+    local filled = math.floor(frac * cells + 0.5)
+    local bar = string.rep('#', filled) .. string.rep('.', cells - filled)
+    return string.format('UI SCALE  [%s]  %d%%', bar, pct)
+end
+
+local function Mute_Label()
+    return game_muted and 'Mute Game: ON' or 'Mute Game: OFF'
+end
+
 local function Current_Label(b)
+    if b.start_stop then
+        return Start_Engine and 'Running' or 'Stopped'
+    end
+    if b.scale_bar then
+        return Scale_Bar_Label()
+    end
+    if b.mute_toggle then
+        return Mute_Label()
+    end
     local label = b.label
 
     if type(label) == 'function' then
@@ -654,7 +734,11 @@ end
 
 -- Shrinks the font for long labels so they stay inside the button.
 local function Label_Base(text)
-    local n = #tostring(text or '')
+    local t = tostring(text or '')
+    if t:find('UI SCALE', 1, true) then
+        return 11
+    end
+    local n = #t
 
     if n <= 10 then
         return 10
@@ -681,12 +765,20 @@ local function Measure_Tab_Height(tab_index)
             y = y + HEADER_H + HEADER_GAP
             if not collapsed[si] then
                 local k = 0
+                local extra = 0
                 for _, b in ipairs(sec.buttons) do
-                    if not b.hidden then
-                        k = k + 1
+                    if not b.hidden and not (b.visible and not b.visible()) then
+                        if b.full_row or b.scale_bar or b.job_hdr then
+                            if k % COLS ~= 0 then
+                                k = math.ceil(k / COLS) * COLS
+                            end
+                            k = k + COLS
+                        else
+                            k = k + 1
+                        end
                     end
                 end
-                y = y + math.ceil(math.max(k, 1) / COLS) * ROW_STEP
+                y = y + math.ceil(math.max(k, 1) / COLS) * ROW_STEP + extra
             end
             y = y + SECTION_GAP
         end
@@ -727,18 +819,39 @@ local function Compute()
 
             if not collapsed[si] then
                 local k = 0
+                local extra = 0
 
                 for _, b in ipairs(sec.buttons) do
-                    if not b.hidden then
-                        local row = math.floor(k / COLS)
-                        local col = k % COLS + 1
-
-                        layout.buttons[b.i] = { x = COL_X[col], y = y + row * ROW_STEP, w = BTN_W, h = BTN_H }
-                        k = k + 1
+                    if not b.hidden and not (b.visible and not b.visible()) then
+                        if b.full_row or b.scale_bar or b.job_hdr then
+                            -- Own line, full panel width.
+                            if k % COLS ~= 0 then
+                                k = math.ceil(k / COLS) * COLS
+                            end
+                            local row = math.floor(k / COLS)
+                            local h = BTN_H
+                            layout.buttons[b.i] = {
+                                x = 12,
+                                y = y + row * ROW_STEP + extra,
+                                w = BASE_W - 24,
+                                h = h,
+                            }
+                            k = k + COLS
+                        else
+                            local row = math.floor(k / COLS)
+                            local col = k % COLS + 1
+                            layout.buttons[b.i] = {
+                                x = COL_X[col],
+                                y = y + row * ROW_STEP + extra,
+                                w = BTN_W,
+                                h = BTN_H,
+                            }
+                            k = k + 1
+                        end
                     end
                 end
 
-                y = y + math.ceil(math.max(k, 1) / COLS) * ROW_STEP
+                y = y + math.ceil(math.max(k, 1) / COLS) * ROW_STEP + extra
             end
 
             y = y + SECTION_GAP
@@ -810,15 +923,50 @@ local function Resolve_Trust_Slots()
             local k = 0
 
             for _, b in ipairs(sec.buttons) do
-                if b.slot and not b.food_slot then
+                -- Only trust slots (not food/job slots that also use .slot).
+                if b.trust or (b.slot and not b.food_slot and not b.job_slot) then
                     k = k + 1
 
                     local e = entries[k]
 
                     if e then
-                        b.hidden, b.label, b.partytext, b.tip = false, e.label, e.text, e.tip
+                        b.hidden = false
+                        b.label = e.label
+                        b.partytext = e.text
+                        b.tip = e.tip
+                        -- Direct run so a click always does something, even if
+                        -- party routing is quiet. Prefer local Trust_* when leader.
+                        local phrase = e.text
+                        local kind = phrase:match('^trust%s+(dismiss)%s+') or phrase:match('^trust%s+(summon)%s+')
+                        local tname = phrase:match('^trust%s+%a+%s+(.+)$')
+                        b.run = function()
+                            if not kind or not tname then
+                                if phrase then Send_Party(phrase) end
+                                return
+                            end
+                            -- Leader mode / party leader: act locally (summon yourself).
+                            local leader = (Is_Party_Leader and Is_Party_Leader())
+                                or (settings and settings.force_leader)
+                                or (Get_Play_Mode and Get_Play_Mode() == 'leader')
+                            if leader then
+                                if kind == 'dismiss' and Trust_Dismiss then
+                                    party_hold = true
+                                    Trust_Dismiss(tname)
+                                    windower.add_to_chat(2, '[Domo] Dismiss: ' .. tname)
+                                elseif kind == 'summon' and Trust_Summon then
+                                    Trust_Summon(tname)
+                                    windower.add_to_chat(2, '[Domo] Summon: ' .. tname)
+                                else
+                                    -- Fallback: try //domo party path
+                                    Run('party ' .. phrase)
+                                end
+                            else
+                                Send_Party(phrase)
+                                windower.add_to_chat(2, '[Domo] Asked party: ' .. phrase)
+                            end
+                        end
                     else
-                        b.hidden, b.label, b.partytext, b.tip = true, '', nil, nil
+                        b.hidden, b.label, b.partytext, b.tip, b.run = true, '', nil, nil, nil
                     end
                 end
             end
@@ -829,15 +977,17 @@ local function Resolve_Trust_Slots()
 end
 
 
--- Fill Job Settings tab from current_job + JobSettings.lua helpers.
+-- Fill Job Settings tab from current_job + Jobs/JobSettings.lua helpers.
 local function Resolve_Job_Settings()
     local job = tostring(current_job or (windower.ffxi.get_player() and windower.ffxi.get_player().main_job) or '')
     local entries = {}
-    local function add(label, tip, run, active)
-        entries[#entries + 1] = { label = label, tip = tip, run = run, active = active }
+    local function add(label, tip, run, active, full_row)
+        entries[#entries + 1] = {
+            label = label, tip = tip, run = run, active = active,
+            full_row = full_row, job_hdr = full_row,
+        }
     end
-    local function save_note(msg)
-        windower.add_to_chat(3, '[Domo] ' .. msg)
+    local function quiet_save()
         if Domo_Save_Player_Settings then
             Domo_Save_Player_Settings(true)
         elseif config and settings and windower.ffxi.get_player() then
@@ -845,108 +995,197 @@ local function Resolve_Job_Settings()
         end
     end
 
-    add('Job: ' .. (job ~= '' and job or '?'), 'Click to re-check your main job and reload the profile (fixes Moogle job swaps Domo missed).', function()
-            if Reload_Job_Profile then
-                Reload_Job_Profile()
-            elseif Update_Job_Profile then
-                Update_Job_Profile(true)
-            end
+    -- FFXI job list order (same as the job levels page).
+    local JOB_ORDER = {
+        'WAR', 'MNK', 'WHM', 'BLM',
+        'RDM', 'THF', 'PLD', 'DRK',
+        'BST', 'BRD', 'RNG', 'SAM',
+        'NIN', 'DRG', 'SMN', 'BLU',
+        'COR', 'PUP', 'DNC', 'SCH',
+        'GEO', 'RUN',
+    }
+
+    add('Reload Job (' .. (job ~= '' and job or '?') .. ')',
+        'Re-check main job and reload profile.',
+        function()
+            if Reload_Job_Profile then Reload_Job_Profile()
+            elseif Update_Job_Profile then Update_Job_Profile(true) end
         end)
 
-    if job == 'BLM' or job == 'SCH' then
-        local cur = (Job_BLM_Element and Job_BLM_Element()) or 'Auto'
-        add('Element: ' .. cur, 'Preferred nuke element. Auto = weakness table.', function()
-            local n = Job_Cycle and Job_Cycle('job_blm_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
-            save_note('BLM element: ' .. tostring(n))
-        end)
-    elseif job == 'RDM' then
-        local cur = (Job_RDM_Enspell and Job_RDM_Enspell()) or 'Enthunder'
-        add('Enspell: ' .. cur, 'Enspell Domo maintains on you.', function()
-            local n = Job_Cycle and Job_Cycle('job_rdm_enspell', JobSettings_Enspells and JobSettings_Enspells() or { 'Enthunder' })
-            save_note('RDM enspell: ' .. tostring(n))
-        end)
-    elseif job == 'WHM' then
-        local cur = (Job_WHM_Barspell and Job_WHM_Barspell()) or 'Barfira'
-        local cur2 = (Job_WHM_Barspell_Status and Job_WHM_Barspell_Status()) or 'None'
-        add('Element Bar: ' .. cur, 'Elemental barspell. None = skip.', function()
-            local n = Job_Cycle and Job_Cycle('job_whm_barspell', JobSettings_Barspells and JobSettings_Barspells() or { 'None', 'Barfira' })
-            save_note('WHM elemental bar: ' .. tostring(n))
-        end)
-        add('Status Bar: ' .. cur2, 'Status barspell. None = skip.', function()
-            local n = Job_Cycle and Job_Cycle('job_whm_barspell_status', JobSettings_Barspells and JobSettings_Barspells() or { 'None', 'Barsleepra' })
-            save_note('WHM status bar: ' .. tostring(n))
-        end)
-    elseif job == 'SMN' then
-        local cur = (Job_SMN_Avatar and Job_SMN_Avatar()) or 'Ifrit'
-        add('Avatar: ' .. cur, 'Preferred avatar (smn_logic).', function()
-            local n = Job_Cycle and Job_Cycle('job_smn_avatar', JobSettings_Avatars and JobSettings_Avatars() or { 'Ifrit' })
-            save_note('SMN avatar: ' .. tostring(n))
-        end)
-    elseif job == 'COR' then
-        local r1 = (Job_COR_Roll1 and Job_COR_Roll1()) or "Fighter's"
-        local r2 = (Job_COR_Roll2 and Job_COR_Roll2()) or 'Chaos'
-        add('Roll 1: ' .. r1, 'First Corsair roll.', function()
-            local n = Job_Cycle and Job_Cycle('job_cor_roll1', JobSettings_Cor_Rolls and JobSettings_Cor_Rolls() or { "Fighter's" })
-            save_note('COR roll 1: ' .. tostring(n))
-        end)
-        add('Roll 2: ' .. r2, 'Second Corsair roll.', function()
-            local n = Job_Cycle and Job_Cycle('job_cor_roll2', JobSettings_Cor_Rolls and JobSettings_Cor_Rolls() or { 'Chaos' })
-            save_note('COR roll 2: ' .. tostring(n))
-        end)
-        local ls = not (settings and settings.job_cor_light_shot == false)
-        add('Light Shot: ' .. (ls and 'ON' or 'OFF'), 'When a party Dia is on the mob, use Light Shot.', function()
-            if settings then
-                settings.job_cor_light_shot = not ls
-                save_note('COR Light Shot: ' .. tostring(settings.job_cor_light_shot ~= false))
-            end
-        end, function() return not (settings and settings.job_cor_light_shot == false) end)
-    elseif job == 'NIN' then
-        local utsu = not (settings and settings.job_nin_utsusemi == false)
-        add('Utsusemi: ' .. (utsu and 'ON' or 'OFF'), 'Keep shadows up; also recast under 60% HP.', function()
-            if settings then
-                settings.job_nin_utsusemi = not utsu
-                save_note('NIN Utsusemi: ' .. tostring(settings.job_nin_utsusemi ~= false))
-            end
-        end, function() return not (settings and settings.job_nin_utsusemi == false) end)
-        local selected = {}
-        if Job_NIN_Elements then
-            for _, e in ipairs(Job_NIN_Elements() or {}) do selected[e] = true end
+    add('Display All: ' .. (job_display_all and 'ON' or 'OFF'),
+        'ON = list every job header in FFXI order. Each still opens/closes alone.',
+        function() job_display_all = not job_display_all end)
+
+    local function show(j)
+        return job_display_all or job == j
+    end
+    local function section_open(j)
+        if job_collapsed[j] ~= nil then
+            return not job_collapsed[j]
         end
-        for _, el in ipairs({ 'Fire', 'Blizzard', 'Aero', 'Stone', 'Thunder', 'Water' }) do
-            local on = selected[el]
-            add((on and '* ' or '') .. el, 'Toggle NIN nuke element (multi-select).', function()
-                if Job_NIN_Toggle_Element then Job_NIN_Toggle_Element(el) end
-                save_note('NIN elements: ' .. tostring(settings and settings.job_nin_elements or ''))
-            end, function()
-                if not Job_NIN_Elements then return false end
-                for _, e in ipairs(Job_NIN_Elements() or {}) do if e == el then return true end end
-                return false
+        return job == j
+    end
+    local function job_header(j)
+        local open = section_open(j)
+        local mark = open and '[-]' or '[+]'
+        local you = (job == j) and ' (you)' or ''
+        entries[#entries + 1] = {
+            label = mark .. ' ' .. j .. you,
+            tip = 'Click to ' .. (open and 'collapse' or 'expand') .. ' ' .. j .. '.',
+            run = function()
+                if job_collapsed[j] == nil then
+                    job_collapsed[j] = (job == j)
+                else
+                    job_collapsed[j] = not job_collapsed[j]
+                end
+            end,
+            active = function() return section_open(j) end,
+            full_row = true,
+            job_hdr = true,
+        }
+        return open
+    end
+
+    -- Per-job option panels (only jobs with real settings).
+    local function fill_job(j)
+        if not show(j) then return end
+        if not job_header(j) then return end
+
+        if j == 'THF' then
+            local on = (Job_THF_TH_Mode and Job_THF_TH_Mode()) and true or false
+            add('TH Mode: ' .. (on and 'ON' or 'OFF'),
+                'Feint > SA > TA > WS for TH procs.',
+                function()
+                    if Job_THF_Toggle_TH_Mode then Job_THF_Toggle_TH_Mode()
+                    else
+                        settings.job_thf_th_mode = not settings.job_thf_th_mode
+                        quiet_save()
+                    end
+                end,
+                function() return Job_THF_TH_Mode and Job_THF_TH_Mode() end)
+
+        elseif j == 'WHM' then
+            local cur = (Job_WHM_Barspell and Job_WHM_Barspell()) or 'Barfira'
+            local cur2 = (Job_WHM_Barspell_Status and Job_WHM_Barspell_Status()) or 'None'
+            add('Element Bar: ' .. cur, 'Party elemental barspell.', function()
+                Job_Cycle('job_whm_barspell', JobSettings_Barspells and JobSettings_Barspells() or { 'None' })
             end)
-        end
-    elseif job == 'BRD' then
-        add('Songs (max 5)', 'Toggle party songs below. Dummy songs stay on profile.', function() end)
-        local selected = {}
-        if Job_BRD_Songs then
-            for _, s in ipairs(Job_BRD_Songs() or {}) do selected[s] = true end
-        end
-        local songs = (JobSettings_Brd_Songs and JobSettings_Brd_Songs()) or {}
-        for _, song in ipairs(songs) do
-            local on = selected[song]
-            local short = #song > 14 and (song:sub(1, 13) .. '..') or song
-            add((on and '* ' or '') .. short, song, function()
-                if Job_BRD_Toggle_Song then Job_BRD_Toggle_Song(song) end
-                save_note('BRD songs updated')
-            end, function()
-                if not Job_BRD_Songs then return false end
-                for _, s in ipairs(Job_BRD_Songs() or {}) do if s == song then return true end end
-                return false
+            add('Status Bar: ' .. cur2, 'Status bar only.', function()
+                Job_Cycle('job_whm_barspell_status', JobSettings_Barspells_Status and JobSettings_Barspells_Status() or { 'None' })
             end)
+
+        elseif j == 'BLM' then
+            local cur = (Job_BLM_Element and Job_BLM_Element()) or 'Auto'
+            add('Element: ' .. cur, 'Nuke element. Auto = weakness.', function()
+                Job_Cycle('job_blm_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
+            end)
+
+        elseif j == 'RDM' then
+            local en = (Job_RDM_Enspell and Job_RDM_Enspell()) or 'Enthunder'
+            local el = (Job_RDM_Element and Job_RDM_Element()) or 'Auto'
+            add('Enspell: ' .. en, 'Enspell on you.', function()
+                Job_Cycle('job_rdm_enspell', JobSettings_Enspells and JobSettings_Enspells() or { 'Enthunder' })
+            end)
+            add('Nuke Element: ' .. el, 'Independent of enspell.', function()
+                Job_Cycle('job_rdm_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
+            end)
+
+        elseif j == 'BRD' then
+            local slots = (Job_BRD_Song_Slots and Job_BRD_Song_Slots()) or 4
+            local honor = (Job_BRD_Honor_March and Job_BRD_Honor_March()) and true or false
+            local aria = (Job_BRD_Aria and Job_BRD_Aria()) and true or false
+            add('Songs: ' .. tostring(slots), '4-song or 5-song set.', function()
+                if not settings then return end
+                settings.job_brd_song_slots = (slots == 4) and 5 or 4
+                quiet_save()
+            end)
+            add('Honor March: ' .. (honor and 'ON' or 'OFF'), 'Requires appropriate instrument.', function()
+                if not settings then return end
+                settings.job_brd_honor_march = not honor
+                quiet_save()
+            end, function() return Job_BRD_Honor_March and Job_BRD_Honor_March() end)
+            add('Aria: ' .. (aria and 'ON' or 'OFF'), 'Aria of Passion.', function()
+                if not settings then return end
+                settings.job_brd_aria = not aria
+                quiet_save()
+            end, function() return Job_BRD_Aria and Job_BRD_Aria() end)
+
+        elseif j == 'NIN' then
+            local utsu = (Job_NIN_Utsusemi and Job_NIN_Utsusemi()) and true or false
+            local el = (Job_NIN_Element and Job_NIN_Element()) or 'Auto'
+            add('Utsusemi: ' .. (utsu and 'ON' or 'OFF'), 'Keep shadows up.', function()
+                if settings then settings.job_nin_utsusemi = not utsu; quiet_save() end
+            end, function() return Job_NIN_Utsusemi and Job_NIN_Utsusemi() end)
+            add('Element: ' .. el, 'Ninjutsu element.', function()
+                Job_Cycle('job_nin_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
+            end)
+
+        elseif j == 'SMN' then
+            local mode = (settings and settings.job_smn_mode) or 'Normal'
+            local cur = (Job_SMN_Avatar and Job_SMN_Avatar()) or 'Ifrit'
+            add('Mode: ' .. tostring(mode), 'Mewling forces Cait Sith.', function()
+                if not settings then return end
+                settings.job_smn_mode = (settings.job_smn_mode == 'Mewling') and 'Normal' or 'Mewling'
+                quiet_save()
+            end)
+            add('Avatar: ' .. cur, 'Preferred avatar (locked to Cait in Mewling).', function()
+                if settings and settings.job_smn_mode == 'Mewling' then return end
+                Job_Cycle('job_smn_avatar', JobSettings_Avatars and JobSettings_Avatars() or { 'Ifrit' })
+            end)
+
+        elseif j == 'BLU' then
+            add('No options yet', 'Blue Mage job settings coming later.', function() end)
+
+        elseif j == 'COR' then
+            local r1 = (Job_COR_Roll1 and Job_COR_Roll1()) or "Fighter's"
+            local r2 = (Job_COR_Roll2 and Job_COR_Roll2()) or 'Chaos'
+            add('Roll 1: ' .. r1, 'Primary Phantom Roll.', function()
+                Job_Cycle('job_cor_roll1', JobSettings_Cor_Rolls and JobSettings_Cor_Rolls() or { "Fighter's" })
+            end)
+            add('Roll 2: ' .. r2, 'Secondary Phantom Roll.', function()
+                Job_Cycle('job_cor_roll2', JobSettings_Cor_Rolls and JobSettings_Cor_Rolls() or { 'Chaos' })
+            end)
+
+        elseif j == 'SCH' then
+            local cur = (Job_BLM_Element and Job_BLM_Element()) or 'Auto'
+            add('Element: ' .. cur, 'Nuke/storm element.', function()
+                Job_Cycle('job_blm_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
+            end)
+            add('Solo SC: ' .. ((Job_SCH_Use_Solo_SC and Job_SCH_Use_Solo_SC()) and 'ML' or 'off'),
+                'Master Level SCH uses the profile solo skillchain tree.', function() end)
+
+        elseif j == 'GEO' then
+            local indi = (Job_GEO_Indi and Job_GEO_Indi()) or 'Indi-Fury'
+            local ent = (Job_GEO_Entrust and Job_GEO_Entrust()) or 'Indi-Haste'
+            local geo = (Job_GEO_Spell and Job_GEO_Spell()) or 'Geo-Frailty'
+            add('Indi: ' .. indi:gsub('Indi%-', ''), 'Your Indi bubble.', function()
+                Job_Cycle('job_geo_indi', JobSettings_Geo_Indi and JobSettings_Geo_Indi() or { 'Indi-Fury' })
+            end)
+            add('Entrust: ' .. ent:gsub('Indi%-', ''), 'Indi via Entrust.', function()
+                Job_Cycle('job_geo_entrust', JobSettings_Geo_Indi and JobSettings_Geo_Indi() or { 'Indi-Haste' })
+            end)
+            add('Geo: ' .. geo:gsub('Geo%-', ''), 'Luopan spell.', function()
+                Job_Cycle('job_geo_spell', JobSettings_Geo_Spells and JobSettings_Geo_Spells() or { 'Geo-Frailty' })
+            end)
+
+        elseif j == 'RUN' then
+            local rune = (Job_RUN_Rune and Job_RUN_Rune()) or 'Auto'
+            add('Rune: ' .. rune, 'Elemental rune. Temper + Foil are needed buffs.', function()
+                local list = { 'Auto' }
+                for _, r in ipairs(JobSettings_Run_Runes and JobSettings_Run_Runes() or {}) do
+                    list[#list + 1] = r
+                end
+                Job_Cycle('job_run_rune', list)
+            end)
+
+        else
+            -- Jobs in the FFXI list with no custom options yet.
+            add('No options yet', 'No Job Settings for ' .. j .. ' in this build.', function() end)
         end
-    elseif job == 'GEO' then
-        add('GEO auto', 'Indi-Fury / Geo-Frailty / Entrust / Refresh swap are automatic.', function() end)
-        add('Refresh <300 MP', 'Casts Indi-Refresh when MP falls below 300, back to Fury at 700.', function() end)
-    else
-        add('No job options', 'This job has no Job Settings yet.', function() end)
+    end
+
+    for _, j in ipairs(JOB_ORDER) do
+        fill_job(j)
     end
 
     for _, sec in ipairs(SECTIONS) do
@@ -963,12 +1202,16 @@ local function Resolve_Job_Settings()
                         b.run = e.run
                         b.active = e.active
                         b.partytext = nil
+                        b.full_row = e.full_row
+                        b.job_hdr = e.job_hdr
                     else
                         b.hidden = true
                         b.label = ''
                         b.tip = nil
                         b.run = nil
                         b.active = nil
+                        b.full_row = nil
+                        b.job_hdr = nil
                     end
                 end
             end
@@ -976,6 +1219,7 @@ local function Resolve_Job_Settings()
     end
     fixed_panel_height = nil
 end
+
 
 -- Fill Food-tab slots from inventory scan. Click selects that food.
 local function Resolve_Food_Slots()
@@ -1215,6 +1459,8 @@ local function Layout()
 
         if r then
             local bx, by, bw, bh = Screen_Rect(r)
+            -- Hit geometry for scale bar clicks (fraction along width).
+            b.x, b.y, b.w, b.h = bx, by, bw, bh
             local gated = Is_Gated(b)
 
             Band(O.pills[b.i], bx + bw / 2, by + bh / 2, bw, bh, PILL)
@@ -1272,9 +1518,23 @@ local function Layout()
     T.close:visible(shown)
 end
 
+-- Mute/unmute via FFXI chat commands (toggles each time).
+-- /mutebgm = background music, /mutese = sound effects.
+function Toggle_Game_Mute()
+    windower.send_command('input /mutebgm')
+    windower.send_command('input /mutese')
+    game_muted = not game_muted
+    if game_muted then
+        windower.add_to_chat(2, '[Domo] Mute toggled ON (/mutebgm + /mutese). Click again to toggle back.')
+    else
+        windower.add_to_chat(2, '[Domo] Mute toggled OFF (/mutebgm + /mutese).')
+    end
+    if Render then Render() end
+end
+
 -- Panel scale ±1% (saved with position). Mouse wheel still steps by 5%.
 function Bump_UI_Scale(delta)
-    scale = math.max(0.5, math.min(2.5, (scale or 1.0) + (delta or 0)))
+    scale = math.max(0.55, math.min(2.0, (scale or 1.0) + (delta or 0)))
     Layout()
     Save_Pos()
     windower.add_to_chat(2, string.format('[Domo] UI scale: %.0f%%', scale * 100))
@@ -1448,12 +1708,15 @@ end
 -- party. Your own party chat is not echoed back to you, so without the
 -- first step the character you click on would never act.
 local function Send_Party(text)
+    -- Local handler first, then one queued party line (never raw multi-/p).
     Run('party ' .. text)
-
     local party = windower.ffxi.get_party()
-
     if party and (party.party1_count or 1) > 1 then
-        windower.send_command('input /p ' .. text)
+        if Party_Say then
+            Party_Say(text)
+        else
+            windower.send_command('input /p ' .. text)
+        end
     end
 end
 
@@ -1497,6 +1760,31 @@ local function Press_Button(idx)
 
     if b.party then
         Send_Phrase(b.party)
+    elseif b.scale_bar then
+        -- Click position along the button → scale 0.50 .. 2.50
+        local left = b.x or 0
+        local width = (b.w or (BASE_W * 0.45)) 
+        if width < 1 then width = 1 end
+        local frac = (mouse_x - left) / width
+        if frac < 0 then frac = 0 end
+        if frac > 1 then frac = 1 end
+        local new_scale = 0.50 + frac * 2.0
+        scale = math.floor(new_scale * 100 + 0.5) / 100
+        scale = math.max(0.50, math.min(2.50, scale))
+        if Layout then Layout() end
+        if Save_Pos then Save_Pos() end
+        windower.add_to_chat(2, string.format('[Domo] UI scale: %.0f%%', scale * 100))
+    elseif b.start_stop then
+        -- Single toggle: start when stopped, stop when running.
+        if Start_Engine then
+            Send_Phrase('stop')
+        else
+            Send_Phrase('start')
+        end
+    elseif b.mute_toggle then
+        Toggle_Game_Mute()
+    elseif b.run then
+        b.run()
     elseif b.partytext then
         Send_Party(b.partytext)
     elseif b.cycle then
@@ -1505,8 +1793,6 @@ local function Press_Button(idx)
         Run(b.toggle .. (Is_Active(b) and ' off' or ' on'))
     elseif b.cmd then
         Run(b.cmd)
-    elseif b.run then
-        b.run()
     end
 
     Render()
@@ -1615,7 +1901,7 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
             local dx = x - resize_drag.start_x
             local dy = y - resize_drag.start_y
             local delta = (dx + dy) * 0.0015
-            scale = math.max(0.5, math.min(2.5, resize_drag.start_scale + delta))
+            scale = math.max(0.55, math.min(2.0, resize_drag.start_scale + delta))
             Layout()
             return true
         elseif kind == 2 then
@@ -1693,7 +1979,7 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
     end
 
     if kind == 10 and inside then
-        scale = math.max(0.5, math.min(2.5, scale + ((delta or 0) > 0 and 0.05 or -0.05)))
+        scale = math.max(0.55, math.min(2.0, scale + ((delta or 0) > 0 and 0.05 or -0.05)))
         Layout()
         Save_Pos()
         return true

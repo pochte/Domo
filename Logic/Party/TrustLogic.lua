@@ -476,11 +476,11 @@ end
 -- Leader's reply goes to party chat so whoever typed the command sees it.
 -- Never starts with a command phrase, so it can't trigger anything.
 local function Trust_Reply(msg)
+    -- Prefer local chat. Party_Say only delivers allowlisted command lines
+    -- (e.g. trust summon/dismiss requests); status prose is filtered out.
     Trust_Say(msg)
     if Party_Say then
         Party_Say(msg)
-    else
-        windower.send_command('input /p ' .. msg)
     end
 end
 local function Lower(s)
@@ -601,6 +601,7 @@ function Trust_Dismiss(typed)
         Forget_Trust(Party_Name_Of(spell))
     end
     if not Is_Party_Leader() then
+        Trust_Say('Only the party leader can dismiss trusts. Ask in party: trust dismiss ' .. tostring(typed))
         return
     end
     if not m then
@@ -613,6 +614,12 @@ function Trust_Dismiss(typed)
 end
 function Trust_Summon(typed)
     if not Is_Party_Leader() then
+        Trust_Say('Only the party leader can summon trusts. Asking the party.')
+        if Party_Say then
+            Party_Say('trust summon ' .. tostring(typed))
+        else
+            windower.send_command('input /p trust summon ' .. tostring(typed))
+        end
         return
     end
     local spell, suggestion = Find_Trust_Spell(typed)

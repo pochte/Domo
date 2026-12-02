@@ -11,13 +11,9 @@ JOB_PROFILES.NIN = {
 	self_buffs = {
 		{ name = 'Kakka: Ichi', interval = 5 },
 	},
-			needed_buffs = {
-		'Berserk',
-		'Aggressor',
-		'Yonin',
-		'Issekigan',
-	},
 	magic_burst = true,
+	-- Magic burst waits until the full ws_sc_chain has landed (end of chain).
+	-- Mid-chain windows are held for the next weaponskill, then ninjutsu bursts.
 	burst_spells = {
 		Fire     = { 'Katon: San', 'Katon: Ni', 'Katon: Ichi' },
 		Blizzard = { 'Hyoton: San', 'Hyoton: Ni', 'Hyoton: Ichi' },
@@ -29,7 +25,7 @@ JOB_PROFILES.NIN = {
 		Darkness = { 'Hyoton: San', 'Hyoton: Ni', 'Hyoton: Ichi' },
 	},
 	ws_sc_starter = {
-		'Blade: Chi',
+		'Blade: Ten',
 		2000
 	},
 	ws_sc_closers = {
@@ -39,9 +35,9 @@ JOB_PROFILES.NIN = {
 	-- the window ends, so it repeats. //domo openmode uses the starter and
 	-- closers above instead.
 	ws_sc_chain = {
-		{ 'Blade: Chi', 1000 },
+		{ 'Blade: Shun', 1000 },
 		{ 'Blade: Kamu', 1000 },
-		{ 'Blade: Chi', 1000 },
+		{ 'Blade: Shun', 1000 },
 	},
-	food = 'Hydra Kofte',
+	food = 'Soy Ramen',
 }

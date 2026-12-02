@@ -169,7 +169,14 @@ local function Next_Due_Ward(now, mp)
 end
 
 -- MAIN TICK
+local _SMN_Tick_Original_Body_Marker = true
 function SMN_Tick()
+    if SMN_Mewling_Tick then
+        local t = windower.ffxi.get_mob_by_target('t')
+        if SMN_Mode and SMN_Mode() == 'Mewling' then
+            return SMN_Mewling_Tick(t)
+        end
+    end
     local player = windower.ffxi.get_player()
     if not player or not player.vitals or player.vitals.hp <= 0 then return false end
     if isBusy > 0 or isCasting then return false end
@@ -250,4 +257,78 @@ function SMN_Tick()
         end
     end
     return false
+end
+
+
+----------------------------------------------------------------------
+-- MEWLING MODE (Cait Sith Mewling Lullaby loop)
+-- Does not change Normal mode paths. Enabled via settings.job_smn_mode.
+----------------------------------------------------------------------
+
+local mewling_state = {
+    summoning = false,
+    last_command = 0,
+    wait_ward = nil,  -- clock when we expect BP:Ward ready-ish
+}
+
+function SMN_Mode()
+    return (settings and settings.job_smn_mode) or 'Normal'
+end
+
+local function Has_Cait()
+    local pet = windower.ffxi.get_mob_by_target('pet')
+    return pet and pet.name and pet.name:lower():find('cait', 1, true)
+end
+
+local function Pet_Alive()
+    local pet = windower.ffxi.get_mob_by_target('pet')
+    return pet and type(pet.hpp) == 'number' and pet.hpp > 0
+end
+
+-- Called from SMN_Tick before normal logic when mode is Mewling.
+function SMN_Mewling_Tick(target)
+    if SMN_Mode() ~= 'Mewling' then
+        return false
+    end
+    local player = windower.ffxi.get_player()
+    if not player or not Start_Engine then
+        return false
+    end
+    if not target or not target.valid_target or (type(target.hpp) == 'number' and target.hpp <= 0) then
+        return false
+    end
+    if isCasting or (isBusy or 0) > 0 then
+        return true
+    end
+    if os.clock() - (mewling_state.last_command or 0) < 1.5 then
+        return true
+    end
+
+    -- Blood Pact: Ward recast id 174 (seconds remaining).
+    local recasts = windower.ffxi.get_ability_recasts() or {}
+    local ward_cd = recasts[174] or 0
+
+    -- Summon Cait ~10s before Ward is ready (or if dead/missing).
+    local need_cait = (not Pet_Alive()) or (not Has_Cait())
+    if need_cait and ward_cd <= 10 then
+        mewling_state.last_command = os.clock()
+        windower.send_command('input /ma "Cait Sith" <me>')
+        isBusy = math.max(isBusy or 0, 4)
+        return true
+    end
+    if need_cait then
+        -- Wait until closer to the window; do not thrash summons.
+        return true
+    end
+
+    -- Passive until Ward is ready — do not Assault early.
+    if ward_cd > 0 then
+        return true
+    end
+
+    -- Ward ready: Mewling Lullaby on current target; keep Cait out.
+    mewling_state.last_command = os.clock()
+    windower.send_command('input /pet "Mewling Lullaby" <t>')
+    isBusy = math.max(isBusy or 0, 2)
+    return true
 end

@@ -1,0 +1,329 @@
+-- JOBSETTINGS
+-- Per-character job preferences (Job Settings UI tab).
+-- Stored in config settings; profiles stay as defaults.
+-- UI toggles save silently (no chat spam).
+
+local ELEMENTS = { 'Auto', 'Fire', 'Blizzard', 'Aero', 'Stone', 'Thunder', 'Water' }
+local ELEMENT_TO_FAMILY = {
+    Fire = 'Fire', Blizzard = 'Blizzard', Aero = 'Aero',
+    Stone = 'Stone', Thunder = 'Thunder', Water = 'Water',
+    Ice = 'Blizzard', Wind = 'Aero', Earth = 'Stone',
+    Lightning = 'Thunder',
+}
+
+local ENSPELLS = {
+    'Enfire', 'Enblizzard', 'Enaero', 'Enstone', 'Enthunder', 'Enwater',
+    'Enfire II', 'Enblizzard II', 'Enaero II', 'Enstone II', 'Enthunder II', 'Enwater II',
+}
+
+-- Elemental bars only (WHM party bar).
+local BARSPELLS_ELEMENT = {
+    'None', 'Barfira', 'Barblizzara', 'Baraera', 'Barstonra', 'Barthundra', 'Barwatera',
+}
+
+-- Status bars only (WHM).
+local BARSPELLS_STATUS = {
+    'None',
+    'Baramnesra', 'Barvira', 'Barparalyzra', 'Barsilencera',
+    'Barpetra', 'Barpoisonra', 'Barblindra', 'Barsleepra',
+}
+
+local AVATARS = {
+    'Ifrit', 'Titan', 'Leviathan', 'Garuda', 'Shiva', 'Ramuh',
+    'Fenrir', 'Diabolos', 'Carbuncle', 'Cait Sith', 'Siren', 'Atomos',
+}
+
+local COR_ROLLS = {
+    "Fighter's", 'Chaos', "Wizard's", "Evoker's", "Corsair's",
+    "Samurai", "Hunter's", "Tactician's", "Warlock's", "Rogue's",
+    "Gallant's", "Beast", "Puppet", "Drachen", "Ninja", "Healer's",
+}
+
+-- GEO Indi options
+local GEO_INDI = {
+    'Indi-Fury', 'Indi-Barrier', 'Indi-Malaise', 'Indi-Precision',
+    'Indi-Haste', 'Indi-Acumen',
+}
+local GEO_SPELLS = {
+    'Geo-Frailty', 'Geo-Malaise', 'Geo-Gravity', 'Geo-Refresh',
+}
+
+-- RUN runes (elemental wheel)
+local RUN_RUNES = {
+    'Ignis', 'Gelus', 'Flabra', 'Tellus', 'Sulpor', 'Unda', 'Lux', 'Tenebrae',
+}
+
+function JobSettings_Elements() return ELEMENTS end
+function JobSettings_Enspells() return ENSPELLS end
+function JobSettings_Barspells() return BARSPELLS_ELEMENT end
+function JobSettings_Barspells_Status() return BARSPELLS_STATUS end
+function JobSettings_Avatars() return AVATARS end
+function JobSettings_Cor_Rolls() return COR_ROLLS end
+function JobSettings_Geo_Indi() return GEO_INDI end
+function JobSettings_Geo_Spells() return GEO_SPELLS end
+function JobSettings_Run_Runes() return RUN_RUNES end
+
+local function S()
+    return settings
+end
+
+local function Silent_Save()
+    if Domo_Save_Player_Settings then
+        Domo_Save_Player_Settings(true)
+    elseif config and settings and windower.ffxi.get_player() then
+        pcall(config.save, settings, windower.ffxi.get_player().name)
+    end
+end
+
+function Job_Cycle(field, list)
+    if not S() or type(list) ~= 'table' or #list == 0 then
+        return nil
+    end
+    local cur = S()[field]
+    local idx = 1
+    for i, v in ipairs(list) do
+        if v == cur then
+            idx = i
+            break
+        end
+    end
+    local n = list[(idx % #list) + 1]
+    S()[field] = n
+    Silent_Save()
+    return n
+end
+
+-- --- BLM / SCH element ---
+function Job_BLM_Element()
+    local v = S() and S().job_blm_element
+    if not v or v == '' or string.lower(v) == 'auto' then
+        return 'Auto'
+    end
+    return v
+end
+
+function Job_Preferred_Nuke_Family()
+    local job = current_job
+    if job == 'BLM' or job == 'SCH' or job == 'RDM' then
+        local el
+        if job == 'RDM' then
+            el = Job_RDM_Element()
+        else
+            el = Job_BLM_Element()
+        end
+        if el and el ~= 'Auto' then
+            return ELEMENT_TO_FAMILY[el] or el
+        end
+    end
+    if job == 'NIN' then
+        local el = Job_NIN_Element()
+        if el and el ~= 'Auto' then
+            return ELEMENT_TO_FAMILY[el] or el
+        end
+    end
+    return nil
+end
+
+-- --- RDM ---
+function Job_RDM_Enspell()
+    local v = S() and S().job_rdm_enspell
+    return (v and v ~= '') and v or 'Enthunder'
+end
+
+function Job_RDM_Element()
+    local v = S() and S().job_rdm_element
+    if not v or v == '' or string.lower(v) == 'auto' then
+        return 'Auto'
+    end
+    return v
+end
+
+-- --- WHM ---
+function Job_WHM_Barspell()
+    local v = S() and S().job_whm_barspell
+    if not v or v == '' then return 'Barfira' end
+    return v
+end
+
+function Job_WHM_Barspell_Status()
+    local v = S() and S().job_whm_barspell_status
+    if not v or v == '' then return 'None' end
+    return v
+end
+
+-- --- SMN ---
+function Job_SMN_Avatar()
+    if S() and S().job_smn_mode == 'Mewling' then
+        return 'Cait Sith'
+    end
+    local v = S() and S().job_smn_avatar
+    return (v and v ~= '') and v or 'Ifrit'
+end
+
+-- --- COR ---
+function Job_COR_Roll1()
+    local v = S() and S().job_cor_roll1
+    return (v and v ~= '') and v or "Fighter's"
+end
+function Job_COR_Roll2()
+    local v = S() and S().job_cor_roll2
+    return (v and v ~= '') and v or 'Chaos'
+end
+function Job_COR_Light_Shot()
+    if S() and S().job_cor_light_shot == false then return false end
+    return true
+end
+
+-- --- NIN: single element cycle (like mage) ---
+function Job_NIN_Utsusemi()
+    if S() and S().job_nin_utsusemi == false then return false end
+    return true
+end
+
+function Job_NIN_Element()
+    local v = S() and S().job_nin_element
+    if not v or v == '' or string.lower(v) == 'auto' then
+        return 'Auto'
+    end
+    return v
+end
+
+-- Back-compat for older multi-select readers
+function Job_NIN_Elements()
+    local el = Job_NIN_Element()
+    if el == 'Auto' then return {} end
+    return { el }
+end
+
+function Job_NIN_Toggle_Element(name)
+    if not S() then return end
+    S().job_nin_element = name
+    Silent_Save()
+end
+
+-- --- BRD (Funkworkz-style slots + rare song toggles) ---
+function Job_BRD_Song_Slots()
+    local v = S() and tonumber(S().job_brd_song_slots)
+    if v == 5 then return 5 end
+    return 4
+end
+
+function Job_BRD_Honor_March()
+    if S() and S().job_brd_honor_march == false then return false end
+    return true  -- default on if they have it; profile may still lack instrument
+end
+
+function Job_BRD_Aria()
+    return S() and S().job_brd_aria and true or false
+end
+
+-- Built song list for combat: guided set + toggles.
+function Job_BRD_Songs()
+    local slots = Job_BRD_Song_Slots()
+    local songs = {}
+    local function push(name)
+        if #songs >= slots then return end
+        for _, s in ipairs(songs) do
+            if s == name then return end
+        end
+        songs[#songs + 1] = name
+    end
+    if Job_BRD_Honor_March() then
+        push('Honor March')
+    else
+        push('Victory March')
+    end
+    push('Valor Minuet V')
+    push('Blade Madrigal')
+    if Job_BRD_Aria() then
+        push('Aria of Passion')
+    end
+    if slots >= 5 then
+        push("Sentinel's Scherzo")
+    end
+    -- Fill remaining with ballad for mage support
+    push("Mage's Ballad III")
+    push("Mage's Ballad II")
+    return songs
+end
+
+function Job_BRD_Toggle_Song(name)
+    -- Legacy no-op; songs are driven by slots + Honor/Aria toggles.
+end
+
+-- --- GEO ---
+function Job_GEO_Indi()
+    local v = S() and S().job_geo_indi
+    return (v and v ~= '') and v or 'Indi-Fury'
+end
+
+function Job_GEO_Entrust()
+    local v = S() and S().job_geo_entrust
+    return (v and v ~= '') and v or 'Indi-Haste'
+end
+
+function Job_GEO_Spell()
+    local v = S() and S().job_geo_spell
+    return (v and v ~= '') and v or 'Geo-Frailty'
+end
+
+-- --- RUN ---
+function Job_RUN_Rune()
+    local v = S() and S().job_run_rune
+    if not v or v == '' or string.lower(v) == 'auto' then
+        return 'Auto'
+    end
+    return v
+end
+
+-- --- SCH storm helper (party composition) ---
+function Job_SCH_Preferred_Storm()
+    local party = windower.ffxi.get_party()
+    if not party then
+        return nil
+    end
+    local has_nuke = false
+    local has_whm = false
+    local me = windower.ffxi.get_player()
+    for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+        local m = party[key]
+        if m and m.name and me and m.name ~= me.name and m.mob and not m.mob.is_npc then
+            local job = nil
+            if Get_Party_Member_Job then job = Get_Party_Member_Job(m) end
+            if not job and m.main_job then job = m.main_job end
+            if type(job) == 'number' and res and res.jobs and res.jobs[job] then
+                job = res.jobs[job].ens
+            end
+            job = job and string.upper(tostring(job)) or ''
+            if job == 'BLM' or job == 'RDM' or job == 'GEO' then
+                has_nuke = true
+            end
+            if job == 'WHM' then
+                has_whm = true
+            end
+        end
+    end
+    if has_nuke then
+        -- AOE storm matching selected element / weather book.
+        local el = Job_BLM_Element()
+        local map = {
+            Fire = 'Firestorm', Blizzard = 'Hailstorm', Aero = 'Windstorm',
+            Stone = 'Sandstorm', Thunder = 'Thunderstorm', Water = 'Rainstorm',
+        }
+        if el and el ~= 'Auto' and map[el] then
+            return map[el] .. ' II'
+        end
+        return 'Thunderstorm II'  -- safe default AOE book
+    end
+    if has_whm then
+        return 'Aurorastorm II'
+    end
+    return nil
+end
+
+function Job_SCH_Use_Solo_SC()
+    -- Master Level SCH: prefer solo skillchain tree from profile.
+    local me = windower.ffxi.get_player()
+    local ml = my_master_level or (me and me.master_level) or 0
+    return type(ml) == 'number' and ml >= 1
+end

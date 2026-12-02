@@ -2,7 +2,7 @@
 -- Skillchain detection for Domo
 -- Logic ported from SkillChains by Ivaar
 require('actions')
-local skills = dofile(windower.addon_path .. 'skills.lua')
+local skills = dofile(windower.addon_path .. 'Logic/Combat/skills.lua')
 local sc_info = {
     Radiance     = {'Fire','Wind','Lightning','Light', lvl=4},
     Umbra        = {'Earth','Ice','Water','Dark', lvl=4},

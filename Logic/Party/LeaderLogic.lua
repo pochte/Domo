@@ -58,11 +58,18 @@ function Is_Party_Leader()
     local party = windower.ffxi.get_party()
     local me = windower.ffxi.get_player()
 
-    if not party or not me then
+    if not me then
         return false
     end
-
-    return party.party1_leader == nil or party.party1_leader == me.id
+    -- No party table / no leader id / leader id 0 = solo (you can summon trusts).
+    if not party then
+        return true
+    end
+    local leader_id = party.party1_leader
+    if leader_id == nil or leader_id == 0 then
+        return true
+    end
+    return leader_id == me.id
 end
 
 -- DETECTION

@@ -474,6 +474,9 @@ end
 
 -- buff logic
 function Buff_Tick()
+    if BRD_May_Sing and not BRD_May_Sing() then
+        return
+    end
     if not settings.buffs_active or not active_profile then return end
     if pending_cast and os.clock() - pending_cast.sent_at > 10 then
         pending_cast = nil

@@ -28,12 +28,24 @@
 -- each item.
 local extdata_ok, extdata = pcall(require, 'extdata')
 
+-- Usable search: inventory + wardrobes + satchel/sack/case.
+-- Safe / storage / locker are NOT usable outside the Mog House — if a ring
+-- is only there, skip it and try the next item (never try to move it).
 local WARP_BAGS = {
-    'inventory', 'wardrobe', 'wardrobe2', 'wardrobe3', 'wardrobe4',
-    'wardrobe5', 'wardrobe6', 'wardrobe7', 'wardrobe8', 'satchel', 'sack', 'case',
+    'inventory',
+    'wardrobe', 'wardrobe2', 'wardrobe3', 'wardrobe4',
+    'wardrobe5', 'wardrobe6', 'wardrobe7', 'wardrobe8',
+    'satchel', 'sack', 'case',
 }
 
-local BAG_ID = { satchel = 5, sack = 6, case = 7 }
+-- Optional report-only bags (cannot move outside mog house).
+local MOGHOUSE_ONLY_BAGS = { 'safe', 'storage', 'locker' }
+
+-- Bags that can be moved into inventory in the field.
+-- Wardrobes equip in place. Safe/storage/locker are never moved.
+local BAG_ID = {
+    satchel = 5, sack = 6, case = 7,
+}
 
 -- The six supported items. delay/use/recharge are the game's own values
 -- (equip delay, use time, recharge in seconds); they are replaced by the
@@ -240,7 +252,24 @@ local function Probe(spec)
     local bag, index, entry = Find_Item(id)
 
     if not bag then
-        result.state, result.note = 'missing', 'not in your inventory, wardrobes, satchel, sack or case'
+        -- See if it only lives in safe/storage/locker (unusable in the field).
+        local all = windower.ffxi.get_items()
+        if all then
+            for _, mbag in ipairs(MOGHOUSE_ONLY_BAGS) do
+                local t = all[mbag]
+                if type(t) == 'table' then
+                    for i = 1, (t.max or 80) do
+                        local e = t[i]
+                        if e and e.id == id then
+                            result.state = 'moghouse'
+                            result.note = 'only in ' .. mbag .. ' (cannot move outside Mog House)'
+                            return result
+                        end
+                    end
+                end
+            end
+        end
+        result.state, result.note = 'missing', 'not found in inventory, wardrobes, satchel, sack or case'
         return result
     end
 
@@ -354,7 +383,8 @@ local function Move_To_Inventory(probe, cancelled)
 
         local now_bag, now_index, entry = Find_Item(id)
 
-        if now_bag and not BAG_ID[now_bag] then
+        -- Success once it is in inventory or a wardrobe (equippable without move).
+        if now_bag == 'inventory' or (now_bag and tostring(now_bag):find('wardrobe', 1, true)) then
             probe.bag, probe.index, probe.entry = now_bag, now_index, entry
             return true
         end

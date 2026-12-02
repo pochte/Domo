@@ -40,7 +40,7 @@ and type(mob.z) == 'number'
 and type(origin_radius) == 'number'
 then
 in_range =
-Origin_Distance(mob.x, mob.y, mob.z) <= origin_radius
+Origin_Distance(mob.x, mob.y, mob.z) <= ((Camp_Effective_Radius and Camp_Effective_Radius()) or origin_radius)
 else
 in_range = false
 end
@@ -103,7 +103,7 @@ or type(mob.y) ~= 'number'
 or type(mob.z) ~= 'number'
 or (
 type(origin_radius) == 'number'
-and Origin_Distance(mob.x, mob.y, mob.z) <= origin_radius
+and Origin_Distance(mob.x, mob.y, mob.z) <= ((Camp_Effective_Radius and Camp_Effective_Radius()) or origin_radius)
 )
 )
 and (
@@ -139,7 +139,7 @@ and mob.claim_id and party_ids[mob.claim_id]
 and (
 not (origin_x and mob.x)
 or (Camp_Skip_Origin_For_Discovery and Camp_Skip_Origin_For_Discovery())
-or Origin_Distance(mob.x, mob.y, mob.z) <= origin_radius
+or Origin_Distance(mob.x, mob.y, mob.z) <= ((Camp_Effective_Radius and Camp_Effective_Radius()) or origin_radius)
 )
 then
 return index
@@ -170,7 +170,7 @@ and mob.distance
 and (
 not (origin_x and mob.x)
 or (Camp_Skip_Origin_For_Discovery and Camp_Skip_Origin_For_Discovery())
-or Origin_Distance(mob.x, mob.y, mob.z) <= origin_radius
+or Origin_Distance(mob.x, mob.y, mob.z) <= ((Camp_Effective_Radius and Camp_Effective_Radius()) or origin_radius)
 )
 then
 candidates[#candidates + 1] = {

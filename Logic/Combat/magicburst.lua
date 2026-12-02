@@ -58,10 +58,9 @@ local NIN_UNIVERSAL = { 'Shihei', 'Toolbag (Shihe)' }
 --   off   = disable automatic nuking
 nuke_mode = nuke_mode or 'burst'
 -- When to burst (burst_when in settings.lua):
---   final = only at the END of a chain: a skillchain that can no longer be
---           continued (Radiance / Umbra, or past the last step). Bursting
---           mid-chain costs the chain its timing. This is the default.
---   any   = burst any open skillchain window
+--   final = only at the END of a chain (default). Planned ws_sc_chain jobs
+--           (e.g. NIN 3-step) wait until every step has landed, then burst.
+--   any   = burst any open skillchain window (can break mid-chain timing)
 burst_when = burst_when or 'final'
 -- An open chain counts as ended once nobody has continued it for this many
 -- seconds (capped at 40% of the window). A closed chain needs no waiting.
@@ -86,6 +85,16 @@ function Burst_Window_Property(target)
 	end
 	if left < burst_min_left then
 		return nil
+	end
+	-- Planned chain (NIN 3-step, etc.): never mid-chain burst.
+	-- Wait until every chain WS has landed (Chain_Complete).
+	local chain = Get_WS_Chain and Get_WS_Chain()
+	if chain and #chain > 0 and Chain_Complete and not Chain_Complete(target) then
+		return nil
+	end
+	-- Chain finished: treat as final even if skillchain addon has not closed it.
+	if chain and #chain > 0 and Chain_Complete and Chain_Complete(target) then
+		return property
 	end
 	if burst_when == 'any' or final then
 		return property
@@ -283,18 +292,41 @@ end
 -- True while this job's own weaponskill chain still wants the open window:
 -- an ordered chain with a next step it can afford, or partychain with a
 -- weaponskill that continues the skillchain. The burst waits for it.
+-- True while our planned weaponskill chain still has steps left.
+-- Burst must wait until the END of a 3/4-step chain (not mid-chain).
+-- Independent of current TP: low TP must not open a mid-chain burst window.
+function Chain_Complete(target)
+	if not target then
+		return true
+	end
+	local chain = Get_WS_Chain and Get_WS_Chain()
+	if not chain or #chain == 0 then
+		return true
+	end
+	local step = sc_get_step and sc_get_step(target.id)
+	-- No step yet: not our chain / no window for us — do not block bursts.
+	if not step then
+		return true
+	end
+	return step >= #chain
+end
+
 function Chain_Wants_Window(target)
 	local player = windower.ffxi.get_player()
 	if not target or not player or not player.vitals or player.status ~= 1 then
 		return false
 	end
-	local tp = player.vitals.tp or 0
 	local chain = Get_WS_Chain and Get_WS_Chain()
-	if chain then
+	if chain and #chain > 0 then
 		local step = sc_get_step and sc_get_step(target.id)
-		local next_step = step and chain[step + 1]
-		return (next_step and tp >= next_step[2]) and true or false
+		-- Still inside a planned chain: hold the window for remaining WS,
+		-- even if TP is not ready yet (avoids mid-chain magic bursts).
+		if step and step < #chain then
+			return true
+		end
+		return false
 	end
+	local tp = player.vitals.tp or 0
 	if ws_mode == 'party'
 		and active_profile
 		and active_profile.use_weaponskills

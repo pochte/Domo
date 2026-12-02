@@ -1,7 +1,7 @@
 
 -- SMN JOB PROFILE
 -- Avatar rotation, wards, rage, Favor and Siphon are handled by
--- Logic/smn_logic.lua.
+-- Logic/Jobs/smn_logic.lua.
 
 JOB_PROFILES.SMN = {
 	auto_engage = false,

@@ -299,3 +299,192 @@ end
 function Camp_Block_Origin_Reanchor()
     return location_mode == 'camp' and not emergency_regroup
 end
+
+
+----------------------------------------------------------------------
+-- PULLER ROLE
+-- Leader announces "Name is puller." Assigned by target, else job priority:
+-- COR/RNG > BRD > PLD/RUN/WAR.
+-- Puller may roam up to 30 yalms from camp. Leader stops pulling.
+----------------------------------------------------------------------
+
+camp_puller_name = camp_puller_name or nil
+local PULLER_MAX_YALMS = 30
+
+local PULLER_PRIORITY = {
+    COR = 1, RNG = 1,
+    BRD = 2,
+    PLD = 3, RUN = 3, WAR = 3,
+}
+
+local function Party_Member_Job_Name(m)
+    local job = nil
+    if Get_Party_Member_Job then job = Get_Party_Member_Job(m) end
+    if not job and m.mob and m.mob.main_job then job = m.mob.main_job end
+    if not job and m.main_job then job = m.main_job end
+    if type(job) == 'number' and res and res.jobs and res.jobs[job] then
+        job = res.jobs[job].ens or res.jobs[job].en
+    end
+    return job and string.upper(tostring(job)) or nil
+end
+
+function Camp_Assign_Puller(explicit_name)
+    local me = windower.ffxi.get_player()
+    local party = windower.ffxi.get_party()
+    if not me or not party then return nil end
+
+    if explicit_name and explicit_name ~= '' then
+        camp_puller_name = explicit_name
+    else
+        -- Targeted party player?
+        local t = windower.ffxi.get_mob_by_target('t')
+        if t and t.name and t.name ~= me.name then
+            for _, key in ipairs({ 'p0','p1','p2','p3','p4','p5' }) do
+                local m = party[key]
+                if m and m.name == t.name and m.mob and not m.mob.is_npc then
+                    camp_puller_name = t.name
+                    break
+                end
+            end
+        end
+        if not camp_puller_name then
+            local best, best_pri = nil, 99
+            for _, key in ipairs({ 'p0','p1','p2','p3','p4','p5' }) do
+                local m = party[key]
+                if m and m.name and m.mob and not m.mob.is_npc then
+                    local j = Party_Member_Job_Name(m)
+                    local pri = j and PULLER_PRIORITY[j]
+                    if pri and pri < best_pri then
+                        best, best_pri = m.name, pri
+                    end
+                end
+            end
+            camp_puller_name = best
+        end
+    end
+
+    if camp_puller_name then
+        if Party_Say then
+            Party_Say(camp_puller_name .. ' is puller.')
+        elseif Party_Chat then
+            Party_Chat(camp_puller_name .. ' is puller.')
+        end
+    end
+    return camp_puller_name
+end
+
+function Is_Camp_Puller()
+    local me = windower.ffxi.get_player()
+    if not me or not camp_puller_name then return false end
+    return me.name == camp_puller_name
+end
+
+function Camp_Puller_Max_Range()
+    return PULLER_MAX_YALMS
+end
+
+-- Leader should not pull when a puller is assigned.
+function Camp_Leader_Should_Pull()
+    if not Is_Camp_Mode or not Is_Camp_Mode() then
+        return true
+    end
+    if camp_puller_name and not Is_Camp_Puller() then
+        -- Non-puller (including leader) does not open pulls.
+        if Is_Leader_Client and Is_Leader_Client() then
+            return false
+        end
+        if not Is_Camp_Puller() then
+            return false
+        end
+    end
+    return true
+end
+
+
+----------------------------------------------------------------------
+-- Puller combat helpers
+----------------------------------------------------------------------
+
+function Camp_Effective_Radius()
+    local base = (type(origin_radius) == 'number' and origin_radius) or 20
+    if Is_Camp_Puller and Is_Camp_Puller() then
+        return math.max(base, Camp_Puller_Max_Range())
+    end
+    return base
+end
+
+-- Priority pull on an unclaimed mob. Returns true while pull is in progress.
+local puller_last = 0
+local PULLER_SPELLS = {
+    'Dia', 'Dia II', 'Dia III', 'Bio', 'Bio II', 'Bio III',
+    'Stone', 'Stone II', 'Fire', 'Blizzard', 'Thunder', 'Water', 'Aero',
+    'Cure',  -- last resort, rarely used
+}
+local PULLER_JAS = {
+    'Provoke', 'Flash', 'Chi Blast', 'Shield Bash', 'Animated Flourish',
+    'Fight', -- BST
+}
+
+function Camp_Puller_Try_Pull(mob, distance)
+    if not Is_Camp_Puller or not Is_Camp_Puller() then
+        return false
+    end
+    if not mob or not mob.id or not mob.valid_target then
+        return false
+    end
+    if type(mob.hpp) == 'number' and mob.hpp <= 0 then
+        return false
+    end
+    local claim = mob.claim_id
+    if claim ~= nil and claim ~= 0 then
+        return false
+    end
+    -- Stay within 30 yalms of camp.
+    if type(origin_x) == 'number' and type(mob.x) == 'number' and Origin_Distance then
+        local d = Origin_Distance(mob.x, mob.y, mob.z)
+        if d ~= math.huge and d > Camp_Puller_Max_Range() then
+            return false
+        end
+    end
+    if os.clock() - (puller_last or 0) < 2.5 then
+        return true
+    end
+    local player = windower.ffxi.get_player()
+    if not player then return false end
+    local job = player.main_job
+
+    -- 1) RNG / COR: ranged attack
+    if job == 'RNG' or job == 'COR' then
+        puller_last = os.clock()
+        windower.send_command('input /ra <t>')
+        isBusy = math.max(isBusy or 0, 2)
+        return true
+    end
+
+    -- 2) Suitable spell at range
+    if Can_Cast_Spell then
+        for _, spell in ipairs(PULLER_SPELLS) do
+            if Can_Cast_Spell(spell) then
+                puller_last = os.clock()
+                windower.send_command('input /ma "' .. spell .. '" <t>')
+                isBusy = math.max(isBusy or 0, 3)
+                return true
+            end
+        end
+    end
+
+    -- 3) Job ability at max practical range
+    if Can_Cast_Ability then
+        for _, ja in ipairs(PULLER_JAS) do
+            if Can_Cast_Ability(ja) then
+                puller_last = os.clock()
+                windower.send_command('input /ja "' .. ja .. '" <t>')
+                isBusy = math.max(isBusy or 0, 1)
+                return true
+            end
+        end
+    end
+
+    -- Fall through: melee engage will pull by contact
+    return false
+end

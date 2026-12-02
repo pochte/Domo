@@ -10,10 +10,31 @@
 
 
 -- Party chat queue: FFXI rejects multiple /p lines in the same tick
--- ("A command error occurred"). Space them out.
+-- ("A command error occurred"). Space them out, dedupe, and only allow
+-- lines that other Domo clients need as commands — no status spam.
 local party_say_q = {}
 local party_say_running = false
-local PARTY_SAY_GAP = 1.25
+local PARTY_SAY_GAP = 1.6
+local party_say_last_line = nil
+local party_say_last_at = 0
+
+-- Only command phrases other Domo clients need. Status prose stays local.
+local function Party_Say_Allowed(msg)
+    local m = msg:lower()
+    if m == "i'm the leader" or m == "im the leader" then return true end
+    if m == 'start' or m == 'stop' or m == 'hold' then return true end
+    if m == 'go home' or m == 'tnl' or m == 'session stats' then return true end
+    if m:find('^trust dismiss ') or m:find('^trust summon ') then return true end
+    if m:find('^sync ') or m == 'sync off' then return true end
+    if m:find(' is puller%.?$') then return true end
+    if m:find('^next floor') then return true end
+    -- Leader soft-reject for missing trust (short, actionable).
+    if m:find("^sorry, don't have ") or m:find('^sorry, dont have ') then return true end
+    -- Configured join phrase (e.g. chicken nuggets) — exact match only.
+    local jp = (Get_Join_Phrase and Get_Join_Phrase()) or 'chicken nuggets'
+    if jp and m == tostring(jp):lower() then return true end
+    return false
+end
 
 function Party_Say(msg)
     if not msg or msg == '' then
@@ -28,6 +49,20 @@ function Party_Say(msg)
     if msg == '' then
         return
     end
+    if not Party_Say_Allowed(msg) then
+        -- Local echo only — do not spam party.
+        windower.add_to_chat(2, '[Domo] (local) ' .. msg)
+        return
+    end
+    -- Drop exact duplicate if still in queue or sent within the gap window.
+    if party_say_last_line == msg and (os.clock() - (party_say_last_at or 0)) < PARTY_SAY_GAP then
+        return
+    end
+    for _, queued in ipairs(party_say_q) do
+        if queued == msg then
+            return
+        end
+    end
     party_say_q[#party_say_q + 1] = msg
     if party_say_running then
         return
@@ -36,13 +71,20 @@ function Party_Say(msg)
     coroutine.schedule(function()
         while #party_say_q > 0 do
             local line = table.remove(party_say_q, 1)
+            party_say_last_line = line
+            party_say_last_at = os.clock()
             windower.send_command('input /p ' .. line)
             if #party_say_q > 0 then
                 coroutine.sleep(PARTY_SAY_GAP)
             end
         end
         party_say_running = false
-    end, 0.35)
+    end, 0.2)
+end
+
+-- Alias used by Camp/Limbus helpers.
+function Party_Chat(msg)
+    Party_Say(msg)
 end
 local TRUST_PARTY_KEYS = {'p0', 'p1', 'p2', 'p3', 'p4', 'p5'}
 local MAX_PARTY_SIZE = 6
@@ -554,7 +596,7 @@ local function Party_Join_Run(name, run_id)
     local last_zone_message = os.clock()
 
     if not All_Party_Players_In_Zone() then
-        windower.send_command('input /p Waiting on everyone to get here before starting.')
+        windower.add_to_chat(2, '[Domo] Waiting on everyone before starting.')
     end
 
     while not All_Party_Players_In_Zone() do
@@ -566,7 +608,7 @@ local function Party_Join_Run(name, run_id)
 
         if now - last_zone_message >= 20 then
             last_zone_message = now
-            windower.send_command('input /p Waiting on everyone to get here before starting.')
+            windower.add_to_chat(2, '[Domo] Waiting on everyone before starting.')
         end
 
         coroutine.sleep(1)
@@ -1807,6 +1849,10 @@ function Party_Print_Stats()
 
     local elapsed = math.max(1, os.time() - s.start)
     local per_hr = 3600 / elapsed
+    local me = windower.ffxi.get_player()
+    local ml = my_master_level or (me and me.master_level) or 0
+    local job_lvl = me and me.main_job_level or 0
+    local at_master = (type(ml) == 'number' and ml >= 1) or (job_lvl >= 99 and (s.cp or 0) > 0)
 
     Stats_Out(string.format(
         '[Domo] Ran for %s | kills: %d (%.1f/hr)',
@@ -1822,16 +1868,35 @@ function Party_Print_Stats()
         Commas(s.cp or 0), Commas(math.floor((s.cp or 0) * per_hr + 0.5))
     ))
 
-    if s.cur and s.req and s.req > 0 then
-        local remaining = s.req - s.cur
-        local line = '[Domo] EXP to next level: ' .. Commas(remaining)
+    -- Master Level: prefer CP bar (packet may still report as Current/Required EXP
+    -- once the job is 99 + ML). Fall back to EXP for pre-master.
+    local cur = s.cp_cur or s.cur
+    local req = s.cp_req or s.req
 
-        if s.exp > 0 then
+    if at_master and cur and req and req > 0 then
+        local remaining = math.max(0, req - cur)
+        local cp_hr = (s.cp or 0) * per_hr
+        local line = string.format(
+            '[Domo] CP to next Master Level (ML %s): %s',
+            tostring(ml > 0 and ml or '?'),
+            Commas(remaining)
+        )
+        if cp_hr > 0 and remaining > 0 then
+            line = line .. ' (about ' .. Fmt_Duration(remaining / (cp_hr / 3600)) .. ' at this CP rate)'
+        elseif remaining <= 0 then
+            line = line .. ' (bar full / rate unknown)'
+        else
+            line = line .. ' (CP/hr too low to estimate)'
+        end
+        Stats_Out(line)
+    elseif s.cur and s.req and s.req > 0 then
+        local remaining = math.max(0, s.req - s.cur)
+        local line = '[Domo] EXP to next level: ' .. Commas(remaining)
+        if s.exp > 0 and remaining > 0 then
             line = line .. ' (about ' ..
                 Fmt_Duration(remaining / (s.exp / elapsed)) ..
                 ' at this rate)'
         end
-
         Stats_Out(line)
     end
 end
@@ -1902,6 +1967,15 @@ windower.register_event('incoming chunk', function(id, data)
     if ok and p then
         party_stats.cur = p['Current EXP']
         party_stats.req = p['Required EXP']
+        -- Capacity Points (Master Level bar) when the client provides them.
+        if p['Current Capacity Points'] then
+            party_stats.cp_cur = p['Current Capacity Points']
+        end
+        if p['Required Capacity Points'] then
+            party_stats.cp_req = p['Required Capacity Points']
+        end
+        -- Some Windower builds still map the ML bar onto Current/Required EXP
+        -- once master levels are active; Party_Print_Stats handles that.
     end
 end)
 
@@ -1911,6 +1985,60 @@ go_home_zoned = false
 -- The warp items themselves (detection, timers, equipping, using, fallbacks)
 -- live in WarpLogic.lua.
 
+-- First real (non-trust) party BLM who is not us, or nil.
+local function Party_Player_BLM()
+    local party = windower.ffxi.get_party()
+    local me = windower.ffxi.get_player()
+    if not party or not me then
+        return nil
+    end
+    for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+        local m = party[key]
+        if m and m.name and m.name ~= me.name then
+            -- Trusts / NPCs are not player warps.
+            if m.mob and m.mob.is_npc then
+                -- skip
+            else
+                local job = nil
+                if Get_Party_Member_Job then
+                    job = Get_Party_Member_Job(m)
+                end
+                if not job and m.mob and m.mob.main_job then
+                    job = m.mob.main_job
+                end
+                -- Windower party member often has .main_job as string or id
+                if not job and m.main_job then
+                    job = m.main_job
+                end
+                if type(job) == 'number' and res and res.jobs and res.jobs[job] then
+                    job = res.jobs[job].ens or res.jobs[job].en
+                end
+                if job and string.upper(tostring(job)) == 'BLM' then
+                    return m.name
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function Party_Other_Players_Still_Here()
+    local party = windower.ffxi.get_party()
+    local me = windower.ffxi.get_player()
+    if not party or not me then
+        return false
+    end
+    for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+        local m = party[key]
+        if m and m.name and m.name ~= me.name and m.mob and not m.mob.is_npc then
+            if type(m.mob.distance) == 'number' and m.mob.distance < 50 * 50 then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local function Party_Go_Home()
     local me = windower.ffxi.get_player()
 
@@ -1919,7 +2047,7 @@ local function Party_Go_Home()
     end
 
     if me.vitals and me.vitals.hp <= 0 then
-        Say('Can’t warp while dead.')
+        Say("Can't warp while dead.")
         return
     end
 
@@ -1937,7 +2065,6 @@ local function Party_Go_Home()
     windower.ffxi.follow(0)
     windower.ffxi.run(false)
 
-    -- Keep the rest of Domo from starting casts while the item is used.
     coroutine.schedule(function()
         while go_home_active do
             isBusy = math.max(isBusy or 0, 3)
@@ -1945,13 +2072,96 @@ local function Party_Go_Home()
         end
     end, 0)
 
-    -- WarpLogic.lua tries every supported item and says why each one failed.
+    local cancelled = function() return not go_home_active end
+
+    -- BLM Go Home: cast Warp on each other player first, then self last.
+    if me.main_job == 'BLM' then
+        local party = windower.ffxi.get_party()
+        local others = {}
+        if party then
+            for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+                local m = party[key]
+                if m and m.name and m.name ~= me.name
+                    and m.mob and not m.mob.is_npc
+                then
+                    others[#others + 1] = m.name
+                end
+            end
+        end
+        for _, name in ipairs(others) do
+            if cancelled() then return end
+            Say('BLM: warping ' .. name .. '...')
+            -- Prefer Warp II, then Warp. Target the party member by name.
+            windower.send_command('input /ma "Warp II" ' .. name)
+            coroutine.sleep(8)
+            if cancelled() then return end
+            -- If still nearby, try Warp (some servers allow party targets).
+            local still = false
+            local p2 = windower.ffxi.get_party()
+            if p2 then
+                for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+                    local m = p2[key]
+                    if m and m.name == name and m.mob
+                        and type(m.mob.distance) == 'number'
+                        and m.mob.distance < 50 * 50
+                    then
+                        still = true
+                        break
+                    end
+                end
+            end
+            if still then
+                windower.send_command('input /ma "Warp" ' .. name)
+                coroutine.sleep(8)
+            end
+        end
+        -- Brief wait so party members finish zoning before self-warp.
+        if #others > 0 then
+            Say('BLM: warping self last...')
+            local deadline = os.clock() + 20
+            while go_home_active and os.clock() < deadline do
+                if not Party_Other_Players_Still_Here() then
+                    break
+                end
+                coroutine.sleep(1)
+            end
+            coroutine.sleep(1)
+        end
+        -- BLM self: spell first, then items.
+        if not cancelled() then
+            Say('BLM: casting Warp on self...')
+            windower.send_command('input /ma "Warp II" <me>')
+            coroutine.sleep(10)
+            if go_home_zoned or not go_home_active then return end
+            windower.send_command('input /ma "Warp" <me>')
+            coroutine.sleep(10)
+            if go_home_zoned or not go_home_active then return end
+        end
+    end
+
+    -- Non-BLM with a player BLM in party: wait for BLM to warp you.
+    local party_blm = Party_Player_BLM()
+    if party_blm and me.main_job ~= 'BLM' then
+        Say('Waiting for BLM ' .. party_blm .. ' to warp you...')
+        local deadline = os.clock() + 100
+        while go_home_active and os.clock() < deadline do
+            if go_home_zoned then
+                return
+            end
+            coroutine.sleep(0.5)
+        end
+        if go_home_zoned or not go_home_active then
+            return
+        end
+        Say('Still here after BLM — trying own warp items.')
+    end
+
+    -- Own items: inventory/wardrobe/satchel/sack/case only (not mog-house bags).
     local warped = Warp_Home({
-        cancelled = function() return not go_home_active end,
+        cancelled = cancelled,
         say = Say,
     })
 
-    -- Zoned: the zone-change handler below finishes up. Cancelled: nothing to do.
     if warped or not go_home_active then
         return
     end
@@ -1959,6 +2169,7 @@ local function Party_Go_Home()
     go_home_active = false
     Start_Engine = false
 
+    -- Last resort only after bag scan + BLM wait failed.
     Say('No usable warp item was found. Logging out.')
     windower.send_command('input /logout')
 end
@@ -2162,6 +2373,10 @@ windower.register_event('chat message', function(message, sender, mode)
 end)
 
 PHRASE_HANDLERS.start = function(sender)
+    limbus_floor_done = false
+    if Is_Camp_Mode and Is_Camp_Mode() and Camp_Assign_Puller then
+        Camp_Assign_Puller()
+    end
     -- Start = the one group command: clear hold, reset buff timers, regroup
     -- on the leader (followers walk to leader), re-anchor origin, resume combat.
     -- Replaces the old separate reset / rebuff / regroup / resume phrases.
@@ -2365,17 +2580,21 @@ end
 -- Dismiss puts every Domo on hold (like "hold"); the party leader then does
 -- the dismissing/summoning (TrustLogic.lua). Say "resume" afterwards.
 local function Run_Trust_Command(kind, arg, sender)
-    if not Start_Engine then
-        return
-    end
-
+    -- Trust UI must work even if Domo is not currently hunting.
     if kind == 'dismiss' then
         party_hold = true
-
-        Say('Holding for trust change (' .. sender .. '). Say resume when ready.')
-        Trust_Dismiss(arg)
+        Say('Holding for trust change (' .. tostring(sender) .. '). Say resume when ready.')
+        if Trust_Dismiss then
+            Trust_Dismiss(arg)
+        else
+            Say('Trust dismiss is not loaded.')
+        end
     else
-        Trust_Summon(arg)
+        if Trust_Summon then
+            Trust_Summon(arg)
+        else
+            Say('Trust summon is not loaded.')
+        end
     end
 end
 
@@ -2689,3 +2908,74 @@ function Party_Command_Help()
     print('Party chat: trust dismiss <name> (holds everyone) | trust summon <name>')
     print('Party chat: inv <name>   (trusted player vouches; adds to trusted list + invite)')
 end
+
+
+----------------------------------------------------------------------
+-- LIMBUS (Apollyon / Temenos) unit summary → auto hold
+-- Scans chat after kills for "Acquired/Remaining/Total ... Units".
+-- When remaining is 0 or acquired >= total, party hold + "Next floor! <call16>".
+----------------------------------------------------------------------
+
+limbus_floor_done = limbus_floor_done or false
+
+local function Limbus_Parse_Units(text)
+    if not text then return false end
+    local lower = text:lower()
+    local zone_hit = lower:find('temenos', 1, true) or lower:find('apollyon', 1, true)
+        or lower:find('limbus', 1, true)
+    local unit_hit = lower:find('unit', 1, true)
+    if not unit_hit then
+        return false
+    end
+    -- Prefer zone-tagged lines; still accept bare "Remaining Units: 0" in limbus zones.
+    local a, b = text:match('(%d+)%s*/%s*(%d+)')
+    if a and b then
+        a, b = tonumber(a), tonumber(b)
+        if b and b > 0 and a >= b then
+            return true
+        end
+    end
+    local rem = text:match('[Rr]emaining[^%d]*([%d,]+)')
+    if rem then
+        rem = rem:gsub(',', '')
+        if tonumber(rem) == 0 then
+            return true
+        end
+    end
+    -- "Acquired ... Units: N" with total in same line
+    local acq = text:match('[Aa]cquired[^%d]*([%d,]+)')
+    local tot = text:match('[Tt]otal[^%d]*([%d,]+)')
+    if acq and tot then
+        acq, tot = tonumber((acq:gsub(',', ''))), tonumber((tot:gsub(',', '')))
+        if acq and tot and tot > 0 and acq >= tot then
+            return true
+        end
+    end
+    if zone_hit and lower:find('objective complete', 1, true) then
+        return true
+    end
+    return false
+end
+
+windower.register_event('incoming text', function(original)
+    if not original or limbus_floor_done then
+        return
+    end
+    if not (Is_Camp_Mode and Is_Camp_Mode()) then
+        -- Still allow limbus zones without camp flag if text matches hard.
+    end
+    if Limbus_Parse_Units(original) then
+        limbus_floor_done = true
+        party_hold = true
+        if Party_Say then
+            Party_Say('hold')
+            Party_Say('Next floor! <call16>')
+        end
+        windower.add_to_chat(2, '[Domo] Limbus objective complete — party hold. Start again on the next floor.')
+    end
+end)
+
+-- Clear floor-done on zone change so next floor can run.
+windower.register_event('zone change', function()
+    limbus_floor_done = false
+end)

@@ -10,6 +10,10 @@ JOB_PROFILES.RUN = {
     },
 
     self_buffs = {},
+    needed_buffs = {
+        'Temper',
+        'Foil',
+    },
     debuffs = {},
     self_abilities = {},
     job_abilities = {},

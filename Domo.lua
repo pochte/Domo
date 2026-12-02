@@ -8,11 +8,11 @@ packets = require('packets')
 -- MODULES & FALLBACK DEFINITIONS
 dofile(windower.addon_path .. 'settings.lua')
 dofile(windower.addon_path .. 'Logic/PlayMode.lua')
-dofile(windower.addon_path .. 'Logic/FollowerGate.lua')
-dofile(windower.addon_path .. 'Logic/WarpLogic.lua')
-dofile(windower.addon_path .. 'Logic/skillchain.lua')
-dofile(windower.addon_path .. 'Logic/magicburst.lua')
-dofile(windower.addon_path .. 'Logic/joblogic.lua')
+dofile(windower.addon_path .. 'Logic/Party/FollowerGate.lua')
+dofile(windower.addon_path .. 'Logic/Party/WarpLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/skillchain.lua')
+dofile(windower.addon_path .. 'Logic/Combat/magicburst.lua')
+dofile(windower.addon_path .. 'Logic/Combat/JobLogic.lua')
 local loaded_job_logic = {}
 -- Jobs that load HealBuffLogic.lua (automatic curing, buffs, debuffs, dispel,
 -- haste, refresh) and RestLogic.lua. Everything else keeps the inline
@@ -34,18 +34,32 @@ return
 end
 -- DNC logic
 if profile == 'DNC' and not loaded_job_logic.DNC then
-dofile(windower.addon_path .. 'Logic/dnc_logic.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/dnc_logic.lua')
 loaded_job_logic.DNC = true
 end
 -- COR rolls
 if profile == 'COR' and not loaded_job_logic.COR then
-dofile(windower.addon_path .. 'Logic/rolls.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/cor_logic.lua')
 loaded_job_logic.COR = true
+end
+-- THF TH mode / Mug / sub-DNC Waltz
+if profile == 'THF' and not loaded_job_logic.THF then
+dofile(windower.addon_path .. 'Logic/Jobs/thf_logic.lua')
+loaded_job_logic.THF = true
+end
+if profile == 'BRD' and not loaded_job_logic.BRD then
+dofile(windower.addon_path .. 'Logic/Jobs/brd_logic.lua')
+loaded_job_logic.BRD = true
+end
+-- SMN avatar / pet rotation
+if profile == 'SMN' and not loaded_job_logic.SMN then
+dofile(windower.addon_path .. 'Logic/Jobs/smn_logic.lua')
+loaded_job_logic.SMN = true
 end
 -- Mage jobs: healing/buff logic + resting
 if MAGE_LOGIC_JOBS[profile] and not loaded_job_logic.MAGE then
-dofile(windower.addon_path .. 'Logic/HealBuffLogic.lua')
-dofile(windower.addon_path .. 'Logic/RestLogic.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/HealBuffLogic.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/RestLogic.lua')
 loaded_job_logic.MAGE = true
 Start_Rest_Monitor()
 end
@@ -90,7 +104,7 @@ Action_Delay = 2
 origin_x = nil
 origin_y = nil
 origin_z = nil
-origin_radius = 10
+origin_radius = 20
 origin_z_tolerance = 15
 pathing_to_origin = false
 path_tick = 0
@@ -359,15 +373,16 @@ end
 -- It must load before TargetLogic.lua, which calls Debug.* everywhere.
 dofile(windower.addon_path .. 'debug/Debug.lua')
 dofile(windower.addon_path .. 'Logic/FoodLogic.lua')
-dofile(windower.addon_path .. 'Logic/JobSettings.lua')
-dofile(windower.addon_path .. 'Logic/TargetLogic.lua')
-dofile(windower.addon_path .. 'Logic/CampLogic.lua')
-dofile(windower.addon_path .. 'Logic/TrustLogic.lua')
+dofile(windower.addon_path .. 'Logic/Crafting/CraftLogic.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/JobSettings.lua')
+dofile(windower.addon_path .. 'Logic/Targeting/TargetLogic.lua')
+dofile(windower.addon_path .. 'Logic/Party/CampLogic.lua')
+dofile(windower.addon_path .. 'Logic/Party/TrustLogic.lua')
 -- PartyCommands depends on TrustLogic's shared party/status helpers.
 -- Load it after both shared logic modules so its command handlers and
 -- incoming-packet/chat listeners are registered before the addon is used.
-dofile(windower.addon_path .. 'Logic/PartyCommands.lua')
-dofile(windower.addon_path .. 'Logic/LeaderLogic.lua')
+dofile(windower.addon_path .. 'Logic/Party/PartyCommands.lua')
+dofile(windower.addon_path .. 'Logic/Party/LeaderLogic.lua')
 -- Clickable button panel. A failure here must never stop the addon loading.
 local ui_ok, ui_err = pcall(dofile, windower.addon_path .. 'ui/UI.lua')
 if not ui_ok then
@@ -1676,3 +1691,14 @@ return buffs
 end
 -- INIT
 Update_Job_Profile()
+
+-- Craft automation tick (no-op unless Start Craft is on).
+if not Craft_Tick_Started and Craft_Tick then
+    Craft_Tick_Started = true
+    coroutine.schedule(function()
+        while true do
+            if Craft_Tick then pcall(Craft_Tick) end
+            coroutine.sleep(1)
+        end
+    end, 2)
+end

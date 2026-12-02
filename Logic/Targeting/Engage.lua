@@ -38,6 +38,14 @@ function Pull_Active(mob_id)
 end
 
 function Try_Ranged_Pull(mob, distance)
+    -- Camp puller: dedicated pull priority (ra / spell / JA), 30-yalm camp limit.
+    if Is_Camp_Puller and Is_Camp_Puller() and Camp_Puller_Try_Pull then
+        local used = Camp_Puller_Try_Pull(mob, distance)
+        if used then
+            return true
+        end
+        -- If puller tools failed, fall through to profile ranged_pull / melee.
+    end
     local rp = active_profile and active_profile.ranged_pull
     if not rp or not mob or not mob.id then
         return false
