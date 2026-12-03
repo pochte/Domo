@@ -634,6 +634,9 @@ local SECTIONS = {
               run = function()
                   if Cleanup_Queue_Sell_Trash then Cleanup_Queue_Sell_Trash() end
               end },
+            -- TRADE UI hidden until trade is fixed (logic still lives in CleanupLogic.lua).
+            -- Remove the --[[ and ]] lines below to bring it back.
+            --[[
             { label = '[+] Trade', tip = 'Click to open or close trade controls.',
               full_row = true, cleanup_hdr = 'trade',
               dynamic_label = function()
@@ -672,6 +675,7 @@ local SECTIONS = {
               run = function()
                   if Cleanup_Trade_Clear then Cleanup_Trade_Clear() end
               end },
+            ]]
         },
     },
     {
