@@ -346,6 +346,95 @@ local function Trust_Slots(count, leader_only)
     return slots
 end
 
+-- ZONES (its own section: SETTINGS: Zones)
+-- Each zone is a little [+] group inside that section. To add a zone, add another
+-- Zone_Group('key', 'Title', { buttons... }) to ZONE_GROUPS below; the header,
+-- collapse state and layout are handled for you.
+local function Zone_Group(key, title, buttons, parent)
+    cleanup_collapsed[key] = true
+    local out = { {
+        label = '[+] ' .. title, tip = 'Click to open or close ' .. title .. ' controls.',
+        full_row = true, cleanup_hdr = key, cleanup_grp = parent,
+        dynamic_label = function()
+            return (cleanup_collapsed[key] and '[+] ' or '[-] ') .. title
+        end,
+        active = function() return not cleanup_collapsed[key] end,
+        run = function()
+            cleanup_collapsed[key] = not cleanup_collapsed[key]
+            if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
+        end,
+    } }
+    for _, b in ipairs(buttons) do
+        b.cleanup_grp = key
+        b.cleanup_parent = parent
+        out[#out + 1] = b
+    end
+    return out
+end
+
+local ZONE_GROUPS = {
+    Zone_Group('abyssea', 'Abyssea', {
+        { label = 'Abyssea: OFF', tip = 'Cycle Off → Red → Blue → Yellow proc mode (listed NMs only).',
+          run = function()
+              if Abyssea_Cycle_Mode then Abyssea_Cycle_Mode() end
+          end,
+          active = function() return (abyssea_mode or 'off') ~= 'off' end,
+          dynamic_label = function()
+              return Abyssea_Mode_Label and Abyssea_Mode_Label() or 'Abyssea: OFF'
+          end },
+        { label = 'Chests: OFF', tip = 'When ON, auto-open nearby allowed chests. Abyssea and Escha zones only, never while engaged. Always OFF after a reload.',
+          run = function()
+              if Cleanup_Toggle_Enabled then Cleanup_Toggle_Enabled() end
+          end,
+          active = function() return cleanup_enabled and true or false end,
+          dynamic_label = function()
+              return cleanup_enabled and 'Chests: ON' or 'Chests: OFF'
+          end },
+        { label = 'Blue Chest', tip = 'Open blue / azure chests.',
+          run = function() if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_blue') end end,
+          active = function() return Cleanup_Chest_Blue and Cleanup_Chest_Blue() end },
+        { label = 'Red Chest', tip = 'Open red / ruby chests.',
+          run = function() if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_red') end end,
+          active = function() return Cleanup_Chest_Red and Cleanup_Chest_Red() end },
+        { label = 'Gold Chest', tip = 'Open gold / amber chests.',
+          run = function() if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_gold') end end,
+          active = function() return Cleanup_Chest_Gold and Cleanup_Chest_Gold() end },
+        { label = 'White Chest', tip = 'Open white / pearl chests.',
+          run = function() if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_white') end end,
+          active = function() return Cleanup_Chest_White and Cleanup_Chest_White() end },
+        { label = 'Temp Chest', tip = 'Open temporary chests.',
+          run = function() if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_temp') end end,
+          active = function() return Cleanup_Chest_Temp and Cleanup_Chest_Temp() end },
+        { label = 'Open Chest Now', tip = 'Try to open one nearby allowed chest now (Forbidden Key). Abyssea and Escha zones only, never while engaged.',
+          run = function()
+              if Cleanup_Open_Nearby_Chest then Cleanup_Open_Nearby_Chest() end
+          end },
+    }),
+    Zone_Group('escha', 'Escha', {
+        { label = 'Chests: OFF', tip = 'Examine a nearby Emblazoned Reliquary. You take the loot.',
+          run = function()
+              if Escha_Toggle_Chests then Escha_Toggle_Chests() end
+          end,
+          active = function() return Escha_Chests_On and Escha_Chests_On() end,
+          dynamic_label = function()
+              return (Escha_Chests_On and Escha_Chests_On()) and 'Chests: ON' or 'Chests: OFF'
+          end },
+        { label = 'Blue Chest', tip = 'Allow blue Escha chests.',
+          run = function() if Escha_Toggle_Color then Escha_Toggle_Color('blue') end end,
+          active = function() return Escha_Chest_Blue and Escha_Chest_Blue() end },
+        { label = 'Gold Chest', tip = 'Allow gold Escha chests.',
+          run = function() if Escha_Toggle_Color then Escha_Toggle_Color('gold') end end,
+          active = function() return Escha_Chest_Gold and Escha_Chest_Gold() end },
+        { label = 'Brown Chest', tip = 'Allow brown Escha chests.',
+          run = function() if Escha_Toggle_Color then Escha_Toggle_Color('temp') end end,
+          active = function() return Escha_Chest_Temp and Escha_Chest_Temp() end },
+        { label = 'Open Chest Now', tip = 'Examine one nearby allowed Escha chest.',
+          run = function()
+              if Escha_Open_Nearby_Chest then Escha_Open_Nearby_Chest() end
+          end },
+    }),
+}
+
 local SECTIONS = {
     {
         tab = 1,
@@ -495,75 +584,6 @@ local SECTIONS = {
     },
     {
         tab = 4,
-        title = 'SETTINGS: Abyssea',
-        buttons = {
-            { label = 'Abyssea: OFF', tip = 'Cycle Off → Red → Blue → Yellow proc mode (listed NMs only).',
-              run = function()
-                  if Abyssea_Cycle_Mode then Abyssea_Cycle_Mode() end
-              end,
-              active = function() return (abyssea_mode or 'off') ~= 'off' end,
-              dynamic_label = function()
-                  return Abyssea_Mode_Label and Abyssea_Mode_Label() or 'Abyssea: OFF'
-              end },
-            { label = 'Cleanup: OFF', tip = 'When ON, auto-open nearby allowed chests. Abyssea and Escha zones only, never while engaged. Always OFF after a reload.',
-              run = function()
-                  if Cleanup_Toggle_Enabled then Cleanup_Toggle_Enabled() end
-              end,
-              active = function() return cleanup_enabled and true or false end,
-              dynamic_label = function()
-                  return (cleanup_enabled and 'Chests: ON' or 'Chests: OFF')
-              end },
-            { label = 'Blue Chest', tip = 'Open blue / azure chests.',
-              run = function() Cleanup_Toggle_Chest('chest_blue') end,
-              active = function() return Cleanup_Chest_Blue and Cleanup_Chest_Blue() end },
-            { label = 'Red Chest', tip = 'Open red / ruby chests.',
-              run = function() Cleanup_Toggle_Chest('chest_red') end,
-              active = function() return Cleanup_Chest_Red and Cleanup_Chest_Red() end },
-            { label = 'Gold Chest', tip = 'Open gold / amber chests.',
-              run = function() Cleanup_Toggle_Chest('chest_gold') end,
-              active = function() return Cleanup_Chest_Gold and Cleanup_Chest_Gold() end },
-            { label = 'White Chest', tip = 'Open white / pearl chests.',
-              run = function() Cleanup_Toggle_Chest('chest_white') end,
-              active = function() return Cleanup_Chest_White and Cleanup_Chest_White() end },
-            { label = 'Temp Chest', tip = 'Open temporary chests.',
-              run = function() Cleanup_Toggle_Chest('chest_temp') end,
-              active = function() return Cleanup_Chest_Temp and Cleanup_Chest_Temp() end },
-            { label = 'Open Chest Now', tip = 'Try to open one nearby allowed chest now (Forbidden Key). Abyssea and Escha zones only, never while engaged.',
-              run = function()
-                  if Cleanup_Open_Nearby_Chest then Cleanup_Open_Nearby_Chest() end
-              end },
-        },
-    },
-    {
-        tab = 4,
-        title = 'SETTINGS: Escha',
-        buttons = {
-            { label = 'Escha Chests: OFF',
-              tip = 'Examine a nearby Emblazoned Reliquary. You take the loot.',
-              run = function()
-                  if Escha_Toggle_Chests then Escha_Toggle_Chests() end
-              end,
-              active = function() return Escha_Chests_On and Escha_Chests_On() end,
-              dynamic_label = function()
-                  return (Escha_Chests_On and Escha_Chests_On()) and 'Escha Chests: ON' or 'Escha Chests: OFF'
-              end },
-            { label = 'Blue Chest', tip = 'Allow blue Escha chests.',
-              run = function() if Escha_Toggle_Color then Escha_Toggle_Color('blue') end end,
-              active = function() return Escha_Chest_Blue and Escha_Chest_Blue() end },
-            { label = 'Gold Chest', tip = 'Allow gold Escha chests.',
-              run = function() if Escha_Toggle_Color then Escha_Toggle_Color('gold') end end,
-              active = function() return Escha_Chest_Gold and Escha_Chest_Gold() end },
-            { label = 'Brown Chest', tip = 'Allow brown Escha chests.',
-              run = function() if Escha_Toggle_Color then Escha_Toggle_Color('temp') end end,
-              active = function() return Escha_Chest_Temp and Escha_Chest_Temp() end },
-            { label = 'Open Chest Now', tip = 'Examine one nearby allowed Escha chest.',
-              run = function()
-                  if Escha_Open_Nearby_Chest then Escha_Open_Nearby_Chest() end
-              end },
-        },
-    },
-    {
-        tab = 4,
         title = 'SETTINGS: Cleanup',
         buttons = {
             { label = '[+] Trash', tip = 'Click to open or close trash controls.',
@@ -686,6 +706,21 @@ local SECTIONS = {
         },
     },
 }
+
+-- SETTINGS: Zones sits right after SETTINGS: Cleanup.
+do
+    local zone_buttons = {}
+    for _, grp in ipairs(ZONE_GROUPS) do
+        for _, b in ipairs(grp) do
+            zone_buttons[#zone_buttons + 1] = b
+        end
+    end
+    local at = #SECTIONS + 1
+    for i, sec in ipairs(SECTIONS) do
+        if sec.title == 'SETTINGS: Cleanup' then at = i + 1 break end
+    end
+    table.insert(SECTIONS, at, { tab = 4, title = 'SETTINGS: Zones', buttons = zone_buttons })
+end
 
 -- The trust sections get their dismiss/summon slots after any fixed buttons.
 for _, sec in ipairs(SECTIONS) do
@@ -932,7 +967,9 @@ local function Apply_Cleanup_Groups()
     for _, sec in ipairs(SECTIONS) do
         for _, b in ipairs(sec.buttons) do
             if b.cleanup_grp then
-                b.hidden = cleanup_collapsed[b.cleanup_grp] and true or false
+                local hide = cleanup_collapsed[b.cleanup_grp] and true or false
+                if b.cleanup_parent and cleanup_collapsed[b.cleanup_parent] then hide = true end
+                b.hidden = hide
             end
         end
     end
