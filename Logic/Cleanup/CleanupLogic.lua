@@ -1,4 +1,3 @@
-
 ----------------------------------------------------------------------
 -- DOMO CLEANUP SYSTEM
 --
@@ -10,14 +9,11 @@
 --   CHEST LOGIC
 --   TOGGLES & TICK
 --   COMMANDS & EVENTS
---
--- Session-only switches always OFF on load.
 ----------------------------------------------------------------------
 
 
 ----------------------------------------------------------------------
 -- CLEANUP CORE
--- Shared variables, item lists, inventory helpers and zone checks.
 ----------------------------------------------------------------------
 
 cleanup_enabled = false
@@ -32,26 +28,7 @@ local CRYSTAL_CLUSTER_ITEMS = {
     'Lightning Cluster', 'Water Cluster', 'Light Cluster', 'Dark Cluster',
 }
 
-local MOOGLE_ITEMS = {
-    'Fire Crystal', 'Ice Crystal', 'Wind Crystal', 'Earth Crystal',
-    'Lightning Crystal', 'Water Crystal', 'Light Crystal', 'Dark Crystal',
-    'Fire Cluster', 'Ice Cluster', 'Wind Cluster', 'Earth Cluster',
-    'Lightning Cluster', 'Water Cluster', 'Light Cluster', 'Dark Cluster',
-}
-
-local SHAMI_ITEMS = {
-    "Beastmen's Seal",
-    "Kindred's Seal",
-    "Kindred's Crest",
-    "High Kindred's Crest",
-    "Sacred Kindred's Crest",
-}
-
 local packets = require('packets')
-
-local function S()
-    return settings
-end
 
 local function Say(msg)
     windower.add_to_chat(2, '[Domo] ' .. tostring(msg))
@@ -269,18 +246,12 @@ end
 
 function Cleanup_Trash_List()
     Say('Trash list (' .. #trash_list .. '):')
-
-    for _, n in ipairs(trash_list) do
-        Say('  ' .. n)
-    end
+    for _, n in ipairs(trash_list) do Say('  ' .. n) end
 end
 
 function Cleanup_Sell_List()
     Say('Sell list (' .. #sell_list .. '):')
-
-    for _, n in ipairs(sell_list) do
-        Say('  ' .. n)
-    end
+    for _, n in ipairs(sell_list) do Say('  ' .. n) end
 end
 
 
@@ -303,8 +274,7 @@ local CITY_ZONES = {
     [243] = true, [244] = true, [245] = true,
     [246] = true, [247] = true, [248] = true,
     [249] = true, [250] = true, [252] = true,
-    [26] = true,
-    [48] = true, [50] = true, [53] = true,
+    [26] = true, [48] = true, [50] = true, [53] = true,
     [256] = true, [257] = true,
 }
 
@@ -321,7 +291,6 @@ end
 
 ----------------------------------------------------------------------
 -- TRASH SET HELPER
--- Defined before Sell Logic because Sell Trash uses it.
 ----------------------------------------------------------------------
 
 function Cleanup_Drop_Crystals_On()
@@ -347,9 +316,7 @@ end
 
 ----------------------------------------------------------------------
 -- SELL LOGIC
--- NPC shop detection, sell queue and selling packets.
---
--- Existing working sell packet implementation preserved.
+-- Existing NPC shop packet workflow.
 ----------------------------------------------------------------------
 
 local sales_que = {}
@@ -384,7 +351,6 @@ function Cleanup_Queue_Sell_List()
     end
 
     Say('Sell queue: ' .. n .. ' item type(s). Open an NPC shop to sell.')
-
     return n
 end
 
@@ -406,7 +372,6 @@ function Cleanup_Queue_Sell_Trash()
                 sales_que[it.id] = true
                 types = types + 1
             end
-
             stacks = stacks + 1
         else
             unsellable = unsellable + 1
@@ -422,7 +387,6 @@ function Cleanup_Queue_Sell_Trash()
     end
 
     Say(msg)
-
     return stacks
 end
 
@@ -469,18 +433,8 @@ end)
 
 ----------------------------------------------------------------------
 -- TRADE LOGIC
---
--- TEMPORARILY MANUAL-ONLY.
---
--- The previous runner used repeated Enter key presses.
--- That implementation could hijack keyboard input and break macros.
---
--- No Enter automation.
--- No /tradenpc automation.
--- No background trade coroutine.
--- No automatic retries.
---
--- Trade queue management is retained for the future rebuild.
+-- Queue management retained. Automated trade execution is disabled
+-- until the trade UI and safe execution flow are rebuilt.
 ----------------------------------------------------------------------
 
 trade_queue = trade_queue or {}
@@ -500,7 +454,6 @@ end
 function Cleanup_Trade_Add(name, all_flag)
     name = windower.convert_auto_trans and windower.convert_auto_trans(name) or name
     name = tostring(name or ''):match('^%s*(.-)%s*$') or ''
-
     name = name:gsub('^"(.*)"$', '%1')
     name = name:gsub("^'(.*)'$", '%1')
 
@@ -513,10 +466,8 @@ function Cleanup_Trade_Add(name, all_flag)
 
     if idx then
         if all_flag then entry.all = true end
-
         Say('Trade queue updated: ' .. entry.name ..
             (entry.all and ' (all stacks)' or ''))
-
         return
     end
 
@@ -531,7 +482,6 @@ end
 
 function Cleanup_Trade_Remove(name)
     name = tostring(name or ''):match('^%s*(.-)%s*$') or ''
-
     name = name:gsub('^"(.*)"$', '%1')
     name = name:gsub("^'(.*)'$", '%1')
 
@@ -558,14 +508,9 @@ function Cleanup_Trade_List_Queue()
     end
 
     Say('Trade queue:')
-
     for i, entry in ipairs(trade_queue) do
-        Say(string.format(
-            '  %d. %s%s',
-            i,
-            entry.name,
-            entry.all and ' [all]' or ''
-        ))
+        Say(string.format('  %d. %s%s', i, entry.name,
+            entry.all and ' [all]' or ''))
     end
 end
 
@@ -603,17 +548,18 @@ end
 -- TRASH LOGIC
 --
 -- MANUAL DROP:
---   Button press takes an inventory snapshot.
---   Only items present in that snapshot are eligible.
---   Drops one stack at a time.
---   Re-scans inventory before each packet.
---   Verifies inventory changes before continuing.
+--   Scans immediately when the UI button is clicked.
+--   Processes only items captured in that initial snapshot.
+--   Independent of Auto-Trash.
 --
 -- AUTO-TRASH:
---   Uses the same trash list and drop process.
---   Independently controlled by Auto-Trash toggle.
+--   Scans once when combat begins.
+--   Drops the trash accumulated before that fight.
+--   Does not scan continuously and does not chat when no trash exists.
 --
--- NO KEYBOARD INPUT.
+-- DROP SAFETY:
+--   One stack at a time, fresh inventory index, verified quantity change.
+--   No keyboard simulation.
 ----------------------------------------------------------------------
 
 local DROP_GAP = 1.2
@@ -621,14 +567,18 @@ local DROP_VERIFY_TIMEOUT = 3.0
 local MAX_DROP_ATTEMPTS = 3
 
 local last_drop_try = 0
+local last_combat_status = nil
 
 local drop_job = nil
 local drop_pending = nil
 
-local drop_failed = {}
+local function Stop_Drop_Job(message)
+    drop_job = nil
+    drop_pending = nil
 
--- Take a snapshot of the inventory when the operation starts.
--- Each item ID is recorded once, with its original total quantity.
+    if message then Say(message) end
+end
+
 local function Build_Drop_Snapshot()
     local hits = Find_Inventory_Matches(Effective_Trash_Set())
 
@@ -655,9 +605,7 @@ local function Build_Drop_Snapshot()
 end
 
 local function Drop_Stack(it)
-    if not it or not it.index or not it.id then
-        return false
-    end
+    if not it or not it.index or not it.id then return false end
 
     local ok, err = pcall(function()
         packets.inject(packets.new('outgoing', 0x028, {
@@ -668,32 +616,26 @@ local function Drop_Stack(it)
     end)
 
     if not ok then
-        Say('Drop packet error: ' .. tostring(err))
+        if drop_job and drop_job.manual then
+            Say('Drop packet error: ' .. tostring(err))
+        end
         return false
     end
 
     return true
 end
 
-local function Stop_Drop_Job(message)
-    drop_job = nil
-    drop_pending = nil
-
-    if message then
-        Say(message)
-    end
-end
-
 local function Start_Drop_Job(manual)
     if drop_job then
-        Say('A trash drop is already running.')
+        if manual then Say('A trash drop is already running.') end
         return false
     end
 
     local snapshot = Build_Drop_Snapshot()
 
+    -- Empty inventory is normal for Auto-Trash: remain silent.
     if #snapshot.ids == 0 then
-        Say('No trash items in inventory.')
+        if manual then Say('No trash items in inventory.') end
         return false
     end
 
@@ -724,26 +666,21 @@ local function Find_Next_Snapshot_Item()
 
         if remaining > 0 then
             local name = drop_job.names[id]
-
             local hits = Find_Inventory_Matches({
                 [Lower(name)] = true,
             })
 
             for _, it in ipairs(hits) do
                 if it.id == id then
-                    -- Never drop more than the original snapshot quantity.
-                    -- If the inventory has changed unexpectedly, stop on this
-                    -- item rather than dropping newly acquired quantities.
                     if (it.count or 1) <= remaining then
                         return it
                     end
 
-                    return nil, 'Inventory changed for ' .. name
+                    return nil, id
                 end
             end
 
-            -- Item is no longer present.
-            -- It may have been removed manually or by another process.
+            -- Item no longer exists in inventory.
             drop_job.remaining[id] = 0
         end
     end
@@ -754,7 +691,7 @@ end
 local function Begin_Drop(it)
     if not drop_job or not Idle_And_Free() then return false end
 
-    -- Re-check the actual inventory index immediately before dropping.
+    -- Refresh the inventory index immediately before sending the packet.
     local fresh = nil
 
     for _, h in ipairs(Find_Inventory_Matches({
@@ -769,13 +706,11 @@ local function Begin_Drop(it)
     if not fresh then return false end
 
     local remaining = drop_job.remaining[fresh.id] or 0
-
     if remaining <= 0 or (fresh.count or 1) > remaining then
         return false
     end
 
     local before = Inventory_Count_By_Id(fresh.id)
-
     if before <= 0 then return false end
 
     local attempts = (drop_job.attempts[fresh.id] or 0) + 1
@@ -783,11 +718,12 @@ local function Begin_Drop(it)
 
     if not Drop_Stack(fresh) then
         if attempts >= MAX_DROP_ATTEMPTS then
-            Stop_Drop_Job(
-                'Drop failed for ' .. fresh.name .. '. Stopping.'
-            )
+            if drop_job.manual then
+                Stop_Drop_Job('Drop failed for ' .. fresh.name .. '. Stopping.')
+            else
+                drop_job.remaining[fresh.id] = 0
+            end
         end
-
         return false
     end
 
@@ -800,17 +736,15 @@ local function Begin_Drop(it)
     }
 
     last_drop_try = os.clock()
-
     return true
 end
 
 local function Process_Drop_Job()
     if not drop_job then return false end
-
     if not Idle_And_Free() then return false end
 
     --------------------------------------------------------------
-    -- VERIFY PREVIOUS DROP
+    -- VERIFY THE PREVIOUS DROP
     --------------------------------------------------------------
 
     if drop_pending then
@@ -826,10 +760,8 @@ local function Process_Drop_Job()
             )
 
             drop_job.dropped = drop_job.dropped + 1
-
             drop_pending = nil
             last_drop_try = os.clock()
-
             return true
         end
 
@@ -837,24 +769,17 @@ local function Process_Drop_Job()
             return false
         end
 
-        -- No inventory change. Retry only this item, with a fresh scan.
+        -- The packet did not produce a verified inventory change.
         if pending.attempts >= MAX_DROP_ATTEMPTS then
-            local name = pending.name
-            local manual = drop_job.manual
-
-            if manual then
+            if drop_job.manual then
                 Stop_Drop_Job(
-                    'Drop failed for ' .. name .. '. Stopping operation.'
+                    'Drop failed for ' .. pending.name .. '. Stopping operation.'
                 )
-                return false
+            else
+                -- Auto-Trash silently abandons this item after bounded attempts.
+                drop_job.remaining[pending.id] = 0
+                drop_pending = nil
             end
-
-            drop_failed[pending.id] = true
-            drop_job.remaining[pending.id] = 0
-            drop_pending = nil
-
-            Say('Could not drop ' .. name .. '. Skipping it.')
-
             return false
         end
 
@@ -889,21 +814,28 @@ local function Process_Drop_Job()
     end
 
     --------------------------------------------------------------
-    -- FIND NEXT ITEM FROM ORIGINAL SNAPSHOT
+    -- FIND THE NEXT ITEM FROM THE ORIGINAL SNAPSHOT
     --------------------------------------------------------------
 
-    local next_item, problem = Find_Next_Snapshot_Item()
+    local next_item, changed_id = Find_Next_Snapshot_Item()
 
-    if problem then
+    if changed_id then
         if drop_job.manual then
-            Stop_Drop_Job(problem .. '. Stopping operation.')
+            Stop_Drop_Job(
+                'Inventory changed for ' ..
+                tostring(drop_job.names[changed_id]) ..
+                '. Stopping operation.'
+            )
         else
-            Say(problem .. '. Skipping item.')
-            drop_job.remaining[next_item and next_item.id or -1] = 0
+            -- Do not risk dropping a changed/new stack.
+            drop_job.remaining[changed_id] = 0
         end
-
         return false
     end
+
+    --------------------------------------------------------------
+    -- FINISHED
+    --------------------------------------------------------------
 
     if not next_item then
         local count = drop_job.dropped
@@ -920,38 +852,40 @@ local function Process_Drop_Job()
     end
 
     Begin_Drop(next_item)
-
     return true
 end
 
--- Called by Auto-Trash toggle.
-function Cleanup_Drop_Trash_Once()
-    if not auto_trash_enabled then return false end
+----------------------------------------------------------------------
+-- MANUAL DROP TRASH
+----------------------------------------------------------------------
 
-    if not drop_job then
-        Start_Drop_Job(false)
-    end
-
-    return Process_Drop_Job()
-end
-
--- Called by the UI Drop Trash button.
--- Takes its inventory snapshot immediately.
--- Does NOT require Auto-Trash to be ON.
 function Cleanup_Drop_All_Trash()
     if not Start_Drop_Job(true) then
         return false
     end
 
     Process_Drop_Job()
-
     return true
+end
+
+----------------------------------------------------------------------
+-- AUTO-TRASH DROP PROCESSOR
+-- Kept as a compatibility function for existing callers.
+----------------------------------------------------------------------
+
+function Cleanup_Drop_Trash_Once()
+    if not auto_trash_enabled then return false end
+
+    if not drop_job then
+        if not Start_Drop_Job(false) then return false end
+    end
+
+    return Process_Drop_Job()
 end
 
 
 ----------------------------------------------------------------------
 -- CHEST LOGIC
--- Abyssea Pyxis and Escha chests using Forbidden Key.
 ----------------------------------------------------------------------
 
 local CHEST_GAP = 2.5
@@ -961,12 +895,9 @@ local MAX_CHEST_TRIES = 3
 local last_nokey_msg = 0
 
 local function Chest_On(key, default_on)
-    local s = S()
+    if not settings then return default_on end
 
-    if not s then return default_on end
-
-    local v = s[key]
-
+    local v = settings[key]
     if v == nil then return default_on end
 
     return v and true or false
@@ -993,19 +924,18 @@ function Cleanup_Chest_Temp()
 end
 
 function Cleanup_Toggle_Chest(key)
-    if not S() then return false end
+    if not settings then return false end
 
-    local cur = S()[key]
-
+    local cur = settings[key]
     if cur == nil then cur = true end
 
-    S()[key] = not cur
+    settings[key] = not cur
 
     if Domo_Save_Player_Settings then
         Domo_Save_Player_Settings(true)
     end
 
-    return S()[key]
+    return settings[key]
 end
 
 local function Any_Chest_Enabled()
@@ -1065,22 +995,14 @@ end
 function Cleanup_Open_Nearby_Chest()
     if not Any_Chest_Enabled() then return false end
     if not In_Chest_Zone() then return false end
-
-    if os.clock() - last_chest_try < CHEST_GAP then
-        return false
-    end
-
+    if os.clock() - last_chest_try < CHEST_GAP then return false end
     if not Idle_And_Free() then return false end
 
     local player = windower.ffxi.get_player()
-
     if not player then return false end
 
     local me = windower.ffxi.get_mob_by_id(player.id)
-
-    if not me or type(me.x) ~= 'number' then
-        return false
-    end
+    if not me or type(me.x) ~= 'number' then return false end
 
     local best, best_d = nil, 12
 
@@ -1108,7 +1030,6 @@ function Cleanup_Open_Nearby_Chest()
             last_nokey_msg = os.clock()
             Say('Chest nearby but no Forbidden Key in inventory - skipping.')
         end
-
         return false
     end
 
@@ -1126,10 +1047,8 @@ function Cleanup_Open_Nearby_Chest()
 end
 
 
-
 ----------------------------------------------------------------------
 -- TOGGLES & TICK
--- Session-only switches and automatic cleanup.
 ----------------------------------------------------------------------
 
 function Cleanup_Toggle_Enabled()
@@ -1140,20 +1059,13 @@ end
 function Cleanup_Toggle_Auto_Trash()
     auto_trash_enabled = not auto_trash_enabled
 
-    if auto_trash_enabled then
-        -- Scan immediately when enabled.
-        -- This starts an automatic drop job from the current inventory.
-        if not drop_job then
-            Start_Drop_Job(false)
-        end
+    -- Capture the current state. Enabling Auto-Trash while already
+    -- engaged must not trigger a scan in the middle of that fight.
+    local player = windower.ffxi.get_player()
+    last_combat_status = player and player.status or nil
 
-        if drop_job and not drop_job.manual then
-            Process_Drop_Job()
-        end
-
-    else
-        -- Turning Auto-Trash OFF cancels only an automatic job.
-        -- A manually requested Drop Trash operation is allowed to finish.
+    if not auto_trash_enabled then
+        -- Cancel only an automatic job. Manual Drop Trash continues.
         if drop_job and not drop_job.manual then
             Stop_Drop_Job()
         end
@@ -1185,9 +1097,7 @@ function Cleanup_Toggle_Trade()
     end
 
     trade_enabled = true
-
     Say('Trade ON (manual trades only; automation disabled for safety).')
-
     return true
 end
 
@@ -1213,13 +1123,24 @@ function Cleanup_Tick()
         Cleanup_Open_Nearby_Chest()
     end
 
-    -- Continue an existing manual or automatic drop job.
+    local player = windower.ffxi.get_player()
+    local current_status = player and player.status or nil
+
+    -- FFXI player status 1 means engaged in combat.
+    -- Detect only the transition into combat.
+    local combat_started =
+        current_status == 1 and last_combat_status ~= 1
+
+    last_combat_status = current_status
+
+    -- Existing jobs are processed until complete.
+    -- Manual jobs continue even if Auto-Trash is OFF.
     if drop_job then
         Process_Drop_Job()
 
-    -- Once the current automatic batch is finished, periodically
-    -- scan again for newly acquired trash.
-    elseif auto_trash_enabled then
+    -- Automatic scan happens once at the beginning of each fight.
+    -- An empty scan creates no job and sends no chat output.
+    elseif auto_trash_enabled and combat_started then
         Start_Drop_Job(false)
 
         if drop_job then
@@ -1261,7 +1182,6 @@ end
 
 function Cleanup_Command(cmd, args)
     cmd = Lower(cmd or '')
-
     local sub = Lower((args or {})[1] or '')
 
     if cmd == 'trash' then
@@ -1323,7 +1243,6 @@ function Cleanup_Command(cmd, args)
         return true
 
     elseif cmd == 'trade' then
-
         if sub == 'all' then
             local name = Cleanup_Parse_Item_Name(args, 2)
 
@@ -1370,7 +1289,6 @@ function Cleanup_Command(cmd, args)
 
         else
             local name = Cleanup_Parse_Item_Name(args, 1)
-
             Cleanup_Trade_Add(name, false)
             Trade_Failed()
         end
@@ -1400,23 +1318,28 @@ windower.register_event('load', function()
 
     drop_job = nil
     drop_pending = nil
-    drop_failed = {}
+    last_drop_try = 0
+
+    -- Prevent a false combat-start event on load.
+    local player = windower.ffxi.get_player()
+    last_combat_status = player and player.status or nil
 
     chest_tries = {}
     last_chest_try = 0
-    last_drop_try = 0
 end)
 
 windower.register_event('zone change', function(new_id)
     chest_tries = {}
 
-    -- Cancel pending drop work on zone change.
+    -- Do not carry an inventory snapshot across zones.
     drop_job = nil
     drop_pending = nil
-    drop_failed = {}
+
+    local player = windower.ffxi.get_player()
+    last_combat_status = player and player.status or nil
 
     Cleanup_Trade_Enforce_Area(new_id)
 end)
 
--- Reload lists if this file is loaded while Domo is already running.
+-- Also load list files when this module is loaded into an active session.
 pcall(Cleanup_Reload_Lists)
