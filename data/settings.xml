@@ -1,10 +1,13 @@
 <?xml version="1.1" ?>
 <settings>
     <global>
+        <abyssea_mode>red</abyssea_mode>
         <aoe_mode>false</aoe_mode>
         <assist />
         <autotarget>false</autotarget>
         <buffs_active>true</buffs_active>
+        <chest_red>false</chest_red>
+        <cleanup_enabled>true</cleanup_enabled>
         <cure_active>true</cure_active>
         <default_role />
         <food_active>true</food_active>
@@ -37,17 +40,20 @@
         <weaponskill_active>true</weaponskill_active>
     </global>
     <baelfire>
+        <abyssea_mode>yellow</abyssea_mode>
         <assist>norrec</assist>
         <autotarget>true</autotarget>
         <default_role>leader</default_role>
         <force_leader>true</force_leader>
         <job_blm_element>Fire</job_blm_element>
+        <job_run_rune>Auto</job_run_rune>
         <job_smn_avatar>Cait Sith</job_smn_avatar>
         <job_whm_barspell>Barblizzara</job_whm_barspell>
         <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
         <target>rank eft</target>
     </baelfire>
     <ullona>
+        <abyssea_mode>blue</abyssea_mode>
         <autotarget>true</autotarget>
         <default_role>leader</default_role>
         <force_leader>true</force_leader>
