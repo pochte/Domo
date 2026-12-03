@@ -505,7 +505,7 @@ local SECTIONS = {
               dynamic_label = function()
                   return Abyssea_Mode_Label and Abyssea_Mode_Label() or 'Abyssea: OFF'
               end },
-            { label = 'Cleanup: OFF', tip = 'When ON, auto-open nearby allowed Abyssea chests.',
+            { label = 'Cleanup: OFF', tip = 'When ON, auto-open nearby allowed chests. Abyssea and Escha zones only, never while engaged. Always OFF after a reload.',
               run = function()
                   if Cleanup_Toggle_Enabled then Cleanup_Toggle_Enabled() end
               end,
@@ -528,7 +528,7 @@ local SECTIONS = {
             { label = 'Temp Chest', tip = 'Open temporary chests.',
               run = function() Cleanup_Toggle_Chest('chest_temp') end,
               active = function() return Cleanup_Chest_Temp and Cleanup_Chest_Temp() end },
-            { label = 'Open Chest Now', tip = 'Immediately try to open one nearby allowed chest (Forbidden Key if present).',
+            { label = 'Open Chest Now', tip = 'Try to open one nearby allowed chest now (Forbidden Key). Abyssea and Escha zones only, never while engaged.',
               run = function()
                   if Cleanup_Open_Nearby_Chest then Cleanup_Open_Nearby_Chest() end
               end },
@@ -582,7 +582,7 @@ local SECTIONS = {
                   cleanup_collapsed.trash = not cleanup_collapsed.trash
                   if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
               end },
-            { label = 'Auto-Trash: OFF', cleanup_grp = 'trash', tip = 'When ON, drops items on the Trash list as they appear.',
+            { label = 'Auto-Trash: OFF', cleanup_grp = 'trash', tip = 'When ON, drops items on the Trash list as they appear (only while idle). Always OFF after a reload.',
               run = function()
                   if Cleanup_Toggle_Auto_Trash then Cleanup_Toggle_Auto_Trash() end
               end,
@@ -626,13 +626,25 @@ local SECTIONS = {
                   cleanup_collapsed.trade = not cleanup_collapsed.trade
                   if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
               end },
-            { label = 'Trade', cleanup_grp = 'trade', tip = 'Target Ephemeral Moogle (crystals/clusters) or Shami (seals/crests).',
+            { label = 'Trade: OFF', cleanup_grp = 'trade', tip = 'Master switch for all trading. Cities only (Jeuno, Nashmau, Selbina, Bastok, Windurst, Sandy...). Turns itself OFF outside a city. Max 10 trades per run.',
+              run = function()
+                  if Cleanup_Toggle_Trade then Cleanup_Toggle_Trade() end
+              end,
+              active = function() return Cleanup_Trade_On and Cleanup_Trade_On() end,
+              dynamic_label = function()
+                  return (Cleanup_Trade_On and Cleanup_Trade_On()) and 'Trade: ON' or 'Trade: OFF'
+              end },
+            { label = 'Trade', cleanup_grp = 'trade', tip = 'Target Ephemeral Moogle (crystals/clusters) or Shami (seals/crests). Needs Trade: ON.',
               run = function()
                   if Cleanup_Trade_Target then Cleanup_Trade_Target() end
               end },
-            { label = 'Trade Go', cleanup_grp = 'trade', tip = 'Run combined trade queue on current target (weapon + mats).',
+            { label = 'Trade Go', cleanup_grp = 'trade', tip = 'Run combined trade queue on current target (weapon + mats). Needs Trade: ON.',
               run = function()
                   if Cleanup_Trade_Go then Cleanup_Trade_Go() end
+              end },
+            { label = 'Trade Stop', cleanup_grp = 'trade', tip = 'Cancel a trade that is running.',
+              run = function()
+                  if Cleanup_Trade_Stop then Cleanup_Trade_Stop() end
               end },
             { label = 'Trade List', cleanup_grp = 'trade', tip = 'Print the current trade queue to the chat log.',
               run = function()
