@@ -550,16 +550,10 @@ local SECTIONS = {
             { label = 'Blue Chest', tip = 'Allow blue Escha chests.',
               run = function() if Escha_Toggle_Color then Escha_Toggle_Color('blue') end end,
               active = function() return Escha_Chest_Blue and Escha_Chest_Blue() end },
-            { label = 'Red Chest', tip = 'Allow red Escha chests.',
-              run = function() if Escha_Toggle_Color then Escha_Toggle_Color('red') end end,
-              active = function() return Escha_Chest_Red and Escha_Chest_Red() end },
             { label = 'Gold Chest', tip = 'Allow gold Escha chests.',
               run = function() if Escha_Toggle_Color then Escha_Toggle_Color('gold') end end,
               active = function() return Escha_Chest_Gold and Escha_Chest_Gold() end },
-            { label = 'White Chest', tip = 'Allow white Escha chests.',
-              run = function() if Escha_Toggle_Color then Escha_Toggle_Color('white') end end,
-              active = function() return Escha_Chest_White and Escha_Chest_White() end },
-            { label = 'Temp Chest', tip = 'Allow temporary / brown Escha chests.',
+            { label = 'Brown Chest', tip = 'Allow brown Escha chests.',
               run = function() if Escha_Toggle_Color then Escha_Toggle_Color('temp') end end,
               active = function() return Escha_Chest_Temp and Escha_Chest_Temp() end },
             { label = 'Open Chest Now', tip = 'Examine one nearby allowed Escha chest.',
@@ -615,6 +609,10 @@ local SECTIONS = {
             { label = 'Sell (queue)', cleanup_grp = 'sell', tip = 'Queue NpcSell list; open any shop NPC to sell.',
               run = function()
                   if Cleanup_Queue_Sell_List then Cleanup_Queue_Sell_List() end
+              end },
+            { label = 'Sell Trash', cleanup_grp = 'sell', tip = 'Queue Trash-list items in your bag for NPC sale; open any shop NPC to sell. For trash that was not thrown out.',
+              run = function()
+                  if Cleanup_Queue_Sell_Trash then Cleanup_Queue_Sell_Trash() end
               end },
             { label = '[+] Trade', tip = 'Click to open or close trade controls.',
               full_row = true, cleanup_hdr = 'trade',

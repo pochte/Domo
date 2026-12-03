@@ -438,6 +438,35 @@ function Cleanup_Queue_Sell_List()
     return n
 end
 
+-- Queue everything on the Trash list (plus crystals if Drop Crystals is ON) that is
+-- sitting in the bag, for sale at the next shop you open. Adds to the existing queue.
+function Cleanup_Queue_Sell_Trash()
+    local hits = Find_Inventory_Matches(Effective_Trash_Set())
+    if #hits == 0 then
+        Say('No trash items in inventory.')
+        return 0
+    end
+    local types, stacks, unsellable = 0, 0, 0
+    for _, it in ipairs(hits) do
+        local r = res and res.items and res.items[it.id]
+        if r and not (r.flags and r.flags['No NPC Sale']) then
+            if not sales_que[it.id] then
+                sales_que[it.id] = true
+                types = types + 1
+            end
+            stacks = stacks + 1
+        else
+            unsellable = unsellable + 1
+        end
+    end
+    local msg = 'Sell Trash: ' .. stacks .. ' stack(s) queued (' .. types .. ' item type(s)). Open an NPC shop to sell.'
+    if unsellable > 0 then
+        msg = msg .. ' ' .. unsellable .. ' stack(s) cannot be sold - use Drop Trash.'
+    end
+    Say(msg)
+    return stacks
+end
+
 local function sell_all_items()
     local num = 0
     for index = 1, 80 do
