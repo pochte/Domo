@@ -4,6 +4,7 @@
         <abyssea_mode>red</abyssea_mode>
         <aoe_mode>false</aoe_mode>
         <assist />
+        <auto_trash_enabled>true</auto_trash_enabled>
         <autotarget>false</autotarget>
         <buffs_active>true</buffs_active>
         <chest_red>false</chest_red>
@@ -23,6 +24,7 @@
         <job_run_rune>Ignis</job_run_rune>
         <job_smn_avatar>Ifrit</job_smn_avatar>
         <job_smn_mode>Mewling</job_smn_mode>
+        <job_thf_th_mode>true</job_thf_th_mode>
         <job_whm_barspell>Barfira</job_whm_barspell>
         <job_whm_barspell_status>None</job_whm_barspell_status>
         <mage_engage>false</mage_engage>
@@ -48,18 +50,21 @@
         <job_blm_element>Fire</job_blm_element>
         <job_run_rune>Auto</job_run_rune>
         <job_smn_avatar>Cait Sith</job_smn_avatar>
+        <job_thf_th_mode>false</job_thf_th_mode>
         <job_whm_barspell>Barblizzara</job_whm_barspell>
         <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
         <target>rank eft</target>
     </baelfire>
     <ullona>
         <abyssea_mode>blue</abyssea_mode>
+        <auto_trash_enabled>false</auto_trash_enabled>
         <autotarget>true</autotarget>
         <default_role>leader</default_role>
         <force_leader>true</force_leader>
-        <job_blm_element>Fire</job_blm_element>
+        <job_blm_element>Aero</job_blm_element>
         <job_run_rune>Auto</job_run_rune>
         <job_smn_avatar>Cait Sith</job_smn_avatar>
+        <job_thf_th_mode>false</job_thf_th_mode>
         <job_whm_barspell>Barblizzara</job_whm_barspell>
         <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
         <target>Locus Dire Bat</target>
