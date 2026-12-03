@@ -1,8 +1,5 @@
 # Runtime / per-character data — never commit
-data/
-data/**
-**/data/
-**/settings.xml
+data/settings.xml
 **/settings/*.xml
 
 # Debug dumps
@@ -16,7 +13,5 @@ debug/**/*.log
 Thumbs.db
 *.swp
 *~
-data/settings.xml
-data/settings.xml
-data/settings.xml
-data/settings.xml
+data/trusted_players.txt
+data/ui_pos.txt

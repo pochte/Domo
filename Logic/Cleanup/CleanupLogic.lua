@@ -3,6 +3,9 @@
 --
 -- Sections:
 --   CLEANUP CORE
+--   ITEM LIST FILES
+--   ZONE RESTRICTIONS
+--   TRASH SET HELPER
 --   SELL LOGIC
 --   TRADE LOGIC
 --   TRASH LOGIC
@@ -551,11 +554,14 @@ end
 --   Scans immediately when the UI button is clicked.
 --   Processes only items captured in that initial snapshot.
 --   Independent of Auto-Trash.
+--   Takes priority over an automatic cleanup job.
 --
 -- AUTO-TRASH:
---   Scans once when combat begins.
---   Drops the trash accumulated before that fight.
---   Does not scan continuously and does not chat when no trash exists.
+--   First scan is five minutes after enabling.
+--   Further scans occur five minutes after each automatic job finishes
+--   (or five minutes after an empty scan).
+--   If busy, fighting, or another job is running, the scan waits.
+--   Empty scans are silent.
 --
 -- DROP SAFETY:
 --   One stack at a time, fresh inventory index, verified quantity change.
@@ -566,8 +572,11 @@ local DROP_GAP = 1.2
 local DROP_VERIFY_TIMEOUT = 3.0
 local MAX_DROP_ATTEMPTS = 3
 
+-- Auto-Trash uses real-world time, not os.clock().
+local AUTO_TRASH_INTERVAL = 300
+
 local last_drop_try = 0
-local last_combat_status = nil
+local next_auto_trash_scan = nil
 
 local drop_job = nil
 local drop_pending = nil
@@ -627,13 +636,18 @@ end
 
 local function Start_Drop_Job(manual)
     if drop_job then
-        if manual then Say('A trash drop is already running.') end
-        return false
+        if manual and not drop_job.manual then
+            -- A manual request always takes priority over an auto job.
+            Stop_Drop_Job()
+        else
+            if manual then Say('A manual trash drop is already running.') end
+            return false
+        end
     end
 
+    -- The inventory snapshot is taken exactly once for this job.
     local snapshot = Build_Drop_Snapshot()
 
-    -- Empty inventory is normal for Auto-Trash: remain silent.
     if #snapshot.ids == 0 then
         if manual then Say('No trash items in inventory.') end
         return false
@@ -676,11 +690,13 @@ local function Find_Next_Snapshot_Item()
                         return it
                     end
 
+                    -- A stack has grown since the snapshot. Do not risk
+                    -- dropping items that were acquired after the scan.
                     return nil, id
                 end
             end
 
-            -- Item no longer exists in inventory.
+            -- The captured item no longer exists in inventory.
             drop_job.remaining[id] = 0
         end
     end
@@ -716,6 +732,9 @@ local function Begin_Drop(it)
     local attempts = (drop_job.attempts[fresh.id] or 0) + 1
     drop_job.attempts[fresh.id] = attempts
 
+    -- Apply the packet spacing even if packet injection itself errors.
+    last_drop_try = os.clock()
+
     if not Drop_Stack(fresh) then
         if attempts >= MAX_DROP_ATTEMPTS then
             if drop_job.manual then
@@ -735,7 +754,6 @@ local function Begin_Drop(it)
         attempts = attempts,
     }
 
-    last_drop_try = os.clock()
     return true
 end
 
@@ -760,6 +778,7 @@ local function Process_Drop_Job()
             )
 
             drop_job.dropped = drop_job.dropped + 1
+            drop_job.attempts[pending.id] = 0
             drop_pending = nil
             last_drop_try = os.clock()
             return true
@@ -846,6 +865,9 @@ local function Process_Drop_Job()
 
         if manual then
             Say('Drop Trash complete. ' .. count .. ' stack(s) dropped.')
+        elseif auto_trash_enabled then
+            -- Begin a fresh five-minute interval after auto cleanup ends.
+            next_auto_trash_scan = os.time() + AUTO_TRASH_INTERVAL
         end
 
         return true
@@ -864,21 +886,20 @@ function Cleanup_Drop_All_Trash()
         return false
     end
 
+    -- Start immediately when safe; otherwise the regular tick resumes it.
     Process_Drop_Job()
     return true
 end
 
 ----------------------------------------------------------------------
 -- AUTO-TRASH DROP PROCESSOR
--- Kept as a compatibility function for existing callers.
+-- Compatibility function for existing callers.
+-- It never starts an unscheduled inventory scan.
 ----------------------------------------------------------------------
 
 function Cleanup_Drop_Trash_Once()
     if not auto_trash_enabled then return false end
-
-    if not drop_job then
-        if not Start_Drop_Job(false) then return false end
-    end
+    if not drop_job or drop_job.manual then return false end
 
     return Process_Drop_Job()
 end
@@ -1059,16 +1080,21 @@ end
 function Cleanup_Toggle_Auto_Trash()
     auto_trash_enabled = not auto_trash_enabled
 
-    -- Capture the current state. Enabling Auto-Trash while already
-    -- engaged must not trigger a scan in the middle of that fight.
-    local player = windower.ffxi.get_player()
-    last_combat_status = player and player.status or nil
-
     if not auto_trash_enabled then
-        -- Cancel only an automatic job. Manual Drop Trash continues.
+        -- Cancel the next scan and any automatic job.
+        -- A manual Drop Trash operation is allowed to finish.
+        next_auto_trash_scan = nil
+
         if drop_job and not drop_job.manual then
             Stop_Drop_Job()
         end
+
+        Say('Auto-Trash OFF.')
+    else
+        -- The first automatic scan is five minutes from activation.
+        next_auto_trash_scan = os.time() + AUTO_TRASH_INTERVAL
+
+        Say('Auto-Trash ON. Inventory cleanup every 5 minutes.')
     end
 
     return auto_trash_enabled
@@ -1123,28 +1149,28 @@ function Cleanup_Tick()
         Cleanup_Open_Nearby_Chest()
     end
 
-    local player = windower.ffxi.get_player()
-    local current_status = player and player.status or nil
-
-    -- FFXI player status 1 means engaged in combat.
-    -- Detect only the transition into combat.
-    local combat_started =
-        current_status == 1 and last_combat_status ~= 1
-
-    last_combat_status = current_status
-
-    -- Existing jobs are processed until complete.
-    -- Manual jobs continue even if Auto-Trash is OFF.
+    -- Process any existing job first.
+    -- Manual jobs continue even if Auto-Trash is turned OFF.
     if drop_job then
         Process_Drop_Job()
+    end
 
-    -- Automatic scan happens once at the beginning of each fight.
-    -- An empty scan creates no job and sends no chat output.
-    elseif auto_trash_enabled and combat_started then
-        Start_Drop_Job(false)
+    -- Auto-Trash only takes a snapshot when the timer is due AND the
+    -- character is idle and free. If busy, fighting, or another job is
+    -- running, the due scan waits rather than snapshotting too early.
+    if auto_trash_enabled
+        and next_auto_trash_scan
+        and os.time() >= next_auto_trash_scan
+        and not drop_job
+        and Idle_And_Free() then
 
-        if drop_job then
+        local started = Start_Drop_Job(false)
+
+        if started then
             Process_Drop_Job()
+        else
+            -- No matching trash: remain silent and wait another five minutes.
+            next_auto_trash_scan = os.time() + AUTO_TRASH_INTERVAL
         end
     end
 end
@@ -1319,10 +1345,7 @@ windower.register_event('load', function()
     drop_job = nil
     drop_pending = nil
     last_drop_try = 0
-
-    -- Prevent a false combat-start event on load.
-    local player = windower.ffxi.get_player()
-    last_combat_status = player and player.status or nil
+    next_auto_trash_scan = nil
 
     chest_tries = {}
     last_chest_try = 0
@@ -1331,12 +1354,15 @@ end)
 windower.register_event('zone change', function(new_id)
     chest_tries = {}
 
-    -- Do not carry an inventory snapshot across zones.
+    -- Never carry an inventory snapshot into another zone.
     drop_job = nil
     drop_pending = nil
 
-    local player = windower.ffxi.get_player()
-    last_combat_status = player and player.status or nil
+    -- If Auto-Trash remains enabled, begin a fresh five-minute interval
+    -- after zoning rather than immediately scanning the new zone.
+    next_auto_trash_scan = auto_trash_enabled
+        and (os.time() + AUTO_TRASH_INTERVAL)
+        or nil
 
     Cleanup_Trade_Enforce_Area(new_id)
 end)
