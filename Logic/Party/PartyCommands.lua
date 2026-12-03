@@ -2692,6 +2692,17 @@ end)
 -- when the command was handled here. Add new //domo commands below, and new
 -- party-chat phrases as PHRASE_HANDLERS.<name> (+ DEFAULT_PHRASES entry).
 function Party_Command(command, args, raw_args)
+    if command == 'trash' or command == 'sell' or command == 'trade' or command == 'cleanup' then
+        if Cleanup_Command then
+            local a = {}
+            for i = 2, #(raw_args or {}) do
+                a[#a + 1] = raw_args[i]
+            end
+            Cleanup_Command(command, a)
+            return true
+        end
+    end
+
     if command == 'join' then
         if args[2] == 'cancel' then
             Party_Join_Cancel()
@@ -2891,6 +2902,14 @@ end
 
 -- Lines for //domo help.
 function Party_Command_Help()
+    print('//domo trash add|remove|list|drop [name]')
+    print('//domo sell add|remove|list|queue [name]')
+    print('//domo trade                 (Moogle crystals / Shami seals)')
+    print('//domo trade add <item>      (queue item, e.g. weapon)')
+    print('//domo trade all <item>      (queue all stacks + go if targeted)')
+    print('//domo trade go              (combined queue → <t> until mats gone)')
+    print('//domo trade list|clear|remove <item>')
+    print('//domo cleanup (queue sell + drop trash + open chest)')
     print('//domo join <name>   (same as them telling you the phrase)')
     print('//domo join cancel')
     print('//domo inv <name>    (trust + invite; party chat: inv <name>)')

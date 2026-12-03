@@ -115,8 +115,12 @@ function Job_Preferred_Nuke_Family()
             return ELEMENT_TO_FAMILY[el] or el
         end
     end
-    if job == 'NIN' then
-        local el = Job_NIN_Element()
+    -- NIN main or sub: element wheel applies to ninjutsu bursts
+    if Is_Nin_Job and Is_Nin_Job() then
+        if Nin_Preferred_Element_Family then
+            return Nin_Preferred_Element_Family()
+        end
+        local el = Job_NIN_Element and Job_NIN_Element()
         if el and el ~= 'Auto' then
             return ELEMENT_TO_FAMILY[el] or el
         end

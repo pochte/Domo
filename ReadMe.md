@@ -176,6 +176,49 @@ Party: type the same phrases in party chat (or use Controls buttons) so the whol
 
 ---
 
+
+## Abyssea
+
+Settings → **Abyssea**: cycle **OFF → RED → BLUE → YELLOW**.
+
+- Only attempts procs on NMs listed in `Logic/Abyssea/AbysseaNMs.lua` (extra-loot / Atma style).
+- Red = elemental WS pool; Blue = physical WS by Vana time; Yellow = day-element spells.
+- Best-effort rotation — exact hidden weakness is unknown until `!!` lands.
+
+## Cleanup (Settings)
+
+| Control | Purpose |
+|--------|---------|
+| Cleanup ON/OFF | Auto-open nearby allowed chests |
+| Blue / Red / Gold / White / Temp | Chest color filters |
+| Open Chest Now | One-shot open (+ Forbidden Key if held) |
+| Auto-Trash | Drop items on the Trash list |
+| Drop Crystals | Optional: treat crystals/clusters as trash (default OFF) |
+| Drop Trash | Drop whole trash list now |
+| Sell (queue) | Queue NpcSell list → open any shop |
+| Trade | Ephemeral Moogle (crystals) or Shami (seals) |
+| Trade Go / List / Clear | Combined trade queue (Oboro-style weapon + mats) |
+
+Data files: `data/Trash.lua`, `data/NpcSell.lua`.
+
+```text
+//domo trash add|remove|list|drop "Item"
+//domo sell add|remove|list|queue "Item"
+//domo trade add "Weapon"
+//domo trade all "Pluton"
+//domo trade go
+//domo cleanup
+```
+
+## NIN magic burst
+
+Job tab **Element** wheel drives bursts:
+
+- **Auto** — any element that can burst the skillchain (weakness first).
+- **Fire / Ice / …** — only that ninjutsu family, and only when the SC window actually allows it. No spam after every WS.
+
+Burst still waits for end-of-chain when a multi-step `ws_sc_chain` is configured.
+
 ## Notes
 
 - **Do not edit `ui/assets/domologo.png` in releases** unless replacing the official logo asset.

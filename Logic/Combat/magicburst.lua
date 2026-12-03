@@ -224,6 +224,20 @@ local function Burst_Families(property, target)
 	if not elements then
 		return {}
 	end
+
+	-- Job Settings element wheel (NIN / BLM / SCH / RDM): if not Auto, only
+	-- burst that family, and only when it actually aligns with this SC.
+	-- Stops NIN from casting every ninjutsu after each WS "just in case".
+	local preferred = Job_Preferred_Nuke_Family and Job_Preferred_Nuke_Family()
+	if preferred and preferred ~= 'Auto' then
+		for _, element in ipairs(elements) do
+			if ELEMENT_FAMILY[element] == preferred then
+				return { preferred }
+			end
+		end
+		return {}
+	end
+
 	local order, seen = {}, {}
 	local weak = Nuke_Family_For and Nuke_Family_For(target)
 	if weak then

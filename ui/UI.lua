@@ -213,6 +213,7 @@ local skin_index = 1
 local collapsed = {}
 local job_display_all = false
 local job_collapsed = {}  -- [job] = true when collapsed
+local cleanup_collapsed = { trash = true, sell = true, trade = true }
 local game_muted = false
 local game_sound_saved = nil  -- previous Windower Sound setting (true/false/nil)
 
@@ -494,6 +495,157 @@ local SECTIONS = {
     },
     {
         tab = 4,
+        title = 'SETTINGS: Abyssea',
+        buttons = {
+            { label = 'Abyssea: OFF', tip = 'Cycle Off → Red → Blue → Yellow proc mode (listed NMs only).',
+              run = function()
+                  if Abyssea_Cycle_Mode then Abyssea_Cycle_Mode() end
+              end,
+              active = function() return (abyssea_mode or 'off') ~= 'off' end,
+              dynamic_label = function()
+                  return Abyssea_Mode_Label and Abyssea_Mode_Label() or 'Abyssea: OFF'
+              end },
+            { label = 'Cleanup: OFF', tip = 'When ON, auto-open nearby allowed Abyssea chests.',
+              run = function()
+                  if Cleanup_Toggle_Enabled then Cleanup_Toggle_Enabled() end
+              end,
+              active = function() return cleanup_enabled and true or false end,
+              dynamic_label = function()
+                  return (cleanup_enabled and 'Chests: ON' or 'Chests: OFF')
+              end },
+            { label = 'Blue Chest', tip = 'Open blue / azure chests.',
+              run = function() Cleanup_Toggle_Chest('chest_blue') end,
+              active = function() return Cleanup_Chest_Blue and Cleanup_Chest_Blue() end },
+            { label = 'Red Chest', tip = 'Open red / ruby chests.',
+              run = function() Cleanup_Toggle_Chest('chest_red') end,
+              active = function() return Cleanup_Chest_Red and Cleanup_Chest_Red() end },
+            { label = 'Gold Chest', tip = 'Open gold / amber chests.',
+              run = function() Cleanup_Toggle_Chest('chest_gold') end,
+              active = function() return Cleanup_Chest_Gold and Cleanup_Chest_Gold() end },
+            { label = 'White Chest', tip = 'Open white / pearl chests.',
+              run = function() Cleanup_Toggle_Chest('chest_white') end,
+              active = function() return Cleanup_Chest_White and Cleanup_Chest_White() end },
+            { label = 'Temp Chest', tip = 'Open temporary chests.',
+              run = function() Cleanup_Toggle_Chest('chest_temp') end,
+              active = function() return Cleanup_Chest_Temp and Cleanup_Chest_Temp() end },
+            { label = 'Open Chest Now', tip = 'Immediately try to open one nearby allowed chest (Forbidden Key if present).',
+              run = function()
+                  if Cleanup_Open_Nearby_Chest then Cleanup_Open_Nearby_Chest() end
+              end },
+        },
+    },
+    {
+        tab = 4,
+        title = 'SETTINGS: Escha',
+        buttons = {
+            { label = 'Escha Chests: OFF',
+              tip = 'Examine a nearby Emblazoned Reliquary. You take the loot.',
+              run = function()
+                  if Escha_Toggle_Chests then Escha_Toggle_Chests() end
+              end,
+              active = function() return Escha_Chests_On and Escha_Chests_On() end,
+              dynamic_label = function()
+                  return (Escha_Chests_On and Escha_Chests_On()) and 'Escha Chests: ON' or 'Escha Chests: OFF'
+              end },
+            { label = 'Blue Chest', tip = 'Allow blue Escha chests.',
+              run = function() if Escha_Toggle_Color then Escha_Toggle_Color('blue') end end,
+              active = function() return Escha_Chest_Blue and Escha_Chest_Blue() end },
+            { label = 'Red Chest', tip = 'Allow red Escha chests.',
+              run = function() if Escha_Toggle_Color then Escha_Toggle_Color('red') end end,
+              active = function() return Escha_Chest_Red and Escha_Chest_Red() end },
+            { label = 'Gold Chest', tip = 'Allow gold Escha chests.',
+              run = function() if Escha_Toggle_Color then Escha_Toggle_Color('gold') end end,
+              active = function() return Escha_Chest_Gold and Escha_Chest_Gold() end },
+            { label = 'White Chest', tip = 'Allow white Escha chests.',
+              run = function() if Escha_Toggle_Color then Escha_Toggle_Color('white') end end,
+              active = function() return Escha_Chest_White and Escha_Chest_White() end },
+            { label = 'Temp Chest', tip = 'Allow temporary / brown Escha chests.',
+              run = function() if Escha_Toggle_Color then Escha_Toggle_Color('temp') end end,
+              active = function() return Escha_Chest_Temp and Escha_Chest_Temp() end },
+            { label = 'Open Chest Now', tip = 'Examine one nearby allowed Escha chest.',
+              run = function()
+                  if Escha_Open_Nearby_Chest then Escha_Open_Nearby_Chest() end
+              end },
+        },
+    },
+    {
+        tab = 4,
+        title = 'SETTINGS: Cleanup',
+        buttons = {
+            { label = '[+] Trash', tip = 'Click to open or close trash controls.',
+              full_row = true, cleanup_hdr = 'trash',
+              dynamic_label = function()
+                  return (cleanup_collapsed.trash and '[+] Trash' or '[-] Trash')
+              end,
+              active = function() return not cleanup_collapsed.trash end,
+              run = function()
+                  cleanup_collapsed.trash = not cleanup_collapsed.trash
+                  if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
+              end },
+            { label = 'Auto-Trash: OFF', cleanup_grp = 'trash', tip = 'When ON, drops items on the Trash list as they appear.',
+              run = function()
+                  if Cleanup_Toggle_Auto_Trash then Cleanup_Toggle_Auto_Trash() end
+              end,
+              active = function() return auto_trash_enabled and true or false end,
+              dynamic_label = function()
+                  return auto_trash_enabled and 'Auto-Trash: ON' or 'Auto-Trash: OFF'
+              end },
+            { label = 'Drop Crystals: OFF', cleanup_grp = 'trash', tip = 'When ON, crystals and clusters are treated as trash (dropped). Default OFF keeps them for Moogle.',
+              run = function()
+                  if Cleanup_Toggle_Drop_Crystals then Cleanup_Toggle_Drop_Crystals() end
+              end,
+              active = function() return drop_crystals_enabled and true or false end,
+              dynamic_label = function()
+                  return drop_crystals_enabled and 'Drop Crystals: ON' or 'Drop Crystals: OFF'
+              end },
+            { label = 'Drop Trash', cleanup_grp = 'trash', tip = 'Drop everything on the Trash list now.',
+              run = function()
+                  if Cleanup_Drop_All_Trash then Cleanup_Drop_All_Trash() end
+              end },
+            { label = '[+] Sell', tip = 'Click to open or close sell controls.',
+              full_row = true, cleanup_hdr = 'sell',
+              dynamic_label = function()
+                  return (cleanup_collapsed.sell and '[+] Sell' or '[-] Sell')
+              end,
+              active = function() return not cleanup_collapsed.sell end,
+              run = function()
+                  cleanup_collapsed.sell = not cleanup_collapsed.sell
+                  if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
+              end },
+            { label = 'Sell (queue)', cleanup_grp = 'sell', tip = 'Queue NpcSell list; open any shop NPC to sell.',
+              run = function()
+                  if Cleanup_Queue_Sell_List then Cleanup_Queue_Sell_List() end
+              end },
+            { label = '[+] Trade', tip = 'Click to open or close trade controls.',
+              full_row = true, cleanup_hdr = 'trade',
+              dynamic_label = function()
+                  return (cleanup_collapsed.trade and '[+] Trade' or '[-] Trade')
+              end,
+              active = function() return not cleanup_collapsed.trade end,
+              run = function()
+                  cleanup_collapsed.trade = not cleanup_collapsed.trade
+                  if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
+              end },
+            { label = 'Trade', cleanup_grp = 'trade', tip = 'Target Ephemeral Moogle (crystals/clusters) or Shami (seals/crests).',
+              run = function()
+                  if Cleanup_Trade_Target then Cleanup_Trade_Target() end
+              end },
+            { label = 'Trade Go', cleanup_grp = 'trade', tip = 'Run combined trade queue on current target (weapon + mats).',
+              run = function()
+                  if Cleanup_Trade_Go then Cleanup_Trade_Go() end
+              end },
+            { label = 'Trade List', cleanup_grp = 'trade', tip = 'Print the current trade queue to the chat log.',
+              run = function()
+                  if Cleanup_Trade_List_Queue then Cleanup_Trade_List_Queue() end
+              end },
+            { label = 'Trade Clear', cleanup_grp = 'trade', tip = 'Clear the trade queue.',
+              run = function()
+                  if Cleanup_Trade_Clear then Cleanup_Trade_Clear() end
+              end },
+        },
+    },
+    {
+        tab = 4,
         title = 'SETTINGS: Debug',
         buttons = {
             { label = 'Debug Log', On_Off('debug', function() return Debug and Debug.enabled end),
@@ -714,6 +866,10 @@ local function Mute_Label()
 end
 
 local function Current_Label(b)
+    if b.dynamic_label then
+        local ok, v = pcall(b.dynamic_label)
+        if ok and v then return v end
+    end
     if b.start_stop then
         return Start_Engine and 'Running' or 'Stopped'
     end
@@ -758,6 +914,20 @@ end
 -- rescale / jump the window frame (width is always BASE_W).
 local fixed_panel_height = nil
 
+function Cleanup_Invalidate_Height()
+    fixed_panel_height = nil
+end
+
+local function Apply_Cleanup_Groups()
+    for _, sec in ipairs(SECTIONS) do
+        for _, b in ipairs(sec.buttons) do
+            if b.cleanup_grp then
+                b.hidden = cleanup_collapsed[b.cleanup_grp] and true or false
+            end
+        end
+    end
+end
+
 local function Measure_Tab_Height(tab_index)
     local y = ROW_Y0 + TAB_H + 8
     for si, sec in ipairs(SECTIONS) do
@@ -799,6 +969,7 @@ local function Recompute_Fixed_Height()
 end
 
 local function Compute()
+    Apply_Cleanup_Groups()
     layout.buttons, layout.headers, layout.tabs = {}, {}, {}
 
     if minimized then
@@ -1063,6 +1234,14 @@ local function Resolve_Job_Settings()
                     end
                 end,
                 function() return Job_THF_TH_Mode and Job_THF_TH_Mode() end)
+
+        elseif j == 'MNK' then
+            add(Mnk_Chi_Label and Mnk_Chi_Label() or 'Chi Blast: PULL',
+                'OFF = never. PULL = open only. FIGHT = only at max Boost, never mid-skillchain.',
+                function()
+                    if Mnk_Cycle_Chi_Mode then Mnk_Cycle_Chi_Mode() end
+                end,
+                function() return Mnk_Chi_Mode and Mnk_Chi_Mode() ~= 'off' end)
 
         elseif j == 'WHM' then
             local cur = (Job_WHM_Barspell and Job_WHM_Barspell()) or 'Barfira'

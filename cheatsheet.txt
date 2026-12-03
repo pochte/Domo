@@ -133,3 +133,32 @@ Logic/Crafting/      Future craft bot — blueprint only, not live
 
 THAT'S IT. Click icon → Start. Go make tea.
 ================================================================================
+
+
+ABYSEA (Settings)
+-----------------
+Abyssea: OFF / RED / BLUE / YELLOW   Proc mode on listed NMs only
+
+
+CLEANUP (Settings)
+------------------
+Cleanup ON/OFF          Auto-open allowed chests
+Chest colors            Blue Red Gold White Temp toggles
+Auto-Trash ON/OFF       Drop items in data/Trash.lua
+Drop Crystals ON/OFF    Optional trash crystals/clusters (default OFF)
+Drop Trash / Sell / Trade / Trade Go / Trade List / Trade Clear
+
+//domo trash add|remove|list|drop "Item Name"
+//domo sell  add|remove|list|queue "Item Name"
+//domo trade add "Weapon"
+//domo trade all "Pluton"
+//domo trade go | list | clear | remove "Item"
+//domo trade              (Moogle crystals or Shami seals)
+//domo cleanup            (queue sell + drop trash + chest)
+
+
+NIN BURST
+---------
+Job tab Element wheel = which ninjutsu family may magic-burst.
+Auto = any valid SC element. Specific = only that family when SC allows.
+No ninjutsu spam outside a matching burst window.

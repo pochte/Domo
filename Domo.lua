@@ -49,6 +49,9 @@ loaded_job_logic.THF = true
 end
 if profile == 'BRD' and not loaded_job_logic.BRD then
 dofile(windower.addon_path .. 'Logic/Jobs/brd_logic.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/nin_logic.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/mnk_logic.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/geo_logic.lua')
 loaded_job_logic.BRD = true
 end
 -- SMN avatar / pet rotation
@@ -374,6 +377,8 @@ end
 dofile(windower.addon_path .. 'debug/Debug.lua')
 dofile(windower.addon_path .. 'Logic/FoodLogic.lua')
 dofile(windower.addon_path .. 'Logic/Crafting/CraftLogic.lua')
+dofile(windower.addon_path .. 'Logic/Abyssea/AbysseaLogic.lua')
+dofile(windower.addon_path .. 'Logic/Cleanup/CleanupLogic.lua')
 dofile(windower.addon_path .. 'Logic/Jobs/JobSettings.lua')
 dofile(windower.addon_path .. 'Logic/Targeting/TargetLogic.lua')
 dofile(windower.addon_path .. 'Logic/Party/CampLogic.lua')
@@ -1701,4 +1706,23 @@ if not Craft_Tick_Started and Craft_Tick then
             coroutine.sleep(1)
         end
     end, 2)
+end
+
+
+-- Abyssea + Cleanup background ticks
+if not Domo_Utility_Ticks_Started then
+    Domo_Utility_Ticks_Started = true
+    coroutine.schedule(function()
+        while true do
+            if Abyssea_Try_Proc then
+                local t = windower.ffxi.get_mob_by_target('t')
+                pcall(Abyssea_Try_Proc, t)
+            end
+            if Cleanup_Tick then pcall(Cleanup_Tick) end
+            if Escha_Tick then pcall(Escha_Tick) end
+            if Nin_Tick_Utsusemi then pcall(Nin_Tick_Utsusemi) end
+            if Mnk_Tick then pcall(Mnk_Tick) end
+            coroutine.sleep(1.2)
+        end
+    end, 3)
 end
