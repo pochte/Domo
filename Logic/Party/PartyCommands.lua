@@ -1796,6 +1796,7 @@ local function Doom_Self_Tick(me)
     end
 end
 
+
 -- SESSION STATS ("tnl")
 party_stats = {
     start = nil,
@@ -1804,8 +1805,19 @@ party_stats = {
     lp = 0,
     ep = 0,
     cp = 0,
+
+    -- Normal EXP bar
     cur = nil,
-    req = nil
+    req = nil,
+
+    -- Capacity Point bar
+    cp_cur = nil,
+    cp_req = nil,
+
+    -- Exemplar Point / Master Level bar
+    ep_cur = nil,
+    ep_req = nil,
+    ml = nil
 }
 
 function Party_Stats_Reset()
@@ -1849,55 +1861,117 @@ function Party_Print_Stats()
 
     local elapsed = math.max(1, os.time() - s.start)
     local per_hr = 3600 / elapsed
-    local me = windower.ffxi.get_player()
-    local ml = my_master_level or (me and me.master_level) or 0
-    local job_lvl = me and me.main_job_level or 0
-    local at_master = (type(ml) == 'number' and ml >= 1) or (job_lvl >= 99 and (s.cp or 0) > 0)
 
+    local me = windower.ffxi.get_player()
+    local job_lvl = me and me.main_job_level or 0
+
+    -- Session duration and kills
     Stats_Out(string.format(
         '[Domo] Ran for %s | kills: %d (%.1f/hr)',
         Fmt_Duration(elapsed),
         s.kills,
         s.kills * per_hr
     ))
+
+    -- Session gains and hourly rates
     Stats_Out(string.format(
         '[Domo] EXP: %s (%s/hr) | LP: %s (%s/hr) | EP: %s (%s/hr) | CP: %s (%s/hr)',
-        Commas(s.exp), Commas(math.floor(s.exp * per_hr + 0.5)),
-        Commas(s.lp), Commas(math.floor((s.lp or 0) * per_hr + 0.5)),
-        Commas(s.ep), Commas(math.floor((s.ep or 0) * per_hr + 0.5)),
-        Commas(s.cp or 0), Commas(math.floor((s.cp or 0) * per_hr + 0.5))
+        Commas(s.exp),
+        Commas(math.floor(s.exp * per_hr + 0.5)),
+        Commas(s.lp),
+        Commas(math.floor((s.lp or 0) * per_hr + 0.5)),
+        Commas(s.ep),
+        Commas(math.floor((s.ep or 0) * per_hr + 0.5)),
+        Commas(s.cp),
+        Commas(math.floor((s.cp or 0) * per_hr + 0.5))
     ))
 
-    -- Master Level: prefer CP bar (packet may still report as Current/Required EXP
-    -- once the job is 99 + ML). Fall back to EXP for pre-master.
-    local cur = s.cp_cur or s.cur
-    local req = s.cp_req or s.req
+    -------------------------------------------------------
+    -- PROGRESSION TRACKING
+    --
+    -- Job level 1-98: EXP
+    -- Job level 99, before ML unlock: CP
+    -- Master Level 0+: EP
+    -------------------------------------------------------
 
-    if at_master and cur and req and req > 0 then
-        local remaining = math.max(0, req - cur)
-        local cp_hr = (s.cp or 0) * per_hr
+    -- NORMAL LEVELING (1-98)
+    if job_lvl < 99 then
+
+        if s.cur and s.req and s.req > 0 then
+            local remaining = math.max(0, s.req - s.cur)
+
+            local line = '[Domo] EXP to next level: ' .. Commas(remaining)
+
+            if s.exp > 0 and remaining > 0 then
+                line = line .. ' (about ' ..
+                    Fmt_Duration(remaining / (s.exp / elapsed)) ..
+                    ' at this rate)'
+            elseif remaining <= 0 then
+                line = line .. ' | Ready for next level!'
+            end
+
+            Stats_Out(line)
+        end
+
+    -- MASTER LEVEL PROGRESSION (ML 0+)
+    elseif s.ml ~= nil and s.ml >= 0
+        and s.ep_cur ~= nil
+        and s.ep_req ~= nil
+        and s.ep_req > 0 then
+
+        local remaining = math.max(0, s.ep_req - s.ep_cur)
+        local ep_hr = (s.ep or 0) * per_hr
+
         local line = string.format(
-            '[Domo] CP to next Master Level (ML %s): %s',
-            tostring(ml > 0 and ml or '?'),
+            '[Domo] Master Level %s | EP: %s / %s | Remaining: %s',
+            tostring(s.ml),
+            Commas(s.ep_cur),
+            Commas(s.ep_req),
             Commas(remaining)
         )
-        if cp_hr > 0 and remaining > 0 then
-            line = line .. ' (about ' .. Fmt_Duration(remaining / (cp_hr / 3600)) .. ' at this CP rate)'
+
+        if remaining > 0 and ep_hr > 0 then
+            line = line .. string.format(
+                ' | ETA: %s',
+                Fmt_Duration(remaining / (ep_hr / 3600))
+            )
         elseif remaining <= 0 then
-            line = line .. ' (bar full / rate unknown)'
+            line = line .. ' | Ready for next ML!'
         else
-            line = line .. ' (CP/hr too low to estimate)'
+            line = line .. ' | EP/hr too low to estimate'
         end
+
         Stats_Out(line)
-    elseif s.cur and s.req and s.req > 0 then
-        local remaining = math.max(0, s.req - s.cur)
-        local line = '[Domo] EXP to next level: ' .. Commas(remaining)
-        if s.exp > 0 and remaining > 0 then
-            line = line .. ' (about ' ..
-                Fmt_Duration(remaining / (s.exp / elapsed)) ..
-                ' at this rate)'
+
+    -- LEVEL 99, BEFORE MASTER LEVEL UNLOCK
+    elseif job_lvl >= 99 then
+
+        if s.cp_cur and s.cp_req and s.cp_req > 0 then
+            local remaining = math.max(0, s.cp_req - s.cp_cur)
+            local cp_hr = (s.cp or 0) * per_hr
+
+            local line = string.format(
+                '[Domo] CP to next Job Point: %s / %s | Remaining: %s',
+                Commas(s.cp_cur),
+                Commas(s.cp_req),
+                Commas(remaining)
+            )
+
+            if remaining > 0 and cp_hr > 0 then
+                line = line .. string.format(
+                    ' | ETA: %s',
+                    Fmt_Duration(remaining / (cp_hr / 3600))
+                )
+            elseif remaining <= 0 then
+                line = line .. ' | Ready for next Job Point!'
+            else
+                line = line .. ' | CP/hr too low to estimate'
+            end
+
+            Stats_Out(line)
+        else
+            Stats_Out('[Domo] CP progression unavailable. Waiting for status packet.')
         end
-        Stats_Out(line)
     end
 end
 
@@ -1965,17 +2039,21 @@ windower.register_event('incoming chunk', function(id, data)
     local ok, p = pcall(packets.parse, 'incoming', data)
 
     if ok and p then
+
+        -- Normal EXP progress
         party_stats.cur = p['Current EXP']
         party_stats.req = p['Required EXP']
-        -- Capacity Points (Master Level bar) when the client provides them.
-        if p['Current Capacity Points'] then
-            party_stats.cp_cur = p['Current Capacity Points']
-        end
-        if p['Required Capacity Points'] then
-            party_stats.cp_req = p['Required Capacity Points']
-        end
-        -- Some Windower builds still map the ML bar onto Current/Required EXP
-        -- once master levels are active; Party_Print_Stats handles that.
+
+        -- Capacity Point progress
+        party_stats.cp_cur = p['Current Capacity Points']
+        party_stats.cp_req = p['Required Capacity Points']
+
+        -- Exemplar Point progress
+        party_stats.ep_cur = p['Current Exemplar Points']
+        party_stats.ep_req = p['Required Exemplar Points']
+
+        -- Master Level (0 is a valid Master Level!)
+        party_stats.ml = p['Master Level']
     end
 end)
 
