@@ -634,48 +634,116 @@ local SECTIONS = {
               run = function()
                   if Cleanup_Queue_Sell_Trash then Cleanup_Queue_Sell_Trash() end
               end },
-            -- TRADE UI hidden until trade is fixed (logic still lives in CleanupLogic.lua).
-            -- Remove the --[[ and ]] lines below to bring it back.
-            --[[
-            { label = '[+] Trade', tip = 'Click to open or close trade controls.',
-              full_row = true, cleanup_hdr = 'trade',
-              dynamic_label = function()
-                  return (cleanup_collapsed.trade and '[+] Trade' or '[-] Trade')
-              end,
-              active = function() return not cleanup_collapsed.trade end,
-              run = function()
-                  cleanup_collapsed.trade = not cleanup_collapsed.trade
-                  if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
-              end },
-            { label = 'Trade: OFF', cleanup_grp = 'trade', tip = 'Master switch for all trading. Cities only (Jeuno, Nashmau, Selbina, Bastok, Windurst, Sandy...). Turns itself OFF outside a city. Max 10 trades per run.',
-              run = function()
-                  if Cleanup_Toggle_Trade then Cleanup_Toggle_Trade() end
-              end,
-              active = function() return Cleanup_Trade_On and Cleanup_Trade_On() end,
-              dynamic_label = function()
-                  return (Cleanup_Trade_On and Cleanup_Trade_On()) and 'Trade: ON' or 'Trade: OFF'
-              end },
-            { label = 'Trade', cleanup_grp = 'trade', tip = 'Target Ephemeral Moogle (crystals/clusters) or Shami (seals/crests). Needs Trade: ON.',
-              run = function()
-                  if Cleanup_Trade_Target then Cleanup_Trade_Target() end
-              end },
-            { label = 'Trade Go', cleanup_grp = 'trade', tip = 'Run combined trade queue on current target (weapon + mats). Needs Trade: ON.',
-              run = function()
-                  if Cleanup_Trade_Go then Cleanup_Trade_Go() end
-              end },
-            { label = 'Trade Stop', cleanup_grp = 'trade', tip = 'Cancel a trade that is running.',
-              run = function()
-                  if Cleanup_Trade_Stop then Cleanup_Trade_Stop() end
-              end },
-            { label = 'Trade List', cleanup_grp = 'trade', tip = 'Print the current trade queue to the chat log.',
-              run = function()
-                  if Cleanup_Trade_List_Queue then Cleanup_Trade_List_Queue() end
-              end },
-            { label = 'Trade Clear', cleanup_grp = 'trade', tip = 'Clear the trade queue.',
-              run = function()
-                  if Cleanup_Trade_Clear then Cleanup_Trade_Clear() end
-              end },
-            ]]
+           
+            ------------------------------------------------------------------
+            -- TRADE UI
+            ------------------------------------------------------------------
+
+            {
+                label = '[+] Trade',
+                tip = 'Click to expand or collapse Trade controls.',
+                full_row = true,
+                cleanup_hdr = 'trade',
+
+                dynamic_label = function()
+                    return cleanup_collapsed.trade and '[+] Trade' or '[-] Trade'
+                end,
+
+                active = function()
+                    return not cleanup_collapsed.trade
+                end,
+
+                run = function()
+                    cleanup_collapsed.trade = not cleanup_collapsed.trade
+
+                    if Cleanup_Invalidate_Height then
+                        Cleanup_Invalidate_Height()
+                    end
+                end
+            },
+
+            {
+                label = 'Trade: OFF',
+                cleanup_grp = 'trade',
+                tip = 'Master switch for trading. Only enabled in designated cities. Automatically switches OFF when leaving a city.',
+
+                run = function()
+                    if Cleanup_Toggle_Trade then
+                        Cleanup_Toggle_Trade()
+                    end
+                end,
+
+                active = function()
+                    return Cleanup_Trade_On and Cleanup_Trade_On()
+                end,
+
+                dynamic_label = function()
+                    return (Cleanup_Trade_On and Cleanup_Trade_On())
+                        and 'Trade: ON'
+                        or 'Trade: OFF'
+                end
+            },
+
+            {
+                label = 'Trade Target',
+                cleanup_grp = 'trade',
+                tip = 'Trade execution is currently manual-only. Automated target trading is disabled until the trade system is rebuilt.',
+
+                run = function()
+                    if Cleanup_Trade_Target then
+                        Cleanup_Trade_Target()
+                    end
+                end
+            },
+
+            {
+                label = 'Trade Go',
+                cleanup_grp = 'trade',
+                tip = 'Attempt to execute the queued trades. Automated execution is currently disabled; trades must be completed manually.',
+
+                run = function()
+                    if Cleanup_Trade_Go then
+                        Cleanup_Trade_Go()
+                    end
+                end
+            },
+
+            {
+                label = 'Trade Stop',
+                cleanup_grp = 'trade',
+                tip = 'Stop the current trade operation, if one is running.',
+
+                run = function()
+                    if Cleanup_Trade_Stop then
+                        Cleanup_Trade_Stop()
+                    end
+                end
+            },
+
+            {
+                label = 'Trade List',
+                cleanup_grp = 'trade',
+                tip = 'Display all items currently in the trade queue.',
+
+                run = function()
+                    if Cleanup_Trade_List_Queue then
+                        Cleanup_Trade_List_Queue()
+                    end
+                end
+            },
+
+            {
+                label = 'Trade Clear',
+                cleanup_grp = 'trade',
+                tip = 'Remove every item from the trade queue.',
+
+                run = function()
+                    if Cleanup_Trade_Clear then
+                        Cleanup_Trade_Clear()
+                    end
+                end
+            },
+
         },
     },
     {
@@ -1964,7 +2032,7 @@ local function Hide_Panel()
     Layout()
     Update_Tooltip()
     Save_Pos()
-    windower.add_to_chat(2, '[Domo] Panel hidden. //domo ui brings it back.')
+windower.add_to_chat(2, '[Domo] Panel hidden. Click the Domo Icon to reopen it.')
 end
 
 local function Press_Button(idx)
