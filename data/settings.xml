@@ -44,6 +44,7 @@
     <baelfire>
         <abyssea_mode>yellow</abyssea_mode>
         <assist>norrec</assist>
+        <auto_trash_enabled>false</auto_trash_enabled>
         <autotarget>true</autotarget>
         <default_role>leader</default_role>
         <force_leader>true</force_leader>
