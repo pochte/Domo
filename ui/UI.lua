@@ -429,6 +429,20 @@ local ZONE_GROUPS = {
               if Escha_Open_Nearby_Chest then Escha_Open_Nearby_Chest() end
           end },
     }),
+    Zone_Group('bcnm', 'BCNM', {
+        { label = 'Orb Trade: OFF', tip = 'When ON, if exactly one BCNM orb is in inventory and you are near a Burning Circle, auto-trade it. 2+ orbs → manual only.',
+          run = function()
+              if Bcnm_Toggle_Trade then Bcnm_Toggle_Trade() end
+          end,
+          active = function() return Bcnm_Trade_On and Bcnm_Trade_On() end,
+          dynamic_label = function()
+              return (Bcnm_Trade_On and Bcnm_Trade_On()) and 'Orb Trade: ON' or 'Orb Trade: OFF'
+          end },
+        { label = 'Trade Orb Now', tip = 'Try once: trade the single orb in inventory to the nearest circle.',
+          run = function()
+              if Bcnm_Try_Trade then Bcnm_Try_Trade() end
+          end },
+    }),
 }
 
 local SECTIONS = {

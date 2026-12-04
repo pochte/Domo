@@ -379,6 +379,8 @@ dofile(windower.addon_path .. 'Logic/FoodLogic.lua')
 dofile(windower.addon_path .. 'Logic/Crafting/CraftLogic.lua')
 dofile(windower.addon_path .. 'Logic/Abyssea/AbysseaLogic.lua')
 dofile(windower.addon_path .. 'Logic/Cleanup/CleanupLogic.lua')
+dofile(windower.addon_path .. 'Logic/Escha/EschaLogic.lua')
+dofile(windower.addon_path .. 'Logic/Bcnm/BcnmLogic.lua')
 dofile(windower.addon_path .. 'Logic/Jobs/JobSettings.lua')
 dofile(windower.addon_path .. 'Logic/Targeting/TargetLogic.lua')
 dofile(windower.addon_path .. 'Logic/Party/CampLogic.lua')
@@ -1729,6 +1731,7 @@ if not Domo_Utility_Ticks_Started then
             end
             if Cleanup_Tick then pcall(Cleanup_Tick) end
             if Escha_Tick then pcall(Escha_Tick) end
+            if Bcnm_Tick then pcall(Bcnm_Tick) end
             if Nin_Tick_Utsusemi then pcall(Nin_Tick_Utsusemi) end
             if Mnk_Tick then pcall(Mnk_Tick) end
             coroutine.sleep(1.2)
