@@ -46,6 +46,7 @@
         <assist>norrec</assist>
         <auto_trash_enabled>false</auto_trash_enabled>
         <autotarget>true</autotarget>
+        <cleanup_enabled>false</cleanup_enabled>
         <default_role>leader</default_role>
         <force_leader>true</force_leader>
         <job_blm_element>Fire</job_blm_element>

@@ -919,23 +919,20 @@ end
 
 ----------------------------------------------------------------------
 -- CHEST LOGIC (Abyssea)
--- Opens ALL Sturdy Pyxis (blue/red/gold/etc — same name in-game) within
--- 4 yalms. Must be idle 2s first. No zone scan. Session open counter.
+-- Near a pyxis in Abyssea + idle + have a Forbidden Key = open it.
 ----------------------------------------------------------------------
 
-local CHEST_GAP = 2.8
-local CHEST_FORGET = 60
-local CHEST_OPEN_RANGE = 4    -- tight range so Forbidden Key never fires out of range
-local CHEST_IDLE_NEED = 2.0
+local CHEST_GAP = 1.2         -- min seconds between attempts
+local CHEST_FORGET = 60       -- don't retry the same chest for this long
+local CHEST_OPEN_RANGE = 4    -- yalms
 local last_chest_try = 0
 local chest_tried = {}
-local last_nokey_msg = 0
 local chest_opening = false
-local idle_since = nil
 
--- Session counter: chests opened since entering Abyssea (reset on leave/zone).
+-- Session counter: chests opened since entering Abyssea (reset on zone).
 abyssea_chests_opened = abyssea_chests_opened or 0
 
+-- UI toggles / counter (kept because the UI files call these)
 local function Chest_On(key, default_on)
     if not settings then return default_on end
     local v = settings[key]
@@ -970,19 +967,11 @@ end
 local function Is_Chest_Mob(mob)
     if not mob or not mob.name or not mob.id then return false end
     local n = Lower(mob.name)
-    -- All Abyssea colors share these names (including gold).
     return n:find('pyxis', 1, true)
         or (n:find('sturdy', 1, true) and n:find('chest', 1, true))
         or n:find('casket', 1, true)
 end
 
-local function Chest_Recently_Tried(id)
-    local t = chest_tried[id]
-    if not t then return false end
-    return (os.clock() - t) < CHEST_FORGET
-end
-
--- Prefer engine distance (includes Z). Fallback to XY.
 local function Mob_Dist(mob, me)
     if type(mob.distance) == 'number' and mob.distance >= 0 then
         return math.sqrt(mob.distance)
@@ -993,19 +982,6 @@ local function Mob_Dist(mob, me)
     return math.sqrt(dx * dx + dy * dy)
 end
 
-local function Idle_Long_Enough()
-    local player = windower.ffxi.get_player()
-    if not player or player.status ~= 0 then
-        idle_since = nil
-        return false
-    end
-    if not idle_since then
-        idle_since = os.clock()
-        return false
-    end
-    return (os.clock() - idle_since) >= CHEST_IDLE_NEED
-end
-
 local function Find_Nearest_Chest(max_d)
     local player = windower.ffxi.get_player()
     if not player then return nil end
@@ -1014,10 +990,11 @@ local function Find_Nearest_Chest(max_d)
 
     local best, best_d = nil, max_d
     for _, mob in pairs(windower.ffxi.get_mob_array() or {}) do
-        if Is_Chest_Mob(mob) and not Chest_Recently_Tried(mob.id) then
-            local d = Mob_Dist(mob, me)
-            if d < best_d then
-                best, best_d = mob, d
+        if Is_Chest_Mob(mob) then
+            local t = chest_tried[mob.id]
+            if not t or (os.clock() - t) >= CHEST_FORGET then
+                local d = Mob_Dist(mob, me)
+                if d < best_d then best, best_d = mob, d end
             end
         end
     end
@@ -1025,24 +1002,26 @@ local function Find_Nearest_Chest(max_d)
 end
 
 local function Target_Mob(mob)
-    if not mob or not mob.id then return false end
     local player = windower.ffxi.get_player()
-    if not player then return false end
-    local ok = pcall(function()
+    if not player or not mob then return false end
+    return pcall(function()
         packets.inject(packets.new('incoming', 0x058, {
             ['Player'] = player.id,
             ['Target'] = mob.id,
             ['Player Index'] = player.index,
         }))
     end)
-    return ok and true or false
 end
 
-local function Note_Chest_Opened()
+local function Fire_Key(id)
+    chest_tried[id] = os.clock()
+    last_chest_try = os.clock()
     abyssea_chests_opened = (abyssea_chests_opened or 0) + 1
+    windower.send_command('input /item "Forbidden Key" <t>')
+    isBusy = math.max(isBusy or 0, 1)
 end
 
--- Manual: target a pyxis, click Open Chest Now → Forbidden Key on <t>
+-- Manual: target a pyxis, click Open Chest Now
 function Cleanup_Open_Target_Chest()
     local target = windower.ffxi.get_mob_by_target('t')
     if not target or not Is_Chest_Mob(target) then
@@ -1053,64 +1032,30 @@ function Cleanup_Open_Target_Chest()
         Say('No Forbidden Key in inventory.')
         return false
     end
-    chest_tried[target.id] = os.clock()
-    last_chest_try = os.clock()
-    Note_Chest_Opened()
-    windower.send_command('input /item "Forbidden Key" <t>')
-    isBusy = math.max(isBusy or 0, 2)
+    Fire_Key(target.id)
     return true
 end
 
--- Auto: open nearest pyxis within 4 yalms only. Re-check range before key use.
+-- Auto: chest within range in Abyssea -> target it, key it.
 function Cleanup_Open_Nearby_Chest()
-    if not cleanup_enabled then return false end
-    if chest_opening then return false end
-    if os.clock() - (last_chest_try or 0) < CHEST_GAP then return false end
-    if isCasting or (isBusy or 0) > 0 then return false end
-    if not Idle_Long_Enough() then return false end
+    if not cleanup_enabled or chest_opening then return false end
+    if os.clock() - last_chest_try < CHEST_GAP then return false end
+    if not In_Chest_Zone() or not Idle_And_Free() then return false end
 
     local best = Find_Nearest_Chest(CHEST_OPEN_RANGE)
-    if not best then return false end
-
-    if not Has_Item_Named('Forbidden Key') then
-        if os.clock() - last_nokey_msg > 30 then
-            last_nokey_msg = os.clock()
-            Say('Chest nearby but no Forbidden Key in inventory - skipping.')
-        end
-        return false
-    end
+    if not best or not Has_Item_Named('Forbidden Key') then return false end
 
     chest_opening = true
     last_chest_try = os.clock()
-    -- Do NOT mark tried yet — only after we actually fire the key in range.
-
     Target_Mob(best)
 
     coroutine.schedule(function()
-        local me = windower.ffxi.get_mob_by_id((windower.ffxi.get_player() or {}).id or 0)
-        local live = windower.ffxi.get_mob_by_id(best.id)
         local t = windower.ffxi.get_mob_by_target('t')
-
-        if not (t and t.id == best.id) then
-            Target_Mob(best)
-            coroutine.sleep(0.2)
-            t = windower.ffxi.get_mob_by_target('t')
-            live = windower.ffxi.get_mob_by_id(best.id) or live
+        if t and t.id == best.id then
+            Fire_Key(best.id)
         end
-
-        -- Final range check — never fire key out of range (stops error spam).
-        local d = live and Mob_Dist(live, me) or 999
-        if d > CHEST_OPEN_RANGE then
-            chest_opening = false
-            return
-        end
-
-        chest_tried[best.id] = os.clock()
-        Note_Chest_Opened()
-        windower.send_command('input /item "Forbidden Key" <t>')
-        isBusy = math.max(isBusy or 0, 2)
         chest_opening = false
-    end, 0.4)
+    end, 0.2)
 
     return true
 end
@@ -1420,7 +1365,6 @@ windower.register_event('load', function()
     chest_tried = {}
     last_chest_try = 0
     chest_opening = false
-    idle_since = nil
     abyssea_chests_opened = 0
 end)
 
@@ -1428,7 +1372,6 @@ windower.register_event('zone change', function(new_id)
     chest_tried = {}
     last_chest_try = 0
     chest_opening = false
-    idle_since = nil
     abyssea_chests_opened = 0
 
     -- Never carry an inventory snapshot into another zone.
