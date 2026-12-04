@@ -382,7 +382,7 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return Abyssea_Mode_Label and Abyssea_Mode_Label() or 'Abyssea: OFF'
           end },
-        { label = 'Chests: OFF', tip = 'When ON, auto-open nearby allowed chests. Abyssea and Escha zones only, never while engaged. Always OFF after a reload.',
+        { label = 'Chests: OFF', tip = 'When ON, open ALL Sturdy Pyxis (incl. gold) within 4 yalms after 2s idle. Forbidden Key. Saved across reload.',
           run = function()
               if Cleanup_Toggle_Enabled then Cleanup_Toggle_Enabled() end
           end,
@@ -390,28 +390,25 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return cleanup_enabled and 'Chests: ON' or 'Chests: OFF'
           end },
-        { label = 'Blue Chest', tip = 'Open blue / azure chests.',
-          run = function() if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_blue') end end,
-          active = function() return Cleanup_Chest_Blue and Cleanup_Chest_Blue() end },
-        { label = 'Red Chest', tip = 'Open red / ruby chests.',
-          run = function() if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_red') end end,
-          active = function() return Cleanup_Chest_Red and Cleanup_Chest_Red() end },
-        { label = 'Gold Chest', tip = 'Open gold / amber chests.',
-          run = function() if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_gold') end end,
-          active = function() return Cleanup_Chest_Gold and Cleanup_Chest_Gold() end },
-        { label = 'White Chest', tip = 'Open white / pearl chests.',
-          run = function() if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_white') end end,
-          active = function() return Cleanup_Chest_White and Cleanup_Chest_White() end },
-        { label = 'Temp Chest', tip = 'Open temporary chests.',
-          run = function() if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_temp') end end,
-          active = function() return Cleanup_Chest_Temp and Cleanup_Chest_Temp() end },
-        { label = 'Open Chest Now', tip = 'Try to open one nearby allowed chest now (Forbidden Key). Abyssea and Escha zones only, never while engaged.',
+        { label = 'Chest Counter: 0', tip = 'Chests opened this Abyssea session. Click to reset to 0.',
           run = function()
-              if Cleanup_Open_Nearby_Chest then Cleanup_Open_Nearby_Chest() end
+              if Cleanup_Chest_Count_Reset then Cleanup_Chest_Count_Reset() end
+          end,
+          dynamic_label = function()
+              local n = Cleanup_Chest_Count and Cleanup_Chest_Count() or 0
+              return 'Chest Counter: ' .. tostring(n)
+          end },
+        { label = 'Open Chest Now', tip = 'Use Forbidden Key on your current target. Target a Sturdy Pyxis first, then click.',
+          run = function()
+              if Cleanup_Open_Target_Chest then
+                  Cleanup_Open_Target_Chest()
+              elseif Cleanup_Open_Nearby_Chest then
+                  Cleanup_Open_Nearby_Chest()
+              end
           end },
     }),
     Zone_Group('escha', 'Escha', {
-        { label = 'Chests: OFF', tip = 'Examine a nearby Emblazoned Reliquary. You take the loot.',
+        { label = 'Chests: OFF', tip = 'When ON, target + Enter on Emblazoned Reliquary within 4 yalms after 2s idle. No key. You take the loot.',
           run = function()
               if Escha_Toggle_Chests then Escha_Toggle_Chests() end
           end,
@@ -419,16 +416,15 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return (Escha_Chests_On and Escha_Chests_On()) and 'Chests: ON' or 'Chests: OFF'
           end },
-        { label = 'Blue Chest', tip = 'Allow blue Escha chests.',
-          run = function() if Escha_Toggle_Color then Escha_Toggle_Color('blue') end end,
-          active = function() return Escha_Chest_Blue and Escha_Chest_Blue() end },
-        { label = 'Gold Chest', tip = 'Allow gold Escha chests.',
-          run = function() if Escha_Toggle_Color then Escha_Toggle_Color('gold') end end,
-          active = function() return Escha_Chest_Gold and Escha_Chest_Gold() end },
-        { label = 'Brown Chest', tip = 'Allow brown Escha chests.',
-          run = function() if Escha_Toggle_Color then Escha_Toggle_Color('temp') end end,
-          active = function() return Escha_Chest_Temp and Escha_Chest_Temp() end },
-        { label = 'Open Chest Now', tip = 'Examine one nearby allowed Escha chest.',
+        { label = 'Chest Counter: 0', tip = 'Reliquaries opened this Escha session. Click to reset to 0.',
+          run = function()
+              if Escha_Chest_Count_Reset then Escha_Chest_Count_Reset() end
+          end,
+          dynamic_label = function()
+              local n = Escha_Chest_Count and Escha_Chest_Count() or 0
+              return 'Chest Counter: ' .. tostring(n)
+          end },
+        { label = 'Open Chest Now', tip = 'Open one nearby Emblazoned Reliquary (target + Enter). You loot it.',
           run = function()
               if Escha_Open_Nearby_Chest then Escha_Open_Nearby_Chest() end
           end },
@@ -596,7 +592,7 @@ local SECTIONS = {
                   cleanup_collapsed.trash = not cleanup_collapsed.trash
                   if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
               end },
-            { label = 'Auto-Trash: OFF', cleanup_grp = 'trash', tip = 'When ON, drops items on the Trash list as they appear (only while idle). Always OFF after a reload.',
+            { label = 'Auto-Trash: OFF', cleanup_grp = 'trash', tip = 'When ON, drops Trash-list items every ~5 min while idle. Runs while Domo is loaded — does not need //domo start. Always OFF after a reload.',
               run = function()
                   if Cleanup_Toggle_Auto_Trash then Cleanup_Toggle_Auto_Trash() end
               end,

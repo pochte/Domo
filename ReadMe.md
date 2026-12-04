@@ -30,6 +30,9 @@ See **`cheatsheet.txt`** for a one-page command list and TL;DR.
 - **Warp / Go Home:** Scans bags for warp items (no safe/storage/locker moves); BLM can warp party and self last.
 - **UI:** Tabs Controls / Trusts / Job / Settings; launcher icon; scale via wheel or **drag bottom-right corner**; mute BGM+SE via `/mutebgm` + `/mutese`.
 - **Crafting (light):** Record one synth → Start Craft repeats `/lastsynth` until mats fail.
+- **Abyssea:** Proc mode (Red / Blue / Yellow) on listed NMs; auto Sturdy Pyxis open with Forbidden Key; session chest counter.
+- **Escha:** Auto-open Emblazoned Reliquary (target + Enter, no key); session chest counter.
+- **Cleanup:** Auto-trash, NPC sell queue, Moogle/Shami/Oboro-style trade queue — runs while Domo is loaded (no `//domo start` required).
 
 ---
 
@@ -52,6 +55,9 @@ Domo/
 │   ├── Party/                (Camp, FollowerGate, Leader, PartyCommands, Trust, Warp)
 │   ├── Jobs/                 (JobSettings, cor/thf/smn/brd/… logic, HealBuff, Rest)
 │   ├── Targeting/            (TargetLogic loader + Selection, Engage, Combat, …)
+│   ├── Abyssea/              (AbysseaLogic, AbysseaNMs — proc mode)
+│   ├── Escha/                (EschaLogic — Reliquary open)
+│   ├── Cleanup/              (CleanupLogic — chests, trash, sell, trade)
 │   ├── Crafting/             (CraftLogic)
 │   └── FoodLogic.lua
 ├── ui/
@@ -179,23 +185,66 @@ Party: type the same phrases in party chat (or use Controls buttons) so the whol
 
 ## Abyssea
 
-Settings → **Abyssea**: cycle **OFF → RED → BLUE → YELLOW**.
+Controls → zone section **Abyssea** (also under Settings where applicable).
 
-- Only attempts procs on NMs listed in `Logic/Abyssea/AbysseaNMs.lua` (extra-loot / Atma style).
-- Red = elemental WS pool; Blue = physical WS by Vana time; Yellow = day-element spells.
-- Best-effort rotation — exact hidden weakness is unknown until `!!` lands.
+### Proc mode
 
-## Cleanup (Settings)
+Cycle **OFF → RED → BLUE → YELLOW**.
+
+- Only attempts procs on NMs listed in `Logic/Abyssea/AbysseaNMs.lua`.
+- **Red** — elemental WS pool, filtered to WS you can use with **equipped weapons**.
+- **Blue** — physical WS by Vana’diel time of day (same weapon filter).
+- **Yellow** — day-element spells.
+- Best-effort rotation until `!!` or the usable pool is empty.
+
+### Chests (Sturdy Pyxis)
 
 | Control | Purpose |
 |--------|---------|
-| Cleanup ON/OFF | Auto-open nearby allowed chests |
-| Blue / Red / Gold / White / Temp | Chest color filters |
-| Open Chest Now | One-shot open (+ Forbidden Key if held) |
-| Auto-Trash | Drop items on the Trash list |
+| **Chests ON/OFF** | Auto-open nearby Sturdy Pyxis (all colors share that name in-game) |
+| **Chest Counter** | Session count of opens since you entered the zone (click to reset) |
+| **Open Chest Now** | Use Forbidden Key on your **current target** (target the pyxis first) |
+
+Rules:
+
+- **Range:** only within **4 yalms** (final range check before the key is used — no out-of-range key spam).
+- **Idle:** must be idle (status 0) for **2 seconds** before auto-open starts.
+- **Key:** Forbidden Key required in inventory.
+- **Targeting:** real target switch (packet), then `/item "Forbidden Key" <t>`.
+- **No `//domo start` needed** — runs on the utility tick while Domo is loaded.
+- Never opens while engaged / casting / busy.
+- Toggle is **saved** across reload.
+
+Gold / blue / red pyxis are all `"Sturdy Pyxis"` in the client — Domo opens all of them the same way.
+
+---
+
+## Escha
+
+Controls → zone section **Escha**.
+
+| Control | Purpose |
+|--------|---------|
+| **Chests ON/OFF** | Auto-open nearby Emblazoned Reliquary |
+| **Chest Counter** | Session opens this Escha visit (click to reset) |
+| **Open Chest Now** | Open one nearby Reliquary now |
+
+Rules:
+
+- **Range:** **4 yalms**; same **2s idle** gate as Abyssea.
+- **No key** — target + **Enter**. You handle loot.
+- No `//domo start` required.
+
+---
+
+## Cleanup (trash / sell / trade)
+
+| Control | Purpose |
+|--------|---------|
+| Auto-Trash | Drop items on the Trash list on a timer |
 | Drop Crystals | Optional: treat crystals/clusters as trash (default OFF) |
-| Drop Trash | Drop whole trash list now |
-| Sell (queue) | Queue NpcSell list → open any shop |
+| Drop Trash | Drop the whole trash list now |
+| Sell (queue) | Queue `NpcSell` list → open any shop |
 | Trade | Ephemeral Moogle (crystals) or Shami (seals) |
 | Trade Go / List / Clear | Combined trade queue (Oboro-style weapon + mats) |
 
@@ -207,7 +256,6 @@ Data files: `data/Trash.lua`, `data/NpcSell.lua`.
 //domo trade add "Weapon"
 //domo trade all "Pluton"
 //domo trade go
-//domo cleanup
 ```
 
 ## NIN magic burst

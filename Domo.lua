@@ -1709,11 +1709,20 @@ if not Craft_Tick_Started and Craft_Tick then
 end
 
 
--- Abyssea + Cleanup background ticks
+-- Abyssea + Cleanup / Escha / job utility ticks.
+-- These run whenever Domo is loaded — they do NOT require //domo start.
+-- That way Chests, Auto-Trash, Escha reliquaries, etc. work while idle.
 if not Domo_Utility_Ticks_Started then
     Domo_Utility_Ticks_Started = true
     coroutine.schedule(function()
         while true do
+            -- isBusy is normally decremented only inside Engine() (Start_Engine).
+            -- Without that, a chest/reliquary open would leave isBusy stuck > 0
+            -- and Idle_And_Free() would permanently block further cleanup.
+            if not Start_Engine and (isBusy or 0) > 0 then
+                isBusy = isBusy - 1
+            end
+
             if Abyssea_Try_Proc then
                 local t = windower.ffxi.get_mob_by_target('t')
                 pcall(Abyssea_Try_Proc, t)

@@ -1,14 +1,21 @@
 -- ESCHA LOGIC
--- Opens nearby Emblazoned Reliquary chests in Escha Zi'Tah, Ru'Aun, and Reisenjima.
--- Player takes the loot. Domo does not touch the menu.
--- Color toggles match Abyssea. If the chest name has no color (usual),
--- it opens when at least one color toggle is on.
+-- Opens Emblazoned Reliquary within 4 yalms (target + Enter).
+-- No keys. Loot is the player's problem.
+-- Must be idle 2 seconds before auto-open. Session open counter.
 
 escha_chests = escha_chests or false
+escha_chests_opened = escha_chests_opened or 0
+
 local last_try = 0
 local tried = {}
-local GAP = 3.0
-local FORGET = 90
+local GAP = 2.8
+local FORGET = 60
+local OPEN_RANGE = 4
+local IDLE_NEED = 2.0
+local opening = false
+local idle_since = nil
+
+local packets = require('packets')
 
 local COLOR_KEYS = {
     blue = 'escha_chest_blue',
@@ -41,22 +48,6 @@ function Escha_Toggle_Color(which)
     return settings[key]
 end
 
-local function Any_Color()
-    return Escha_Chest_Blue() or Escha_Chest_Red() or Escha_Chest_Gold()
-        or Escha_Chest_White() or Escha_Chest_Temp()
-end
-
-local function Color_Allowed(name)
-    local n = string.lower(tostring(name or ''))
-    if n:find('blue', 1, true) or n:find('azure', 1, true) then return Escha_Chest_Blue() end
-    if n:find('red', 1, true) or n:find('ruby', 1, true) then return Escha_Chest_Red() end
-    if n:find('gold', 1, true) or n:find('golden', 1, true) or n:find('amber', 1, true) then return Escha_Chest_Gold() end
-    if n:find('white', 1, true) or n:find('pearl', 1, true) or n:find('ivory', 1, true) then return Escha_Chest_White() end
-    if n:find('temp', 1, true) or n:find('temporary', 1, true) or n:find('brown', 1, true) then return Escha_Chest_Temp() end
-    if n:find('reliquary', 1, true) or n:find('chest', 1, true) then return Any_Color() end
-    return false
-end
-
 function Escha_Chests_On()
     if settings and settings.escha_chests ~= nil then
         escha_chests = settings.escha_chests and true or false
@@ -73,6 +64,15 @@ function Escha_Toggle_Chests()
     return escha_chests
 end
 
+function Escha_Chest_Count()
+    return escha_chests_opened or 0
+end
+
+function Escha_Chest_Count_Reset()
+    escha_chests_opened = 0
+    return 0
+end
+
 local function In_Escha()
     local info = windower.ffxi.get_info()
     if not info or not info.zone then return false end
@@ -87,46 +87,112 @@ local function In_Escha()
 end
 
 local function Is_Reliquary(mob)
-    if not mob or not mob.name or not mob.valid_target then return false end
+    if not mob or not mob.name or not mob.id then return false end
     local n = string.lower(mob.name)
     return n:find('reliquary', 1, true) ~= nil
 end
 
-function Escha_Open_Nearby_Chest()
-    if not Escha_Chests_On() then return false end
-    if not Any_Color() then return false end
-    if not In_Escha() then return false end
-    if os.clock() - (last_try or 0) < GAP then return false end
-    if isCasting or (isBusy or 0) > 0 then return false end
+local function Mob_Dist(mob, me)
+    if type(mob.distance) == 'number' and mob.distance >= 0 then
+        return math.sqrt(mob.distance)
+    end
+    if not me or type(mob.x) ~= 'number' then return 999 end
+    local dx = mob.x - me.x
+    local dy = (mob.y or 0) - (me.y or 0)
+    return math.sqrt(dx * dx + dy * dy)
+end
 
+local function Idle_Long_Enough()
+    local player = windower.ffxi.get_player()
+    if not player or player.status ~= 0 then
+        idle_since = nil
+        return false
+    end
+    if not idle_since then
+        idle_since = os.clock()
+        return false
+    end
+    return (os.clock() - idle_since) >= IDLE_NEED
+end
+
+local function Target_Mob(mob)
+    if not mob or not mob.id then return false end
     local player = windower.ffxi.get_player()
     if not player then return false end
+    local ok = pcall(function()
+        packets.inject(packets.new('incoming', 0x058, {
+            ['Player'] = player.id,
+            ['Target'] = mob.id,
+            ['Player Index'] = player.index,
+        }))
+    end)
+    return ok and true or false
+end
+
+local function Find_Nearest_Reliquary(max_d)
+    local player = windower.ffxi.get_player()
+    if not player then return nil end
     local me = windower.ffxi.get_mob_by_id(player.id)
-    if not me or type(me.x) ~= 'number' then return false end
+    if not me then return nil end
 
     local now = os.clock()
-    local best, best_d = nil, 8
+    local best, best_d = nil, max_d
     for _, mob in pairs(windower.ffxi.get_mob_array() or {}) do
-        if Is_Reliquary(mob) and Color_Allowed(mob.name) and type(mob.x) == 'number' then
+        if Is_Reliquary(mob) then
             local seen = tried[mob.id]
             if not seen or (now - seen) > FORGET then
-                local dx, dy = mob.x - me.x, mob.y - me.y
-                local d = math.sqrt(dx * dx + dy * dy)
+                local d = Mob_Dist(mob, me)
                 if d < best_d then
                     best, best_d = mob, d
                 end
             end
         end
     end
+    return best
+end
+
+function Escha_Open_Nearby_Chest()
+    if not Escha_Chests_On() then return false end
+    if not In_Escha() then return false end
+    if opening then return false end
+    if os.clock() - (last_try or 0) < GAP then return false end
+    if isCasting or (isBusy or 0) > 0 then return false end
+    if not Idle_Long_Enough() then return false end
+
+    local best = Find_Nearest_Reliquary(OPEN_RANGE)
     if not best then return false end
 
-    last_try = now
-    tried[best.id] = now
-    windower.send_command('input /target ' .. best.id)
+    opening = true
+    last_try = os.clock()
+
+    Target_Mob(best)
+
     coroutine.schedule(function()
+        local player = windower.ffxi.get_player()
+        local me = player and windower.ffxi.get_mob_by_id(player.id)
+        local live = windower.ffxi.get_mob_by_id(best.id)
+        local t = windower.ffxi.get_mob_by_target('t')
+
+        if not (t and t.id == best.id) then
+            Target_Mob(best)
+            coroutine.sleep(0.2)
+            t = windower.ffxi.get_mob_by_target('t')
+            live = windower.ffxi.get_mob_by_id(best.id) or live
+        end
+
+        local d = live and Mob_Dist(live, me) or 999
+        if d > OPEN_RANGE then
+            opening = false
+            return
+        end
+
+        tried[best.id] = os.clock()
+        escha_chests_opened = (escha_chests_opened or 0) + 1
         windower.send_command('setkey enter down; wait 0.15; setkey enter up')
         isBusy = math.max(isBusy or 0, 2)
-    end, 0.35)
+        opening = false
+    end, 0.4)
+
     return true
 end
 
@@ -140,4 +206,17 @@ windower.register_event('load', function()
     if settings and settings.escha_chests ~= nil then
         escha_chests = settings.escha_chests and true or false
     end
+    tried = {}
+    last_try = 0
+    opening = false
+    idle_since = nil
+    escha_chests_opened = 0
+end)
+
+windower.register_event('zone change', function()
+    tried = {}
+    last_try = 0
+    opening = false
+    idle_since = nil
+    escha_chests_opened = 0
 end)

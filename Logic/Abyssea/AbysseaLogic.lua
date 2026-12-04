@@ -1,7 +1,7 @@
 -- ABYSSEA LOGIC
 -- Mode cycle: off -> red -> blue -> yellow -> off
 -- Only attempts procs on listed Abyssea NMs (AbysseaNMs.lua).
--- Chest color toggles live in settings; opening is CleanupLogic.
+-- WS pools are filtered by equipped weapon skill + known weapon skills.
 
 dofile(windower.addon_path .. 'Logic/Abyssea/AbysseaNMs.lua')
 
@@ -69,7 +69,6 @@ function Abyssea_Is_Proc_NM(name)
     if not name or name == '' then return false end
     if Abyssea_Skip_NMs and Abyssea_Skip_NMs[name] then return false end
     if Abyssea_Proc_NMs and Abyssea_Proc_NMs[name] then return true end
-    -- case-insensitive fallback
     local l = Lower(name)
     if Abyssea_Proc_NMs then
         for k, v in pairs(Abyssea_Proc_NMs) do
@@ -87,24 +86,123 @@ end
 local function In_Abyssea_Zone()
     local info = windower.ffxi.get_info()
     if not info or not info.zone then return false end
-    -- Abyssea zone IDs (common retail set)
     local z = info.zone
-    local abys = {
-        [15] = true, -- Konschtat (verify: actually Abyssea zones are 132+)
-    }
-    -- Prefer zone name
     local zn = res and res.zones and res.zones[z] and (res.zones[z].en or '')
     if zn and Lower(zn):find('abyssea', 1, true) then
         return true
     end
-    -- Fallback: zone name via windower
-    return zn and Lower(zn):find('abyssea', 1, true) or false
+    return false
+end
+
+----------------------------------------------------------------------
+-- Weapon / WS availability
+-- Skip any WS the player cannot use with current gear.
+----------------------------------------------------------------------
+
+-- Skill IDs for combat weapons (res.skills). Used as fallback map by name.
+local WEAPON_SKILL_NAMES = {
+    [1] = 'hand-to-hand',
+    [2] = 'dagger',
+    [3] = 'sword',
+    [4] = 'great sword',
+    [5] = 'axe',
+    [6] = 'great axe',
+    [7] = 'scythe',
+    [8] = 'polearm',
+    [9] = 'katana',
+    [10] = 'great katana',
+    [11] = 'club',
+    [12] = 'staff',
+    [25] = 'archery',
+    [26] = 'marksmanship',
+}
+
+local function Equipped_Combat_Skill_Ids()
+    local out = {}
+    local items = windower.ffxi.get_items()
+    if not items or not items.equipment then return out end
+
+    for _, slot in ipairs({ 'main', 'range' }) do
+        local idx = items.equipment[slot]
+        local bag = items.equipment[slot .. '_bag'] or 0
+        if idx and idx > 0 then
+            local it = windower.ffxi.get_items(bag, idx)
+            if it and it.id and it.id ~= 0 and res and res.items and res.items[it.id] then
+                local sk = res.items[it.id].skill
+                if type(sk) == 'number' and sk > 0 then
+                    out[sk] = true
+                end
+            end
+        end
+    end
+
+    -- Barehanded / H2H: no main weapon or knuckles already set skill 1
+    if not items.equipment.main or items.equipment.main == 0 then
+        out[1] = true
+    end
+
+    return out
+end
+
+-- Set of WS names the player currently has available (menu list).
+local function Known_WS_Names()
+    local set = {}
+    local abs = windower.ffxi.get_abilities()
+    if not abs or not abs.weapon_skills then return set end
+    for _, id in ipairs(abs.weapon_skills) do
+        local ws = res and res.weapon_skills and res.weapon_skills[id]
+        if ws and ws.en then
+            set[ws.en] = true
+        end
+    end
+    return set
+end
+
+-- True if this WS is known AND matches equipped main/range skill.
+local function Can_Use_WS(name)
+    if not name or name == '' then return false end
+
+    local known = Known_WS_Names()
+    if not known[name] then
+        return false
+    end
+
+    local equip = Equipped_Combat_Skill_Ids()
+    if not next(equip) then
+        -- Could not read gear; trust the abilities list alone.
+        return true
+    end
+
+    -- Find the resource entry for this WS name to read its skill id.
+    if res and res.weapon_skills then
+        for _, ws in pairs(res.weapon_skills) do
+            if type(ws) == 'table' and ws.en == name then
+                local sk = ws.skill
+                if not sk then return true end
+                if equip[sk] then return true end
+                return false
+            end
+        end
+    end
+
+    -- Unknown resource entry: allow if it was in abilities list.
+    return true
+end
+
+-- Keep only WS the player can actually fire right now.
+local function Filter_Usable_WS(list)
+    local out = {}
+    for _, name in ipairs(list or {}) do
+        if Can_Use_WS(name) then
+            out[#out + 1] = name
+        end
+    end
+    return out
 end
 
 local function Blue_Pool()
     local info = windower.ffxi.get_info()
     local t = (info and info.time) or 0
-    -- Vana time 0-1440 roughly; Windower time is often 0-1 fraction of day
     local hour
     if t <= 1 then
         hour = math.floor(t * 24) % 24
@@ -112,12 +210,15 @@ local function Blue_Pool()
         hour = math.floor(t / 60) % 24
     end
     -- 06-14 piercing, 14-22 slashing, 22-06 blunt
+    local raw
     if hour >= 6 and hour < 14 then
-        return BLUE_WS.piercing
+        raw = BLUE_WS.piercing
     elseif hour >= 14 and hour < 22 then
-        return BLUE_WS.slashing
+        raw = BLUE_WS.slashing
+    else
+        raw = BLUE_WS.blunt
     end
-    return BLUE_WS.blunt
+    return Filter_Usable_WS(raw)
 end
 
 local function Yellow_Pool()
@@ -139,7 +240,7 @@ end
 
 local red_i, blue_i, yellow_i = 1, 1, 1
 
--- Called from combat tick while engaged on a proc NM.
+-- Called from combat / utility tick while engaged on a proc NM.
 function Abyssea_Try_Proc(target)
     if (abyssea_mode or 'off') == 'off' then return false end
     if not target or not target.name then return false end
@@ -153,8 +254,11 @@ function Abyssea_Try_Proc(target)
 
     local mode = abyssea_mode
     if mode == 'red' then
-        local ws = RED_WS[red_i]
-        red_i = (red_i % #RED_WS) + 1
+        local pool = Filter_Usable_WS(RED_WS)
+        if #pool == 0 then return false end
+        if red_i > #pool then red_i = 1 end
+        local ws = pool[red_i]
+        red_i = (red_i % #pool) + 1
         if player.vitals and (player.vitals.tp or 0) >= 1000 and ws then
             last_proc_try = os.clock()
             windower.send_command('input /ws "' .. ws .. '" <t>')
@@ -163,6 +267,8 @@ function Abyssea_Try_Proc(target)
         end
     elseif mode == 'blue' then
         local pool = Blue_Pool()
+        if #pool == 0 then return false end
+        if blue_i > #pool then blue_i = 1 end
         local ws = pool[blue_i]
         blue_i = (blue_i % #pool) + 1
         if player.vitals and (player.vitals.tp or 0) >= 1000 and ws then
@@ -181,7 +287,6 @@ function Abyssea_Try_Proc(target)
             isBusy = math.max(isBusy or 0, 3)
             return true
         elseif sp then
-            -- try anyway; game will reject if unavailable
             last_proc_try = os.clock()
             windower.send_command('input /ma "' .. sp .. '" <t>')
             isBusy = math.max(isBusy or 0, 2)
@@ -191,7 +296,6 @@ function Abyssea_Try_Proc(target)
     return false
 end
 
--- Restore mode from settings on load
 windower.register_event('load', function()
     if settings and settings.abyssea_mode then
         abyssea_mode = settings.abyssea_mode

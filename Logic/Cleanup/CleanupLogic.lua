@@ -50,9 +50,10 @@ local function Idle_And_Free()
     if isCasting or (isBusy or 0) > 0 then return false end
 
     local info = windower.ffxi.get_info()
-    if not info or not info.logged_in or info.mog_house or info.chat_open then
+    if not info or not info.logged_in or info.mog_house then
         return false
     end
+    -- chat_open intentionally NOT checked: blocks chest/auto-trash too often.
 
     local player = windower.ffxi.get_player()
     if not player or player.status ~= 0 then return false end
@@ -269,6 +270,16 @@ local CHEST_ZONES = {
     [288] = true, [289] = true, [291] = true,
 }
 
+-- Prefer zone *name* so we still work if an ID is wrong/missing.
+local function In_Abyssea_By_Name()
+    local z = Zone_Id()
+    if not z or not res or not res.zones or not res.zones[z] then
+        return false
+    end
+    local n = Lower(res.zones[z].en or res.zones[z].english or '')
+    return n:find('abyssea', 1, true) ~= nil
+end
+
 local CITY_ZONES = {
     [230] = true, [231] = true, [232] = true,
     [234] = true, [235] = true, [236] = true,
@@ -282,6 +293,7 @@ local CITY_ZONES = {
 }
 
 local function In_Chest_Zone()
+    if In_Abyssea_By_Name() then return true end
     local z = Zone_Id()
     return z ~= nil and CHEST_ZONES[z] == true
 end
@@ -906,144 +918,158 @@ end
 
 
 ----------------------------------------------------------------------
--- CHEST LOGIC
+-- CHEST LOGIC (Abyssea)
+-- Opens ALL Sturdy Pyxis (blue/red/gold/etc — same name in-game) within
+-- 4 yalms. Must be idle 2s first. No zone scan. Session open counter.
 ----------------------------------------------------------------------
 
-local CHEST_GAP = 2.5
+local CHEST_GAP = 2.8
+local CHEST_FORGET = 60
+local CHEST_OPEN_RANGE = 4    -- tight range so Forbidden Key never fires out of range
+local CHEST_IDLE_NEED = 2.0
 local last_chest_try = 0
-local chest_tries = {}
-local MAX_CHEST_TRIES = 3
+local chest_tried = {}
 local last_nokey_msg = 0
+local chest_opening = false
+local idle_since = nil
+
+-- Session counter: chests opened since entering Abyssea (reset on leave/zone).
+abyssea_chests_opened = abyssea_chests_opened or 0
 
 local function Chest_On(key, default_on)
     if not settings then return default_on end
-
     local v = settings[key]
     if v == nil then return default_on end
-
     return v and true or false
 end
 
-function Cleanup_Chest_Blue()
-    return Chest_On('chest_blue', true)
-end
-
-function Cleanup_Chest_Red()
-    return Chest_On('chest_red', true)
-end
-
-function Cleanup_Chest_Gold()
-    return Chest_On('chest_gold', true)
-end
-
-function Cleanup_Chest_White()
-    return Chest_On('chest_white', true)
-end
-
-function Cleanup_Chest_Temp()
-    return Chest_On('chest_temp', true)
-end
+function Cleanup_Chest_Blue()  return Chest_On('chest_blue', true) end
+function Cleanup_Chest_Red()   return Chest_On('chest_red', true) end
+function Cleanup_Chest_Gold()  return Chest_On('chest_gold', true) end
+function Cleanup_Chest_White() return Chest_On('chest_white', true) end
+function Cleanup_Chest_Temp()  return Chest_On('chest_temp', true) end
 
 function Cleanup_Toggle_Chest(key)
     if not settings then return false end
-
     local cur = settings[key]
     if cur == nil then cur = true end
-
     settings[key] = not cur
-
-    if Domo_Save_Player_Settings then
-        Domo_Save_Player_Settings(true)
-    end
-
+    if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
     return settings[key]
 end
 
-local function Any_Chest_Enabled()
-    return Cleanup_Chest_Blue()
-        or Cleanup_Chest_Red()
-        or Cleanup_Chest_Gold()
-        or Cleanup_Chest_White()
-        or Cleanup_Chest_Temp()
+function Cleanup_Chest_Count()
+    return abyssea_chests_opened or 0
 end
 
-local function Chest_Color_Allowed(name)
-    local n = Lower(name)
-
-    if n:find('blue', 1, true) or n:find('azure', 1, true) then
-        return Cleanup_Chest_Blue()
-    end
-
-    if n:find('red', 1, true) or n:find('ruby', 1, true) then
-        return Cleanup_Chest_Red()
-    end
-
-    if n:find('gold', 1, true)
-        or n:find('golden', 1, true)
-        or n:find('amber', 1, true) then
-        return Cleanup_Chest_Gold()
-    end
-
-    if n:find('white', 1, true)
-        or n:find('pearl', 1, true)
-        or n:find('ivory', 1, true) then
-        return Cleanup_Chest_White()
-    end
-
-    if n:find('temp', 1, true)
-        or n:find('temporary', 1, true) then
-        return Cleanup_Chest_Temp()
-    end
-
-    if n:find('pyxis', 1, true) or n:find('chest', 1, true) then
-        return Any_Chest_Enabled()
-    end
-
-    return false
+function Cleanup_Chest_Count_Reset()
+    abyssea_chests_opened = 0
+    return 0
 end
 
 local function Is_Chest_Mob(mob)
-    if not mob or not mob.name or not mob.valid_target then
-        return false
-    end
-
+    if not mob or not mob.name or not mob.id then return false end
     local n = Lower(mob.name)
-
+    -- All Abyssea colors share these names (including gold).
     return n:find('pyxis', 1, true)
         or (n:find('sturdy', 1, true) and n:find('chest', 1, true))
+        or n:find('casket', 1, true)
 end
 
-function Cleanup_Open_Nearby_Chest()
-    if not Any_Chest_Enabled() then return false end
-    if not In_Chest_Zone() then return false end
-    if os.clock() - last_chest_try < CHEST_GAP then return false end
-    if not Idle_And_Free() then return false end
+local function Chest_Recently_Tried(id)
+    local t = chest_tried[id]
+    if not t then return false end
+    return (os.clock() - t) < CHEST_FORGET
+end
 
+-- Prefer engine distance (includes Z). Fallback to XY.
+local function Mob_Dist(mob, me)
+    if type(mob.distance) == 'number' and mob.distance >= 0 then
+        return math.sqrt(mob.distance)
+    end
+    if not me or type(mob.x) ~= 'number' then return 999 end
+    local dx = mob.x - me.x
+    local dy = (mob.y or 0) - (me.y or 0)
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+local function Idle_Long_Enough()
     local player = windower.ffxi.get_player()
-    if not player then return false end
+    if not player or player.status ~= 0 then
+        idle_since = nil
+        return false
+    end
+    if not idle_since then
+        idle_since = os.clock()
+        return false
+    end
+    return (os.clock() - idle_since) >= CHEST_IDLE_NEED
+end
 
+local function Find_Nearest_Chest(max_d)
+    local player = windower.ffxi.get_player()
+    if not player then return nil end
     local me = windower.ffxi.get_mob_by_id(player.id)
-    if not me or type(me.x) ~= 'number' then return false end
+    if not me then return nil end
 
-    local best, best_d = nil, 12
-
+    local best, best_d = nil, max_d
     for _, mob in pairs(windower.ffxi.get_mob_array() or {}) do
-        if Is_Chest_Mob(mob)
-            and Chest_Color_Allowed(mob.name)
-            and type(mob.x) == 'number'
-            and (chest_tries[mob.id] or 0) < MAX_CHEST_TRIES then
-
-            local dx = mob.x - me.x
-            local dy = mob.y - me.y
-            local d = math.sqrt(dx * dx + dy * dy)
-
+        if Is_Chest_Mob(mob) and not Chest_Recently_Tried(mob.id) then
+            local d = Mob_Dist(mob, me)
             if d < best_d then
-                best = mob
-                best_d = d
+                best, best_d = mob, d
             end
         end
     end
+    return best
+end
 
+local function Target_Mob(mob)
+    if not mob or not mob.id then return false end
+    local player = windower.ffxi.get_player()
+    if not player then return false end
+    local ok = pcall(function()
+        packets.inject(packets.new('incoming', 0x058, {
+            ['Player'] = player.id,
+            ['Target'] = mob.id,
+            ['Player Index'] = player.index,
+        }))
+    end)
+    return ok and true or false
+end
+
+local function Note_Chest_Opened()
+    abyssea_chests_opened = (abyssea_chests_opened or 0) + 1
+end
+
+-- Manual: target a pyxis, click Open Chest Now → Forbidden Key on <t>
+function Cleanup_Open_Target_Chest()
+    local target = windower.ffxi.get_mob_by_target('t')
+    if not target or not Is_Chest_Mob(target) then
+        Say('Target a Sturdy Pyxis first.')
+        return false
+    end
+    if not Has_Item_Named('Forbidden Key') then
+        Say('No Forbidden Key in inventory.')
+        return false
+    end
+    chest_tried[target.id] = os.clock()
+    last_chest_try = os.clock()
+    Note_Chest_Opened()
+    windower.send_command('input /item "Forbidden Key" <t>')
+    isBusy = math.max(isBusy or 0, 2)
+    return true
+end
+
+-- Auto: open nearest pyxis within 4 yalms only. Re-check range before key use.
+function Cleanup_Open_Nearby_Chest()
+    if not cleanup_enabled then return false end
+    if chest_opening then return false end
+    if os.clock() - (last_chest_try or 0) < CHEST_GAP then return false end
+    if isCasting or (isBusy or 0) > 0 then return false end
+    if not Idle_Long_Enough() then return false end
+
+    local best = Find_Nearest_Chest(CHEST_OPEN_RANGE)
     if not best then return false end
 
     if not Has_Item_Named('Forbidden Key') then
@@ -1054,15 +1080,37 @@ function Cleanup_Open_Nearby_Chest()
         return false
     end
 
-    chest_tries[best.id] = (chest_tries[best.id] or 0) + 1
+    chest_opening = true
     last_chest_try = os.clock()
+    -- Do NOT mark tried yet — only after we actually fire the key in range.
 
-    windower.send_command('input /target ' .. best.id)
+    Target_Mob(best)
 
     coroutine.schedule(function()
+        local me = windower.ffxi.get_mob_by_id((windower.ffxi.get_player() or {}).id or 0)
+        local live = windower.ffxi.get_mob_by_id(best.id)
+        local t = windower.ffxi.get_mob_by_target('t')
+
+        if not (t and t.id == best.id) then
+            Target_Mob(best)
+            coroutine.sleep(0.2)
+            t = windower.ffxi.get_mob_by_target('t')
+            live = windower.ffxi.get_mob_by_id(best.id) or live
+        end
+
+        -- Final range check — never fire key out of range (stops error spam).
+        local d = live and Mob_Dist(live, me) or 999
+        if d > CHEST_OPEN_RANGE then
+            chest_opening = false
+            return
+        end
+
+        chest_tried[best.id] = os.clock()
+        Note_Chest_Opened()
         windower.send_command('input /item "Forbidden Key" <t>')
         isBusy = math.max(isBusy or 0, 2)
-    end, 0.3)
+        chest_opening = false
+    end, 0.4)
 
     return true
 end
@@ -1074,26 +1122,30 @@ end
 
 function Cleanup_Toggle_Enabled()
     cleanup_enabled = not cleanup_enabled
+    if settings then
+        settings.cleanup_enabled = cleanup_enabled
+        if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+    end
+    Say(cleanup_enabled and 'Chests: ON' or 'Chests: OFF')
     return cleanup_enabled
 end
 
 function Cleanup_Toggle_Auto_Trash()
     auto_trash_enabled = not auto_trash_enabled
 
-    if not auto_trash_enabled then
-        -- Cancel the next scan and any automatic job.
-        -- A manual Drop Trash operation is allowed to finish.
-        next_auto_trash_scan = nil
+    if settings then
+        settings.auto_trash_enabled = auto_trash_enabled
+        if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+    end
 
+    if not auto_trash_enabled then
+        next_auto_trash_scan = nil
         if drop_job and not drop_job.manual then
             Stop_Drop_Job()
         end
-
         Say('Auto-Trash OFF.')
     else
-        -- The first automatic scan is five minutes from activation.
         next_auto_trash_scan = os.time() + AUTO_TRASH_INTERVAL
-
         Say('Auto-Trash ON. Inventory cleanup every 5 minutes.')
     end
 
@@ -1102,6 +1154,10 @@ end
 
 function Cleanup_Toggle_Drop_Crystals()
     drop_crystals_enabled = not drop_crystals_enabled
+    if settings then
+        settings.drop_crystals_enabled = drop_crystals_enabled
+        if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+    end
     return drop_crystals_enabled
 end
 
@@ -1337,22 +1393,43 @@ end
 windower.register_event('load', function()
     Cleanup_Reload_Lists()
 
+    -- Restore toggles from saved settings (working build behavior).
     cleanup_enabled = false
     auto_trash_enabled = false
     drop_crystals_enabled = false
     trade_enabled = false
+    if settings then
+        if settings.cleanup_enabled ~= nil then
+            cleanup_enabled = settings.cleanup_enabled and true or false
+        end
+        if settings.auto_trash_enabled ~= nil then
+            auto_trash_enabled = settings.auto_trash_enabled and true or false
+        end
+        if settings.drop_crystals_enabled ~= nil then
+            drop_crystals_enabled = settings.drop_crystals_enabled and true or false
+        end
+    end
 
     drop_job = nil
     drop_pending = nil
     last_drop_try = 0
-    next_auto_trash_scan = nil
+    next_auto_trash_scan = auto_trash_enabled
+        and (os.time() + AUTO_TRASH_INTERVAL)
+        or nil
 
-    chest_tries = {}
+    chest_tried = {}
     last_chest_try = 0
+    chest_opening = false
+    idle_since = nil
+    abyssea_chests_opened = 0
 end)
 
 windower.register_event('zone change', function(new_id)
-    chest_tries = {}
+    chest_tried = {}
+    last_chest_try = 0
+    chest_opening = false
+    idle_since = nil
+    abyssea_chests_opened = 0
 
     -- Never carry an inventory snapshot into another zone.
     drop_job = nil

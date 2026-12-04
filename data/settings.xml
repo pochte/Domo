@@ -57,7 +57,7 @@
         <target>rank eft</target>
     </baelfire>
     <ullona>
-        <abyssea_mode>blue</abyssea_mode>
+        <abyssea_mode>off</abyssea_mode>
         <auto_trash_enabled>false</auto_trash_enabled>
         <autotarget>true</autotarget>
         <default_role>leader</default_role>
