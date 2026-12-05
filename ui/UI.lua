@@ -54,11 +54,12 @@ local DRAG_THRESHOLD = 4
 local TIP_DELAY, TIP_WRAP, TIP_SIZE = 0.35, 38, 11
 
 -- Five tabs: slightly narrower pills.
-local TABS = { 'Controls', 'Trusts', 'Job', 'Settings' }
+local TABS = { 'Controls', 'Trusts', 'Job', 'Utility', 'Settings' }
 local TAB_TIPS = {
     'Everyday controls for this character and the party.',
-    'Party Trust Control: ask the party leader to summon or dismiss trusts.',
+    'Party Trust Control: summon/dismiss trusts (leader acts; others ask in party).',
     'Food (top) + Job Settings (below): pick food, then job options for this character.',
+    'Zones, chests, cleanup, and NM Hunt tools.',
     'Domo settings: skin, UI scale, hunting radius, debug, save, reload and permissions.',
 }
 
@@ -189,9 +190,17 @@ local function Trusts_In_Party()
                         end
                     end
                 end
-                -- Party slot with no player job info often means trust/NPC.
-                if not is_trust and m.mob and m.mob.spawn_type == 1 then
-                    -- spawn_type 1 can be PC; leave false
+                -- Spawn_type 16 = mob/NPC; trusts are NPCs in the party list.
+                if not is_trust and m.mob and m.mob.is_npc then
+                    is_trust = true
+                end
+                if not is_trust and m.mob and m.mob.spawn_type == 16 then
+                    is_trust = true
+                end
+                -- No mob table yet but name is a known trust spell party name
+                if not is_trust and Find_Trust_Spell then
+                    local sp = Find_Trust_Spell(m.name)
+                    if sp then is_trust = true end
                 end
                 if is_trust then
                     out[#out + 1] = m.name
@@ -351,7 +360,10 @@ end
 -- Zone_Group('key', 'Title', { buttons... }) to ZONE_GROUPS below; the header,
 -- collapse state and layout are handled for you.
 local function Zone_Group(key, title, buttons, parent)
-    cleanup_collapsed[key] = true
+    -- Default collapsed only once; Load_Pos may restore open groups after reload.
+    if cleanup_collapsed[key] == nil then
+        cleanup_collapsed[key] = true
+    end
     local out = { {
         label = '[+] ' .. title, tip = 'Click to open or close ' .. title .. ' controls.',
         full_row = true, cleanup_hdr = key, cleanup_grp = parent,
@@ -362,6 +374,7 @@ local function Zone_Group(key, title, buttons, parent)
         run = function()
             cleanup_collapsed[key] = not cleanup_collapsed[key]
             if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
+            if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
         end,
     } }
     for _, b in ipairs(buttons) do
@@ -382,13 +395,45 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return Abyssea_Mode_Label and Abyssea_Mode_Label() or 'Abyssea: OFF'
           end },
-        { label = 'Chests: OFF', tip = 'When ON, open ALL Sturdy Pyxis (incl. gold) within 4 yalms after 2s idle. Forbidden Key. Saved across reload.',
+        { label = 'Chests: OFF', tip = 'When ON, auto-open enabled-color Sturdy Pyxis within 4 yalms (target opens too). Forbidden Key. Disabled colors only open if you hit Enter.',
           run = function()
               if Cleanup_Toggle_Enabled then Cleanup_Toggle_Enabled() end
           end,
           active = function() return cleanup_enabled and true or false end,
           dynamic_label = function()
               return cleanup_enabled and 'Chests: ON' or 'Chests: OFF'
+          end },
+        { label = 'Blue: ON', tip = 'Model 965 Blue Sturdy Pyxis — auto-open when Chests ON.',
+          run = function()
+              if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_blue') end
+          end,
+          active = function() return Cleanup_Chest_Blue and Cleanup_Chest_Blue() end,
+          dynamic_label = function()
+              return (Cleanup_Chest_Blue and Cleanup_Chest_Blue()) and 'Blue: ON' or 'Blue: OFF'
+          end },
+        { label = 'Red: ON', tip = 'Model 968 Red Sturdy Pyxis — auto-open when Chests ON.',
+          run = function()
+              if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_red') end
+          end,
+          active = function() return Cleanup_Chest_Red and Cleanup_Chest_Red() end,
+          dynamic_label = function()
+              return (Cleanup_Chest_Red and Cleanup_Chest_Red()) and 'Red: ON' or 'Red: OFF'
+          end },
+        { label = 'Gold: ON', tip = 'Model 969 Gold Sturdy Pyxis — auto-open when Chests ON.',
+          run = function()
+              if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_gold') end
+          end,
+          active = function() return Cleanup_Chest_Gold and Cleanup_Chest_Gold() end,
+          dynamic_label = function()
+              return (Cleanup_Chest_Gold and Cleanup_Chest_Gold()) and 'Gold: ON' or 'Gold: OFF'
+          end },
+        { label = 'Giant Gold: ON', tip = 'Model 970 Giant Gold Sturdy Pyxis — auto-open when Chests ON.',
+          run = function()
+              if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_gold_giant') end
+          end,
+          active = function() return Cleanup_Chest_Giant and Cleanup_Chest_Giant() end,
+          dynamic_label = function()
+              return (Cleanup_Chest_Giant and Cleanup_Chest_Giant()) and 'Giant Gold: ON' or 'Giant Gold: OFF'
           end },
         { label = 'Chest Counter: 0', tip = 'Chests opened this Abyssea session. Click to reset to 0.',
           run = function()
@@ -397,14 +442,6 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               local n = Cleanup_Chest_Count and Cleanup_Chest_Count() or 0
               return 'Chest Counter: ' .. tostring(n)
-          end },
-        { label = 'Open Chest Now', tip = 'Use Forbidden Key on your current target. Target a Sturdy Pyxis first, then click.',
-          run = function()
-              if Cleanup_Open_Target_Chest then
-                  Cleanup_Open_Target_Chest()
-              elseif Cleanup_Open_Nearby_Chest then
-                  Cleanup_Open_Nearby_Chest()
-              end
           end },
     }),
     Zone_Group('escha', 'Escha', {
@@ -443,6 +480,86 @@ local ZONE_GROUPS = {
               if Bcnm_Try_Trade then Bcnm_Try_Trade() end
           end },
     }),
+    Zone_Group('nm', 'NM Hunt', {
+        { label = 'NM Hunt: OFF', tip = 'ON: every <t> prints name + ID. Known PHs (data/KnownPHs.lua) also auto run-in + engage (Semi-Auto safe). No //domo start needed.',
+          run = function()
+              Run('nm')
+          end,
+          active = function() return settings and settings.show_mob_id end,
+          dynamic_label = function()
+              return (settings and settings.show_mob_id) and 'NM Hunt: ON' or 'NM Hunt: OFF'
+          end },
+        { label = 'PH List', tip = 'Print known placeholder IDs in chat. //domo nm ph add while targeting a mob adds it for this session.',
+          run = function()
+              Run('nm ph list')
+          end },
+        { label = 'Add <t> as PH', tip = 'Add current target ID to the known PH list for this session. Edit data/KnownPHs.lua to keep it permanent.',
+          run = function()
+              Run('nm ph add')
+          end },
+        { label = 'Add <t> as NM', tip = 'Add current target NAME as a known NM (prints NM TARGETED! when selected). Session only unless you edit KnownPHs.lua.',
+          run = function()
+              Run('nm name add')
+          end },
+        { label = 'Show ToDs', tip = 'Print the time of death of every NM you killed (dropped after 72h). //domo tod remove <name> forgets one.',
+          run = function()
+              Run('tod')
+          end },
+    }),
+
+    Zone_Group('pharmacy', 'Pharmacy', {
+        { label = 'Pharmacy: OFF', tip = 'ON: auto-clear enfeebles (spell → Healing Waltz → item → Remedy → Panacea). WHM/SCH in party: wait 3s before items. No //domo start needed.',
+          run = function()
+              Run('pharmacy')
+          end,
+          active = function() return settings and settings.pharmacy_mode end,
+          dynamic_label = function()
+              return (settings and settings.pharmacy_mode) and 'Pharmacy: ON' or 'Pharmacy: OFF'
+          end },
+        { label = 'Sneak', tip = 'Sneak now: Monomi: Ichi / Sneak → Spectral Jig → Sneak Oil.',
+          run = function()
+              Run('sneak')
+          end },
+        { label = 'Invisible', tip = 'Invisible now: Tonko: Ni/Ichi / Invisible → Spectral Jig → Prism Powder.',
+          run = function()
+              Run('invis')
+          end },
+    }),
+
+    Zone_Group('gather', 'Gather Mode', {
+        { label = 'Mining: OFF', tip = 'ON: when targeting a Mining/Excavation Point, auto-use Pickaxe (inventory). No //domo start needed.',
+          run = function() Run('gather mining') end,
+          active = function() return settings and settings.gather_mining end,
+          dynamic_label = function()
+              return (settings and settings.gather_mining) and 'Mining: ON' or 'Mining: OFF'
+          end },
+        { label = 'Harvesting: OFF', tip = 'ON: when targeting a Harvesting Point, auto-use Sickle (inventory). No //domo start needed.',
+          run = function() Run('gather harvesting') end,
+          active = function() return settings and settings.gather_harvesting end,
+          dynamic_label = function()
+              return (settings and settings.gather_harvesting) and 'Harvesting: ON' or 'Harvesting: OFF'
+          end },
+        { label = 'Logging: OFF', tip = 'ON: when targeting a Logging Point, auto-use Hatchet (inventory). No //domo start needed.',
+          run = function() Run('gather logging') end,
+          active = function() return settings and settings.gather_logging end,
+          dynamic_label = function()
+              return (settings and settings.gather_logging) and 'Logging: ON' or 'Logging: OFF'
+          end },
+                { label = 'Clamming: OFF', tip = 'ON: in Bibiki Bay (or targeting a Clamming Point), auto-use Clamming Kit. Stand on a dig spot. No //domo start needed.',
+          run = function() Run('gather clamming') end,
+          active = function() return settings and settings.gather_clamming end,
+          dynamic_label = function()
+              return (settings and settings.gather_clamming) and 'Clamming: ON' or 'Clamming: OFF'
+          end },
+{ label = 'Fishing: OFF', tip = 'Error 404. Will to code this not found',
+          disabled = true,
+          disabled_msg = 'Error 404. Will to code this not found',
+          run = function() end,
+          active = function() return false end,
+          dynamic_label = function() return 'Fishing: OFF' end },
+    }),
+
+
 }
 
 local SECTIONS = {
@@ -563,7 +680,7 @@ local SECTIONS = {
         buttons = {},
     },
     {
-        tab = 4,
+        tab = 5,
         title = 'SETTINGS: Domo',
         buttons = {
             SKIN_CYCLE,
@@ -575,7 +692,7 @@ local SECTIONS = {
         },
     },
     {
-        tab = 4,
+        tab = 5,
         title = 'SETTINGS: Crafting',
         buttons = {
             { label = 'Craft Record', tip = 'Record the next manual synthesis as the recipe to repeat.',
@@ -585,7 +702,7 @@ local SECTIONS = {
         },
     },
     {
-        tab = 4,
+        tab = 5,
         title = 'SETTINGS: Audio',
         buttons = {
             { label = 'Mute Game', tip = 'Mutes FFXI sound via Windower Sound off, remembering your previous setting. Click again to restore.',
@@ -594,7 +711,7 @@ local SECTIONS = {
     },
     {
         tab = 4,
-        title = 'SETTINGS: Cleanup',
+        title = 'UTILITY: Cleanup',
         buttons = {
             { label = '[+] Trash', tip = 'Click to open or close trash controls.',
               full_row = true, cleanup_hdr = 'trash',
@@ -604,6 +721,7 @@ local SECTIONS = {
               active = function() return not cleanup_collapsed.trash end,
               run = function()
                   cleanup_collapsed.trash = not cleanup_collapsed.trash
+                  if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
                   if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
               end },
             { label = 'Auto-Trash: OFF', cleanup_grp = 'trash', tip = 'When ON, drops Trash-list items every ~5 min while idle. Runs while Domo is loaded — does not need //domo start. Always OFF after a reload.',
@@ -634,6 +752,7 @@ local SECTIONS = {
               active = function() return not cleanup_collapsed.sell end,
               run = function()
                   cleanup_collapsed.sell = not cleanup_collapsed.sell
+                  if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
                   if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
               end },
             { label = 'Sell (queue)', cleanup_grp = 'sell', tip = 'Queue NpcSell list; open any shop NPC to sell.',
@@ -665,6 +784,7 @@ local SECTIONS = {
 
                 run = function()
                     cleanup_collapsed.trade = not cleanup_collapsed.trade
+                  if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
 
                     if Cleanup_Invalidate_Height then
                         Cleanup_Invalidate_Height()
@@ -757,7 +877,7 @@ local SECTIONS = {
         },
     },
     {
-        tab = 4,
+        tab = 5,
         title = 'SETTINGS: Debug',
         buttons = {
             { label = 'Debug Log', On_Off('debug', function() return Debug and Debug.enabled end),
@@ -765,7 +885,7 @@ local SECTIONS = {
         },
     },
     {
-        tab = 4,
+        tab = 5,
         title = 'SETTINGS: party-chat permissions',
         buttons = {
             { label = 'Allowed Players', cmd = 'trust list', tip = 'Show who may use party-chat commands.' },
@@ -776,13 +896,18 @@ local SECTIONS = {
         },
     },
     {
-        tab = 4,
+        -- Settings is tab 5 (Controls, Trusts, Job, Utility, Settings). This was
+        -- left on tab 4 after the tab reorder, which put it under Utility.
+        tab = 5,
         title = 'PHRASE SETTING: invite command',
         buttons = {
             { label = 'Current Phrase', tip = 'Show the secret join phrase and how to change it.',
               run = function()
                   local p = (Get_Join_Phrase and Get_Join_Phrase()) or 'chicken nuggets'
                   windower.add_to_chat(2, '[Domo] Current phrase: "' .. p .. '"')
+                  if string.lower(p) == 'chicken nuggets' then
+                      windower.add_to_chat(2, "[Domo] That's only the default phrase - set your own.")
+                  end
                   windower.add_to_chat(2, '[Domo] To change it, type: //domo setphrase New Phrase')
               end },
         },
@@ -799,9 +924,9 @@ do
     end
     local at = #SECTIONS + 1
     for i, sec in ipairs(SECTIONS) do
-        if sec.title == 'SETTINGS: Cleanup' then at = i + 1 break end
+        if sec.title == 'UTILITY: Cleanup' then at = i + 1 break end
     end
-    table.insert(SECTIONS, at, { tab = 4, title = 'SETTINGS: Zones', buttons = zone_buttons })
+    table.insert(SECTIONS, at, { tab = 4, title = 'UTILITY: Field Tools', buttons = zone_buttons })
 end
 
 -- The trust sections get their dismiss/summon slots after any fixed buttons.
@@ -890,6 +1015,7 @@ local function Load_Pos()
         return
     end
     local line = f:read('*l')
+    local line2 = f:read('*l')
     f:close()
     local x, y, vis, sc, mask, tab, mini, skin, ix, iy = tostring(line or ''):match(
         '^(-?%d+),(-?%d+),?(%a*),?([%d%.]*),?(%d*),?(%d*),?(%d*),?(%d*),?(-?%d*),?(-?%d*)')
@@ -910,6 +1036,14 @@ local function Load_Pos()
             end
         end
     end
+    -- Line 2: subgroup open/closed (NM Hunt, Abyssea, Trash, ...). 1=collapsed 0=open
+    -- Format: groups:nm=0,pharmacy=1,trash=1
+    if line2 and line2:match('^groups:') then
+        local body = line2:match('^groups:(.*)$') or ''
+        for key, val in body:gmatch('([%w_]+)=([01])') do
+            cleanup_collapsed[key] = (val == '1')
+        end
+    end
 end
 
 local function Save_Pos()
@@ -923,10 +1057,19 @@ local function Save_Pos()
             f:write(string.format('%d,%d,%s,%.2f,%s,%d,%d,%d,%d,%d\n', pos.x, pos.y,
                 shown and 'shown' or 'hidden', scale, mask, current_tab, minimized and 1 or 0, skin_index,
                 icon_pos.x or DEFAULT_ICON_POS.x, icon_pos.y or DEFAULT_ICON_POS.y))
+            -- Subgroup collapse (NM Hunt, Pharmacy, Abyssea, Trash, ...)
+            local parts = {}
+            for key, val in pairs(cleanup_collapsed) do
+                parts[#parts + 1] = string.format('%s=%d', tostring(key), val and 1 or 0)
+            end
+            table.sort(parts)
+            f:write('groups:' .. table.concat(parts, ',') .. '\n')
             f:close()
         end
     end)
 end
+
+Domo_Save_UI_Pos = Save_Pos
 
 local function In_Icon(x, y)
     return x >= icon_pos.x and x <= icon_pos.x + ICON_SIZE
@@ -973,6 +1116,9 @@ local function Is_Active(b)
 end
 
 local function Is_Gated(b)
+    if b.disabled then
+        return true
+    end
     return b.leader_only and not Is_Leader()
 end
 
@@ -1240,29 +1386,54 @@ local function Resolve_Trust_Slots()
                         local kind = phrase:match('^trust%s+(dismiss)%s+') or phrase:match('^trust%s+(summon)%s+')
                         local tname = phrase:match('^trust%s+%a+%s+(.+)$')
                         b.run = function()
-                            if not kind or not tname then
-                                if phrase then Send_Party(phrase) end
+                            local name = tname
+                            if not name and phrase then
+                                name = phrase:match('[Dd]ismiss%s+(.+)$')
+                                    or phrase:match('[Ss]ummon%s+(.+)$')
+                            end
+                            if name then
+                                name = name:gsub('^["\']', ''):gsub('["\']$', ''):match('^%s*(.-)%s*$')
+                            end
+                            local is_leader = (Is_Party_Leader and Is_Party_Leader())
+                                or (settings and settings.force_leader)
+                            if not is_leader then
+                                local pty = windower.ffxi.get_party()
+                                local humans = 0
+                                if pty then
+                                    for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+                                        local m = pty[key]
+                                        if m and m.name and not (m.mob and m.mob.is_npc) then
+                                            humans = humans + 1
+                                        end
+                                    end
+                                end
+                                if humans <= 1 then is_leader = true end
+                            end
+                            if not name or name == '' then
+                                windower.add_to_chat(167, '[Domo] Trust button has no name.')
                                 return
                             end
-                            -- Leader mode / party leader: act locally (summon yourself).
-                            local leader = (Is_Party_Leader and Is_Party_Leader())
-                                or (settings and settings.force_leader)
-                                or (Get_Play_Mode and Get_Play_Mode() == 'leader')
-                            if leader then
-                                if kind == 'dismiss' and Trust_Dismiss then
-                                    party_hold = true
-                                    Trust_Dismiss(tname)
-                                    windower.add_to_chat(2, '[Domo] Dismiss: ' .. tname)
-                                elseif kind == 'summon' and Trust_Summon then
-                                    Trust_Summon(tname)
-                                    windower.add_to_chat(2, '[Domo] Summon: ' .. tname)
+                            local is_dismiss = (kind == 'dismiss')
+                                or (phrase and phrase:lower():find('dismiss', 1, true))
+                            if is_leader then
+                                if is_dismiss then
+                                    if Trust_Dismiss then
+                                        party_hold = true
+                                        Trust_Dismiss(name)
+                                    end
+                                    windower.add_to_chat(2, '[Domo] Dismiss: ' .. name)
                                 else
-                                    -- Fallback: try //domo party path
-                                    Run('party ' .. phrase)
+                                    if Trust_Summon then
+                                        Trust_Summon(name)
+                                    end
+                                    windower.add_to_chat(2, '[Domo] Summon: ' .. name)
                                 end
                             else
-                                Send_Party(phrase)
-                                windower.add_to_chat(2, '[Domo] Asked party: ' .. phrase)
+                                local ask = is_dismiss
+                                    and string.format('Please dismiss "%s"', name)
+                                    or string.format('Please summon "%s"', name)
+                                windower.send_command('input /p ' .. ask)
+                                windower.add_to_chat(2, '[Domo] Asked party: ' .. ask)
                             end
                         end
                     else
@@ -1857,6 +2028,38 @@ local function Set_Text(key, obj, value)
     end
 end
 
+-- Title bar: "Domo BLM/WHM ML40" (job/sub + master level when known).
+local function Panel_Title()
+    local player = windower.ffxi.get_player()
+    if not player then
+        return 'Domo'
+    end
+    local main = player.main_job or current_job or ''
+    local sub = player.sub_job or ''
+    if type(main) == 'string' then main = main:upper() end
+    if type(sub) == 'string' then sub = sub:upper() end
+    local jobs
+    if main ~= '' and sub ~= '' and sub ~= 'NON' and sub ~= 'NONE' then
+        jobs = main .. '/' .. sub
+    elseif main ~= '' then
+        jobs = main
+    else
+        jobs = nil
+    end
+    local ml = player.master_level
+    if (ml == nil or ml == 0) and my_master_level ~= nil then
+        ml = my_master_level
+    end
+    local parts = { 'Domo' }
+    if jobs then
+        parts[#parts + 1] = jobs
+    end
+    if type(ml) == 'number' and ml > 0 then
+        parts[#parts + 1] = 'ML' .. tostring(ml)
+    end
+    return table.concat(parts, ' ')
+end
+
 local function Render()
     if not built then
         return
@@ -1868,6 +2071,7 @@ local function Render()
 
     local status, color = Status()
 
+    Set_Text('title', T.title, Panel_Title())
     Set_Text('status', T.status, status)
     T.status:color(color[1], color[2], color[3])
     O.fill:color(color[1], color[2], color[3])
@@ -1927,7 +2131,9 @@ local function Tip_For_Hover()
         local tip = b.tip
         local text = type(tip) == 'function' and (Safe(tip) or '') or (tip or '')
 
-        if Is_Gated(b) then
+        if b.disabled then
+            -- keep tip as-is (e.g. fishing 404) — not a leader gate
+        elseif Is_Gated(b) then
             text = 'LEADER ONLY: you are not the party leader. ' .. text
         end
 
@@ -2053,6 +2259,10 @@ local function Press_Button(idx)
     end
 
     if Is_Gated(b) then
+        if b.disabled then
+            windower.add_to_chat(167, '[Domo] ' .. (b.disabled_msg or '404. Will to code this not found'))
+            return
+        end
         windower.add_to_chat(167, '[Domo] That needs the party leader, and you are not the leader.'
             .. (b.trust and ' Use the Party Trusts tab to ask the leader.' or ''))
         return
@@ -2080,7 +2290,7 @@ local function Press_Button(idx)
         scale = math.floor(new_scale * 100 + 0.5) / 100
         scale = math.max(0.50, math.min(2.50, scale))
         if Layout then Layout() end
-        if Save_Pos then Save_Pos() end
+        if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
         windower.add_to_chat(2, string.format('[Domo] UI scale: %.0f%%', scale * 100))
     elseif b.start_stop then
         -- Single toggle: start when stopped, stop when running.
@@ -2156,6 +2366,9 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         return
     end
 
+    -- ONLY return true when the event is on Domo UI so TrustSupport / others
+    -- still receive clicks on their icons and panels.
+
     -- ---- launcher icon (always on) ----
     if icon_drag then
         if kind == 0 then
@@ -2194,16 +2407,15 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
             hover, hover_tab = nil, nil
             Layout()
             Save_Pos()
+            return true
         end
-        return true
+        return -- released off icon: do not steal
     end
 
-    -- Panel is hidden: only the icon is interactive.
     if not shown then
         return
     end
 
-    -- Corner resize (drag bottom-right): scales the whole panel like TrustSupport.
     if resize_drag then
         if kind == 0 then
             local dx = x - resize_drag.start_x
@@ -2221,8 +2433,6 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         return true
     end
 
-    -- Pressing something and then moving the mouse turns into a drag, so the
-    -- panel can be grabbed anywhere; a press that stays put is still a click.
     if pressed and kind == 0
         and (math.abs(x - pressed.x) > DRAG_THRESHOLD or math.abs(y - pressed.y) > DRAG_THRESHOLD)
     then
@@ -2242,48 +2452,51 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
             Save_Pos()
             return true
         end
-
-        return
+        return true
     end
 
     local target, idx = Target_At(x, y)
     local inside = In_Panel(x, y)
 
     if kind == 0 then
-        local hb = (target == 'button') and idx or nil
-        local ht = (target == 'tab') and idx or nil
-
-        if hb ~= hover or ht ~= hover_tab then
-            hover, hover_tab = hb, ht
+        -- Hover only — never block mouse-move (other addons need it).
+        if inside then
+            local hb = (target == 'button') and idx or nil
+            local ht = (target == 'tab') and idx or nil
+            if hb ~= hover or ht ~= hover_tab then
+                hover, hover_tab = hb, ht
+                Layout()
+            end
+        elseif hover or hover_tab then
+            hover, hover_tab = nil, nil
             Layout()
         end
-
         return
     end
 
-    if kind == 1 and (inside or In_Resize_Corner(x, y)) then
+    if kind == 1 then
         if In_Resize_Corner(x, y) then
             resize_drag = { start_x = x, start_y = y, start_scale = scale }
             return true
         end
-        if target then
-            pressed = { kind = target, idx = idx, x = x, y = y }
-        else
-            drag = { dx = x - pos.x, dy = y - pos.y }
+        if inside then
+            if target then
+                pressed = { kind = target, idx = idx, x = x, y = y }
+            else
+                drag = { dx = x - pos.x, dy = y - pos.y }
+            end
+            return true
         end
-
-        return true
+        return -- outside Domo: leave for TrustSupport etc.
     end
 
     if kind == 2 and pressed then
         local p = pressed
         pressed = nil
-
         if target == p.kind and idx == p.idx then
             Activate(p.kind, p.idx)
         end
-
-        return true
+        return true -- press began on Domo
     end
 
     if kind == 10 and inside then

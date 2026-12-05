@@ -298,7 +298,7 @@ local function In_Chest_Zone()
     return z ~= nil and CHEST_ZONES[z] == true
 end
 
-local function Cleanup_In_City()
+function Cleanup_In_City()
     local z = Zone_Id()
     return z ~= nil and CITY_ZONES[z] == true
 end
@@ -920,6 +920,8 @@ end
 ----------------------------------------------------------------------
 -- CHEST LOGIC (Abyssea)
 -- Near a pyxis in Abyssea + idle + have a Forbidden Key = open it.
+-- Model IDs (0x00E Model1): 965 Blue, 968 Red, 969 Gold, 970 Giant Gold.
+-- Auto-open only for enabled models. Disabled + player Enter → open that one.
 ----------------------------------------------------------------------
 
 local CHEST_GAP = 1.2         -- min seconds between attempts
@@ -928,6 +930,7 @@ local CHEST_OPEN_RANGE = 4    -- yalms
 local last_chest_try = 0
 local chest_tried = {}
 local chest_opening = false
+local chest_model_by_id = {}  -- mob id → model number from 0x00E
 
 -- Session counter: chests opened since entering Abyssea (reset on zone).
 abyssea_chests_opened = abyssea_chests_opened or 0
@@ -943,8 +946,12 @@ end
 function Cleanup_Chest_Blue()  return Chest_On('chest_blue', true) end
 function Cleanup_Chest_Red()   return Chest_On('chest_red', true) end
 function Cleanup_Chest_Gold()  return Chest_On('chest_gold', true) end
+function Cleanup_Chest_Giant() return Chest_On('chest_gold_giant', true) end
 function Cleanup_Chest_White() return Chest_On('chest_white', true) end
 function Cleanup_Chest_Temp()  return Chest_On('chest_temp', true) end
+
+-- Skip mimics (auto-open only). Default OFF = opens everything, as before.
+function Cleanup_Chest_Skip_Mimic() return Chest_On('chest_skip_mimic', false) end
 
 function Cleanup_Toggle_Chest(key)
     if not settings then return false end
@@ -972,6 +979,38 @@ local function Is_Chest_Mob(mob)
         or n:find('casket', 1, true)
 end
 
+-- Map model → setting key (Abyssea only).
+local CHEST_MODEL_KEY = {
+    [965] = 'chest_blue',
+    [968] = 'chest_red',
+    [969] = 'chest_gold',
+    [970] = 'chest_gold_giant',
+}
+
+local function Get_Chest_Model(mob)
+    if not mob or not mob.id then return nil end
+    if chest_model_by_id[mob.id] then
+        return chest_model_by_id[mob.id]
+    end
+    if type(mob.model) == 'number' and mob.model > 0 then
+        return mob.model
+    end
+    return nil
+end
+
+-- true = auto-open allowed for this pyxis model (unknown model = allow)
+local function Chest_Model_Enabled(mob)
+    local model = Get_Chest_Model(mob)
+    if not model then
+        return true
+    end
+    local key = CHEST_MODEL_KEY[model]
+    if not key then
+        return true
+    end
+    return Chest_On(key, true)
+end
+
 local function Mob_Dist(mob, me)
     if type(mob.distance) == 'number' and mob.distance >= 0 then
         return math.sqrt(mob.distance)
@@ -988,9 +1027,12 @@ local function Find_Nearest_Chest(max_d)
     local me = windower.ffxi.get_mob_by_id(player.id)
     if not me then return nil end
 
+    local skip_mimic = Cleanup_Chest_Skip_Mimic()
     local best, best_d = nil, max_d
     for _, mob in pairs(windower.ffxi.get_mob_array() or {}) do
-        if Is_Chest_Mob(mob) then
+        if Is_Chest_Mob(mob)
+            and Chest_Model_Enabled(mob)
+            and not (skip_mimic and Lower(mob.name):find('mimic', 1, true)) then
             local t = chest_tried[mob.id]
             if not t or (os.clock() - t) >= CHEST_FORGET then
                 local d = Mob_Dist(mob, me)
@@ -1021,11 +1063,18 @@ local function Fire_Key(id)
     isBusy = math.max(isBusy or 0, 1)
 end
 
--- Manual: target a pyxis, click Open Chest Now
-function Cleanup_Open_Target_Chest()
+-- Open current <t> pyxis (manual button / Enter override / Sel-style target).
+-- force=true bypasses model enable (player hit Enter on a disabled color).
+function Cleanup_Open_Target_Chest(force)
     local target = windower.ffxi.get_mob_by_target('t')
     if not target or not Is_Chest_Mob(target) then
-        Say('Target a Sturdy Pyxis first.')
+        if not force then
+            Say('Target a Sturdy Pyxis first.')
+        end
+        return false
+    end
+    if not force and not Chest_Model_Enabled(target) then
+        -- Disabled color: ignore tab-target; only Enter (force) opens.
         return false
     end
     if not Has_Item_Named('Forbidden Key') then
@@ -1036,7 +1085,7 @@ function Cleanup_Open_Target_Chest()
     return true
 end
 
--- Auto: chest within range in Abyssea -> target it, key it.
+-- Auto: enabled-model chest within range in Abyssea -> target it, key it.
 function Cleanup_Open_Nearby_Chest()
     if not cleanup_enabled or chest_opening then return false end
     if os.clock() - last_chest_try < CHEST_GAP then return false end
@@ -1058,6 +1107,29 @@ function Cleanup_Open_Nearby_Chest()
     end, 0.2)
 
     return true
+end
+
+-- Sel-style: when chests mode is ON and you target an enabled pyxis in range, open it.
+local last_target_chest_id = nil
+function Cleanup_On_Target_Change()
+    if not cleanup_enabled or chest_opening then return end
+    if not In_Chest_Zone() then return end
+    local t = windower.ffxi.get_mob_by_target('t')
+    if not t or not Is_Chest_Mob(t) then
+        last_target_chest_id = nil
+        return
+    end
+    if t.id == last_target_chest_id then return end
+    last_target_chest_id = t.id
+    if not Chest_Model_Enabled(t) then
+        return -- disabled color: ignore unless Enter (handled below)
+    end
+    if not Has_Item_Named('Forbidden Key') then return end
+    local player = windower.ffxi.get_player()
+    local me = player and windower.ffxi.get_mob_by_id(player.id)
+    if Mob_Dist(t, me) > CHEST_OPEN_RANGE then return end
+    if not Idle_And_Free() then return end
+    Fire_Key(t.id)
 end
 
 
@@ -1148,6 +1220,7 @@ function Cleanup_Tick()
 
     if cleanup_enabled then
         Cleanup_Open_Nearby_Chest()
+        pcall(Cleanup_On_Target_Change)
     end
 
     -- Process any existing job first.
@@ -1322,6 +1395,11 @@ function Cleanup_Command(cmd, args)
 
         return true
 
+    elseif cmd == 'mimic' then
+        local on = Cleanup_Toggle_Chest('chest_skip_mimic')
+        Say('Skip mimics: ' .. (on and 'ON' or 'OFF'))
+        return true
+
     elseif cmd == 'cleanup' then
         Say('Cleanup is UI-only. Use the Cleanup tab buttons.')
         return true
@@ -1373,6 +1451,8 @@ windower.register_event('zone change', function(new_id)
     last_chest_try = 0
     chest_opening = false
     abyssea_chests_opened = 0
+    chest_model_by_id = {}
+    last_target_chest_id = nil
 
     -- Never carry an inventory snapshot into another zone.
     drop_job = nil
@@ -1389,3 +1469,39 @@ end)
 
 -- Also load list files when this module is loaded into an active session.
 pcall(Cleanup_Reload_Lists)
+
+-- Cache pyxis model from NPC Update (0x00E). Models: 965 Blue, 968 Red, 969 Gold, 970 Giant.
+windower.register_event('incoming chunk', function(id, data)
+    if id ~= 0x00E or not data then return end
+    local mid, model
+    local ok, p = pcall(packets.parse, 'incoming', data)
+    if ok and p then
+        mid = p['NPC'] or p['Actor'] or p['ID']
+        model = p['Model'] or p['Model ID'] or p['Model1']
+    end
+    if (not mid or not model) and type(data) == 'string' and #data >= 0x34 then
+        mid = mid or (data:byte(5) + data:byte(6) * 256 + data:byte(7) * 65536 + data:byte(8) * 16777216)
+        model = model or (data:byte(0x33) + data:byte(0x34) * 256)
+    end
+    if mid and model and model >= 965 and model <= 970 then
+        chest_model_by_id[mid] = model
+    end
+end)
+
+-- Player Enter/examine on a pyxis: open even if that color toggle is OFF.
+windower.register_event('outgoing chunk', function(id, data)
+    if id ~= 0x01A or not data then return end
+    local ok, action = pcall(packets.parse, 'outgoing', data)
+    if not ok or not action then return end
+    local cat = action.Category or action['Category']
+    if cat ~= 0 and cat ~= 0x00 then return end
+    local tid = action.Target or action['Target']
+    if not tid then return end
+    local mob = windower.ffxi.get_mob_by_id(tid)
+    if not mob or not Is_Chest_Mob(mob) then return end
+    if not In_Chest_Zone() then return end
+    if not Has_Item_Named or not Has_Item_Named('Forbidden Key') then return end
+    coroutine.schedule(function()
+        Cleanup_Open_Target_Chest(true)
+    end, 0.15)
+end)

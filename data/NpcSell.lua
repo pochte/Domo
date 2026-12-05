@@ -8,4 +8,7 @@ return {
     "Chestnut",
     "San d'Or. Carrot",
     "ROYAL KNIGHT ARMY LANCE",
+    'Gleaming Spear',
+    'Versa Mufflers',
+    'Lore Slops',
 }

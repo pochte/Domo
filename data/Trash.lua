@@ -12,7 +12,6 @@ return {
     "Eft Skin",
     "High-Quality Eft Skin",
     "Lizard Egg",
-    "Eft Egg",
     "Lizard Skin",
     "Lizard Tail",
     "Crab Shell",
@@ -51,4 +50,8 @@ return {
     "manticore hide",
     "couerl hide",
     "giant bird feather",
+    "scroll of regen",
+    "chigeo blood",
+    "chimera blood",
+    "demon blood",
 }

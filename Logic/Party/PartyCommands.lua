@@ -25,6 +25,7 @@ local function Party_Say_Allowed(msg)
     if m == 'start' or m == 'stop' or m == 'hold' then return true end
     if m == 'go home' or m == 'tnl' or m == 'session stats' then return true end
     if m:find('^trust dismiss ') or m:find('^trust summon ') then return true end
+    if m:find('^please summon ') or m:find('^please dismiss ') then return true end
     if m:find('^sync ') or m == 'sync off' then return true end
     if m:find(' is puller%.?$') then return true end
     if m:find('^next floor') then return true end
@@ -2591,9 +2592,26 @@ PHRASE_HANDLERS.tnl = function()
     Party_Tnl()
 end
 
--- "trust dismiss <name>" / "trust summon <name>": the phrase plus a trust name.
+-- "trust dismiss <name>" / "trust summon <name>"
+-- Also: Please summon "Name" / Please dismiss "Name" (UI non-leader asks).
 -- Returns 'dismiss' or 'summon' and the name, or nil.
 local function Trust_Phrase_Match(text)
+    local low = text:lower()
+    local please = low:match('^please%s+(summon)%s+(.+)$') or low:match('^please%s+(dismiss)%s+(.+)$')
+    if please then
+        -- match returns only one capture with `or`; re-parse cleanly
+    end
+    local pk, prest = low:match('^please%s+(summon)%s+(.+)$')
+    if not pk then
+        pk, prest = low:match('^please%s+(dismiss)%s+(.+)$')
+    end
+    if pk and prest then
+        local arg = prest:match('^%s*(.-)%s*$') or ''
+        arg = arg:gsub('^["\']', ''):gsub('["\']$', '')
+        if arg ~= '' then
+            return pk, arg
+        end
+    end
     for _, kind in ipairs({ 'dismiss', 'summon' }) do
         local p = Phrase('trust_' .. kind)
 

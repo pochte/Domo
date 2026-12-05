@@ -350,7 +350,14 @@ job_nin_elements = '',
 job_brd_songs = "Honor March,Knight's Minne V,Valor Minuet V,Mage's Ballad III",
 mage_engage = false,  -- nukers: engage + TP weaponskills
 aoe_mode = false,     -- AOE nukes + AOE weaponskills
+show_mob_id = false,  -- NM Hunt: announce target name + ID on <t> change (no start needed)
+pharmacy_mode = false,
+gather_mining = false,
+gather_logging = false,
+gather_harvesting = false,
+gather_clamming = false,
 }
+
 settings = config.load(defaults)
 
 -- Persist character settings after any in-game edit so they become this
@@ -379,10 +386,17 @@ dofile(windower.addon_path .. 'Logic/FoodLogic.lua')
 dofile(windower.addon_path .. 'Logic/Crafting/CraftLogic.lua')
 dofile(windower.addon_path .. 'Logic/Abyssea/AbysseaLogic.lua')
 dofile(windower.addon_path .. 'Logic/Cleanup/CleanupLogic.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/PharmacyLogic.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/SneakInvisLogic.lua')
+dofile(windower.addon_path .. 'Logic/Jobs/GatherLogic.lua')
 dofile(windower.addon_path .. 'Logic/Escha/EschaLogic.lua')
 dofile(windower.addon_path .. 'Logic/Bcnm/BcnmLogic.lua')
 dofile(windower.addon_path .. 'Logic/Jobs/JobSettings.lua')
 dofile(windower.addon_path .. 'Logic/Targeting/TargetLogic.lua')
+pcall(dofile, windower.addon_path .. 'data/KnownPHs.lua')
+-- NM time-of-death tracker (//domo tod). Own file, loaded safely.
+pcall(dofile, windower.addon_path .. 'Logic/Targeting/TodTracker.lua')
+if Start_NM_Hunt_Monitor then Start_NM_Hunt_Monitor() end
 dofile(windower.addon_path .. 'Logic/Party/CampLogic.lua')
 dofile(windower.addon_path .. 'Logic/Party/TrustLogic.lua')
 -- PartyCommands depends on TrustLogic's shared party/status helpers.
@@ -627,6 +641,10 @@ print('//domo leader')
 print('//domo semiauto   (you pick targets, walk and engage; Domo fights once you are engaged)')
 print('//domo follower [player|<t>]   (no name: party leader, then whoever invited you, then your target)')
 print('//domo autotarget on/off')
+print('//domo nm on/off          (NM Hunt: name+ID on target; known PHs auto-engage)')
+print('//domo nm ph list|add     (list known PHs / add current <t> for this session)')
+print('//domo nm name list|add   (list known NM names / add current <t> name)')
+print('//domo tod                 (NM times of death; //domo tod remove <name> | add [<name>] | clear)')
 print('//domo target <name>')
 print('//domo fight')
 print('//domo buffs on/off')
@@ -698,6 +716,7 @@ Update_Job_Profile()
 windower.add_to_chat(11, 'Main job: ' .. tostring(current_job))
 windower.add_to_chat(11, 'Mode: ' .. tostring(Get_Play_Mode and Get_Play_Mode() or 'leader'))
 windower.add_to_chat(11, 'Autotarget: ' .. tostring(settings.autotarget))
+windower.add_to_chat(11, 'NM Hunt: ' .. tostring(settings.show_mob_id))
 windower.add_to_chat(11, 'Spell: ' .. settings.spell)
 windower.add_to_chat(11, 'Use Spell: ' .. tostring(settings.spell_active))
 windower.add_to_chat(11, 'Weaponskill: ' .. settings.weaponskill)
@@ -730,6 +749,199 @@ windower.add_to_chat(207, '[Domo] Semi-Auto ignores autotarget. Use //domo leade
 end
 Domo_Save_Player_Settings(true)
 return
+end
+-- NM Hunt: announce Targeting name + ID whenever <t> changes.
+-- Known PH IDs (data/KnownPHs.lua) also get "PH selected! Engaging".
+-- Works while the addon is loaded — does not require //domo start.
+-- NM time-of-death tracker: //domo tod [remove <name> | add [<name>] | clear]
+if command == 'tod' then
+    if Tod_Command then
+        Tod_Command(args)
+    else
+        windower.add_to_chat(167, '[Domo] ToD tracker is not loaded (Logic/Targeting/TodTracker.lua).')
+    end
+    return
+end
+if command == 'nm' or command == 'showid' or command == 'nmhunt' then
+    local sub = args[2]
+    if sub == 'ph' then
+        local act = args[3]
+        if act == 'list' then
+            windower.add_to_chat(2, '[Domo] Known PHs:')
+            local n = 0
+            if Known_PHs then
+                for id, info in pairs(Known_PHs) do
+                    n = n + 1
+                    windower.add_to_chat(2, string.format(
+                        '  %d  %s  %s',
+                        id,
+                        tostring(info.nm or '?'),
+                        tostring(info.note or '')
+                    ))
+                end
+            end
+            if n == 0 then
+                windower.add_to_chat(207, '[Domo] (none — edit data/KnownPHs.lua or //domo nm ph add)')
+            end
+            return
+        end
+        if act == 'add' then
+            -- //domo nm ph add <id> [NM Name...]
+            -- //domo nm ph add                 (uses current <t>)
+            Known_PHs = Known_PHs or {}
+            local id_arg = tonumber(args[4])
+            if id_arg then
+                local nm_name = table.concat(raw_args, ' ', 5):gsub('^%s*(.-)%s*$', '%1')
+                Known_PHs[id_arg] = {
+                    nm = (nm_name ~= '' and nm_name) or (Known_PHs[id_arg] and Known_PHs[id_arg].nm) or 'PH',
+                    note = 'added in-game',
+                }
+                windower.add_to_chat(3, string.format(
+                    '[Domo] PH added for this session: %s ID %d (edit data/KnownPHs.lua to keep it permanent)',
+                    Known_PHs[id_arg].nm,
+                    id_arg
+                ))
+                return
+            end
+            local t = windower.ffxi.get_mob_by_target('t')
+            if not t or not t.id then
+                windower.add_to_chat(167, '[Domo] Usage: //domo nm ph add <id> [NM Name]  or target a mob and //domo nm ph add')
+                return
+            end
+            Known_PHs[t.id] = Known_PHs[t.id] or {
+                nm = t.name or 'PH',
+                note = 'added in-game',
+            }
+            windower.add_to_chat(3, string.format(
+                '[Domo] PH added for this session: %s ID %d (edit data/KnownPHs.lua to keep it permanent)',
+                tostring(t.name),
+                t.id
+            ))
+            return
+        end
+        windower.add_to_chat(2, '[Domo] //domo nm ph list | //domo nm ph add [<id> [NM Name]]')
+        return
+    end
+    -- Known NM names → "NM TARGETED!" when selected (no reliable ID gauge).
+    if sub == 'name' or sub == 'names' then
+        local act = args[3]
+        if act == 'list' then
+            windower.add_to_chat(2, '[Domo] Known NM names:')
+            local n = 0
+            if Known_NMs then
+                for name, info in pairs(Known_NMs) do
+                    n = n + 1
+                    windower.add_to_chat(2, string.format(
+                        '  %s  %s',
+                        tostring(name),
+                        tostring(info and info.note or '')
+                    ))
+                end
+            end
+            if n == 0 then
+                windower.add_to_chat(207, '[Domo] (none — edit data/KnownPHs.lua or //domo nm name add)')
+            end
+            return
+        end
+        if act == 'add' then
+            local t = windower.ffxi.get_mob_by_target('t')
+            if not t or not t.name or t.name == '' then
+                windower.add_to_chat(167, '[Domo] Target the NM first, then //domo nm name add')
+                return
+            end
+            Known_NMs = Known_NMs or {}
+            Known_NMs[t.name] = Known_NMs[t.name] or { note = 'added in-game' }
+            windower.add_to_chat(3, string.format(
+                '[Domo] NM name added for this session: "%s" (edit data/KnownPHs.lua to keep it permanent)',
+                t.name
+            ))
+            return
+        end
+        windower.add_to_chat(2, '[Domo] //domo nm name list | //domo nm name add')
+        return
+    end
+    if sub == 'on' or sub == '1' or sub == 'true' then
+        settings.show_mob_id = true
+    elseif sub == 'off' or sub == '0' or sub == 'false' then
+        settings.show_mob_id = false
+    else
+        settings.show_mob_id = not settings.show_mob_id
+    end
+    windower.add_to_chat(3, '[Domo] NM Hunt: ' .. (settings.show_mob_id and 'ON' or 'OFF')
+        .. ' (target ID in chat; known PHs auto-engage; no //domo start needed)')
+    if settings.show_mob_id and NM_Hunt_Announce_Current then
+        NM_Hunt_Announce_Current()
+    end
+    Domo_Save_Player_Settings(true)
+    return
+end
+
+
+if command == 'gather' then
+    local kind = args[2] and string.lower(tostring(args[2])) or ''
+    local a = args[3] and string.lower(tostring(args[3])) or ''
+    if kind == 'mining' or kind == 'mine' then
+        if a == 'on' then Gather_Set('mining', true)
+        elseif a == 'off' then Gather_Set('mining', false)
+        else Gather_Toggle('mining') end
+        return
+    end
+    if kind == 'logging' or kind == 'log' then
+        if a == 'on' then Gather_Set('logging', true)
+        elseif a == 'off' then Gather_Set('logging', false)
+        else Gather_Toggle('logging') end
+        return
+    end
+    if kind == 'harvesting' or kind == 'harvest' then
+        if a == 'on' then Gather_Set('harvesting', true)
+        elseif a == 'off' then Gather_Set('harvesting', false)
+        else Gather_Toggle('harvesting') end
+        return
+    end
+    if kind == 'clamming' or kind == 'clam' then
+        if a == 'on' then Gather_Set('clamming', true)
+        elseif a == 'off' then Gather_Set('clamming', false)
+        else Gather_Toggle('clamming') end
+        return
+    end
+    if kind == 'fishing' or kind == 'fish' then
+        windower.add_to_chat(167, '[Domo] 404. Will to code this not found')
+        return
+    end
+    windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming [on|off]')
+    return
+end
+
+if command == 'pharmacy' or command == 'pharm' then
+    if not Pharmacy_Toggle and not Pharmacy_Set then
+        windower.add_to_chat(167, '[Domo] Pharmacy not loaded (Logic/Jobs/PharmacyLogic.lua missing?)')
+        return
+    end
+    local a = args[2] and string.lower(tostring(args[2])) or ''
+    if a == 'on' or a == '1' or a == 'true' then
+        Pharmacy_Set(true)
+    elseif a == 'off' or a == '0' or a == 'false' then
+        Pharmacy_Set(false)
+    else
+        Pharmacy_Toggle()
+    end
+    return
+end
+if command == 'sneak' then
+    if Domo_Do_Sneak then
+        Domo_Do_Sneak()
+    else
+        windower.add_to_chat(167, '[Domo] Sneak helper not loaded (Logic/Jobs/SneakInvisLogic.lua missing?)')
+    end
+    return
+end
+if command == 'invis' or command == 'invisible' then
+    if Domo_Do_Invisible then
+        Domo_Do_Invisible()
+    else
+        windower.add_to_chat(167, '[Domo] Invisible helper not loaded (Logic/Jobs/SneakInvisLogic.lua missing?)')
+    end
+    return
 end
 if command == 'target' then
 settings.target = args[2] or ''
@@ -990,7 +1202,8 @@ windower.add_to_chat(167, "[Domo] That's a party member/trust, not a monster.")
 return
 end
 settings.target = current.name
-windower.add_to_chat(3, "[Domo] Now locked onto '" .. current.name .. "' -- //domo target (no name) clears it.")
+local shown = (Format_Mob_Name and Format_Mob_Name(current)) or current.name
+windower.add_to_chat(3, "[Domo] Now locked onto '" .. shown .. "' -- //domo target (no name) clears it.")
 return
 end
 if command == 'rest' then
@@ -1732,8 +1945,12 @@ if not Domo_Utility_Ticks_Started then
             if Cleanup_Tick then pcall(Cleanup_Tick) end
             if Escha_Tick then pcall(Escha_Tick) end
             if Bcnm_Tick then pcall(Bcnm_Tick) end
+            -- Trust summons work while Domo is stopped too (no-op when it runs).
+            if Trust_Manual_Tick then pcall(Trust_Manual_Tick) end
             if Nin_Tick_Utsusemi then pcall(Nin_Tick_Utsusemi) end
             if Mnk_Tick then pcall(Mnk_Tick) end
+            if Pharmacy_Tick then pcall(Pharmacy_Tick) end
+            if Gather_Tick then pcall(Gather_Tick) end
             coroutine.sleep(1.2)
         end
     end, 3)

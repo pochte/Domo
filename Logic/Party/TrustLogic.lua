@@ -14,6 +14,16 @@ local TRUST_PARTY_KEYS = {'p0', 'p1', 'p2', 'p3', 'p4', 'p5'}
 local TRUST_CAST_TIMEOUT = 10
 local TRUST_RETRY_INTERVAL = 3
 local MAX_PARTY_SIZE = 6
+-- Declared up here so the level-sync code below can call it; it is assigned
+-- further down (a plain `local function` down there would not be visible here
+-- and the call would hit a nil global).
+local Trust_Say
+-- Trusts asked for through Trust_Summon (Trusts tab, party chat, //domo trust).
+-- Cast by Trust_Manual_Tick even while Domo is stopped. Entries leave the queue
+-- when the trust shows up in the party, or after TRUST_QUEUE_TTL seconds.
+-- [lowercase name] = { name = <party name>, at = os.clock() }
+trust_manual_queue = trust_manual_queue or {}
+local TRUST_QUEUE_TTL = 90
 -- PARTY MEMBER INFO
 -- windower.ffxi.get_party() does not report other members' jobs or levels,
 -- so they are read from packet 0x0DD (party member update). Our own master
@@ -180,8 +190,25 @@ function Snapshot_Trusts()
     trust_recovery_pending = {}
     trust_recovery_casting = nil
     trust_recovery_paused = false
+    -- Keep trusts that were asked for but are not out yet (//domo start used
+    -- to wipe them, so a summon queued before Start vanished).
+    local function Keep_Queued()
+        for _, e in pairs(trust_manual_queue) do
+            local have = false
+            for _, n in ipairs(tracked_trusts) do
+                if string.lower(n) == string.lower(e.name) then
+                    have = true
+                    break
+                end
+            end
+            if not have then
+                tracked_trusts[#tracked_trusts + 1] = e.name
+            end
+        end
+    end
     local party = windower.ffxi.get_party()
     if not party then
+        Keep_Queued()
         return
     end
     for _, key in ipairs(TRUST_PARTY_KEYS) do
@@ -195,6 +222,7 @@ function Snapshot_Trusts()
             Remember_Trust_Name(member.name)
         end
     end
+    Keep_Queued()
     if #tracked_trusts > 0 then
         windower.add_to_chat(
             2,
@@ -303,6 +331,92 @@ function Trust_Monitor()
             pcall(Trust_Tick)
         end
         coroutine.sleep(1)
+    end
+end
+-- Why Cast_Spell_On said no (it only returns false). nil = no known reason.
+local function Trust_Block_Reason(spell)
+    if not Trust_Spell_Known(spell) then
+        return "that trust spell isn't learned"
+    end
+    if Is_Moving and Is_Moving() then
+        return 'you are moving'
+    end
+    local me = windower.ffxi.get_player()
+    if me and me.vitals and me.vitals.mp < (spell.mp_cost or 0) then
+        return 'not enough MP'
+    end
+    local recasts = windower.ffxi.get_spell_recasts()
+    if recasts and recasts[spell.id] and recasts[spell.id] ~= 0 then
+        return 'spell is on recast'
+    end
+    return nil
+end
+local trust_block_note_last = {}
+-- Summons queued by Trust_Summon while Domo is stopped. Trust_Monitor owns
+-- trust work while Domo runs (Start_Engine); this covers the rest, and is
+-- called from the always-on utility tick in Domo.lua. It only ever acts on
+-- names in trust_manual_queue, so it never resummons a trust you dismissed.
+function Trust_Manual_Tick()
+    if Start_Engine then
+        return
+    end
+    if next(trust_manual_queue) == nil then
+        return
+    end
+    if party_join_active and not party_join_resummon_ok then
+        return
+    end
+    local now = os.clock()
+    if pending_cast
+        and pending_cast.sent_at
+        and now - pending_cast.sent_at > TRUST_CAST_TIMEOUT
+    then
+        pending_cast = nil
+    end
+    local living = {}
+    for name in pairs(Get_Living_Trusts()) do
+        living[string.lower(name)] = true
+    end
+    for key, e in pairs(trust_manual_queue) do
+        if living[key] then
+            trust_manual_queue[key] = nil
+        elseif now - e.at > TRUST_QUEUE_TTL then
+            trust_manual_queue[key] = nil
+            for i = #tracked_trusts, 1, -1 do
+                if string.lower(tracked_trusts[i]) == key then
+                    table.remove(tracked_trusts, i)
+                end
+            end
+            Trust_Say('Gave up summoning ' .. e.name .. ' (nothing worked for ' .. TRUST_QUEUE_TTL .. 's).')
+        end
+    end
+    if isBusy > 0 or isCasting or pending_cast then
+        return
+    end
+    if trust_recovery_casting
+        and now - trust_recovery_casting.sent_at < TRUST_RETRY_INTERVAL
+    then
+        return
+    end
+    for key, e in pairs(trust_manual_queue) do
+        local spell = Trust_Spell(e.name)
+        if not spell then
+            trust_manual_queue[key] = nil
+            Trust_Say('No trust spell found for ' .. e.name .. '.')
+        elseif now - (trust_resummon_last[e.name] or -99) >= TRUST_RETRY_INTERVAL then
+            if Cast_Spell_On(spell.en, '<me>') then
+                trust_resummon_last[e.name] = now
+                trust_recovery_casting = { name = e.name, spell_id = spell.id, sent_at = now }
+                pending_cast = { store = trust_resummon_last, key = e.name, spell_id = spell.id, sent_at = now }
+                Trust_Say('Summoning trust: ' .. e.name)
+                return
+            end
+            local why = Trust_Block_Reason(spell)
+            if why and now - (trust_block_note_last[e.name] or -99) >= 8 then
+                trust_block_note_last[e.name] = now
+                Trust_Say("Can't summon " .. e.name .. " yet: " .. why .. '.')
+            end
+        end
     end
 end
 -- LEVEL SYNC
@@ -470,7 +584,7 @@ end
 -- Only the party leader can summon or dismiss trusts in FFXI, so only the
 -- leader's Domo acts and talks. Everyone else just keeps its trust list in
 -- step so it never tries to resummon a trust that was let go on purpose.
-local function Trust_Say(msg)
+Trust_Say = function(msg)
     windower.add_to_chat(2, '[Domo] ' .. msg)
 end
 -- Leader's reply goes to party chat so whoever typed the command sees it.
@@ -576,6 +690,7 @@ local function Party_Member_Count()
     return n
 end
 local function Forget_Trust(name)
+    trust_manual_queue[Lower(name)] = nil
     for i = #tracked_trusts, 1, -1 do
         if Lower(tracked_trusts[i]) == Lower(name) then
             table.remove(tracked_trusts, i)
@@ -601,7 +716,9 @@ function Trust_Dismiss(typed)
         Forget_Trust(Party_Name_Of(spell))
     end
     if not Is_Party_Leader() then
-        Trust_Say('Only the party leader can dismiss trusts. Ask in party: trust dismiss ' .. tostring(typed))
+        local line = string.format('Please dismiss "%s"', tostring(typed))
+        Trust_Say('Not party leader — asking in party: ' .. line)
+        windower.send_command('input /p ' .. line)
         return
     end
     if not m then
@@ -614,12 +731,9 @@ function Trust_Dismiss(typed)
 end
 function Trust_Summon(typed)
     if not Is_Party_Leader() then
-        Trust_Say('Only the party leader can summon trusts. Asking the party.')
-        if Party_Say then
-            Party_Say('trust summon ' .. tostring(typed))
-        else
-            windower.send_command('input /p trust summon ' .. tostring(typed))
-        end
+        local line = string.format('Please summon "%s"', tostring(typed))
+        Trust_Say('Not party leader — asking in party: ' .. line)
+        windower.send_command('input /p ' .. line)
         return
     end
     local spell, suggestion = Find_Trust_Spell(typed)
@@ -638,22 +752,30 @@ function Trust_Summon(typed)
         Trust_Reply('Trust swap: ' .. pname .. ' is already in the party.')
         return
     end
-    for _, n in ipairs(tracked_trusts) do
-        if Lower(n) == Lower(pname) then
-            Trust_Reply('Trust swap: ' .. pname .. ' is already being summoned.')
-            return
-        end
-    end
     if Party_Member_Count() >= MAX_PARTY_SIZE then
         Trust_Reply('Trust swap: the party is full. Dismiss a trust first.')
         return
     end
-    -- Trust_Tick treats a tracked trust that is not in the party as dead
-    -- and casts it (with retries, recast and MP checks).
-    tracked_trusts[#tracked_trusts + 1] = pname
+    -- Being tracked is not the same as being summoned: an earlier request may
+    -- never have fired (Domo stopped, no MP, ...). It is not in the party at
+    -- this point, so just ask again instead of refusing.
+    local already_tracked = false
+    for _, n in ipairs(tracked_trusts) do
+        if Lower(n) == Lower(pname) then
+            already_tracked = true
+            break
+        end
+    end
+    -- Trust_Tick (Domo running) treats a tracked trust that is not in the
+    -- party as dead and casts it, with retries, recast and MP checks.
+    -- Trust_Manual_Tick does the same from the queue when Domo is stopped.
+    if not already_tracked then
+        tracked_trusts[#tracked_trusts + 1] = pname
+    end
     trust_resummon_last[pname] = nil
+    trust_manual_queue[Lower(pname)] = { name = pname, at = os.clock() }
     Remember_Trust_Name(pname)
-    Trust_Reply('Trust swap: summoning ' .. pname .. '.')
+    Trust_Reply('Trust swap: ' .. (already_tracked and 'retrying ' or 'summoning ') .. pname .. '.')
 end
 -- FOLLOWER TRUST REQUEST
 -- Trust magic only works for the party leader (or solo). If a follower

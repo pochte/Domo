@@ -13,7 +13,7 @@ Trusts, and coordinates multi-box via party chat.
   Semi-Auto= YOU engage; Domo only fights after that
 
 Click the Domo face icon to open the UI.
-Tabs: Controls | Trusts | Food | Job | Settings
+Tabs: Controls | Trusts | Job | Utility | Settings
 
 Load:   //lua load Domo
 Start:  //domo start     (or UI Start / party "start")
@@ -83,8 +83,8 @@ UI TABS
 -------
 Controls   Start Stop Hold Stats GoHome | buffs/cure/rest | modes | target
 Trusts     Dismiss party trusts; summon names Domo has SEEN while running
-Food       Pick inventory food; auto-eat on/off
-Job        Job-specific options; click "Job: XXX" to reload after Moogle
+Job        Food + job-specific options; click "Job: XXX" after Moogle
+Utility    Abyssea / Escha / BCNM / NM Hunt + Cleanup (trash/sell/trade)
 Settings   Skin, UI scale, radius, save, reload, trusted, phrase, debug
 
 
@@ -98,7 +98,6 @@ NIN       Utsusemi on/off + multi-element select
 BRD       Up to 5 party songs
 SMN       Preferred avatar
 GEO       Mostly automatic (Indi/Geo/luopan)
-
 
 COR ROLLS (automatic)
 ---------------------
@@ -124,26 +123,65 @@ Mouse wheel on panel, Settings ±1%, or drag the bottom-right corner.
 
 FILES YOU CARE ABOUT
 --------------------
-Profiles/JOB.lua     Shared job defaults (don't edit per-player chaos)
-data/settings.xml    YOUR character defaults (Job Settings, toggles, food)
-data/known_trusts.txt Trusts Domo has seen summoned
+Profiles/JOB.lua        Shared job defaults
+data/settings.xml       YOUR character defaults
+data/KnownPHs.lua       PH server IDs + NM names for NM Hunt
+data/known_trusts.txt   Trusts Domo has seen summoned
 data/trusted_players.txt  Who may use party chat commands
-Logic/Crafting/      Future craft bot — blueprint only, not live
 
 
-THAT'S IT. Click icon → Start. Go make tea.
+================================================================================
+  UTILITY TAB
 ================================================================================
 
-
-ABYSEA (Settings)
------------------
+ABYSEA
+------
 Abyssea: OFF / RED / BLUE / YELLOW   Proc mode on listed NMs only
+Chests ON/OFF                        Master auto-open (Forbidden Key)
+Blue / Red / Gold / Giant Gold       Model toggles (965 / 968 / 969 / 970)
+Chest Counter                        Session opens (click to reset)
+
+  Enabled color  → tab or approach opens (4 yalms, idle, key)
+  Disabled color → ignored while tabbing
+  Disabled + Enter on the pyxis → Domo opens that one anyway
 
 
-CLEANUP (Settings)
-------------------
-Cleanup ON/OFF          Auto-open allowed chests
-Chest colors            Blue Red Gold White Temp toggles
+ESCHA
+-----
+Chests ON/OFF     Open all Emblazoned Reliquary (target + Enter, no key)
+Chest Counter     Session opens
+
+
+NM HUNT  (no //domo start needed; Semi-Auto safe)
+-------
+NM Hunt ON/OFF    Print Targeting: Name, ID: #### on every new <t>
+Cities            Silent (no spam)
+Players           "... That's a Player. You can't fight them even if you wanted to."
+Known PH (ID)     PH selected! Engaging the PH of <NM>!  + run-in /attack
+Known NM (name)   NM TARGETED!  + run-in /attack
+Stuck             10s no closer / no damage → stop follow, warn
+
+//domo nm
+//domo nm on|off
+//domo nm ph list
+//domo nm ph add                      current <t> ID (session)
+//domo nm ph add <id> [NM Name]       paste from bg-wiki (session)
+//domo nm name list
+//domo nm name add                    current <t> name as NM (session)
+
+NM time of death (UI: NM Hunt > Show ToDs). Saved in data/known_tod.txt
+//domo tod                            list tracked ToDs, newest first
+//domo tod remove <name>              forget one (a unique part of the name works)
+//domo tod add [<name>]               mark killed now (no name = your <t>)
+//domo tod clear                      forget all
+Any known NM that dies where you can see it is recorded, whoever killed it.
+Not killed for 72 hours = removed from the list automatically.
+
+Permanent list: edit data/KnownPHs.lua
+
+
+CLEANUP
+-------
 Auto-Trash ON/OFF       Drop items in data/Trash.lua
 Drop Crystals ON/OFF    Optional trash crystals/clusters (default OFF)
 Drop Trash / Sell / Trade / Trade Go / Trade List / Trade Clear
@@ -154,7 +192,6 @@ Drop Trash / Sell / Trade / Trade Go / Trade List / Trade Clear
 //domo trade all "Pluton"
 //domo trade go | list | clear | remove "Item"
 //domo trade              (Moogle crystals or Shami seals)
-//domo cleanup            (queue sell + drop trash + chest)
 
 
 NIN BURST
@@ -162,3 +199,7 @@ NIN BURST
 Job tab Element wheel = which ninjutsu family may magic-burst.
 Auto = any valid SC element. Specific = only that family when SC allows.
 No ninjutsu spam outside a matching burst window.
+
+
+THAT'S IT. Click icon → Start. Go make tea.
+================================================================================

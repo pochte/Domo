@@ -1,6 +1,13 @@
 # Runtime / per-character data — never commit
 data/settings.xml
 **/settings/*.xml
+data/trusted_players.txt
+data/ui_pos.txt
+data/known_tod.txt
+
+# Unfinished, not ready to share
+**/[Hh]itchhiker/**
+**/notes/**
 
 # Debug dumps
 TargetLogic_Debug.txt
@@ -13,7 +20,3 @@ debug/**/*.log
 Thumbs.db
 *.swp
 *~
-data/trusted_players.txt
-data/ui_pos.txt
-data/settings.xml
-data/settings.xml

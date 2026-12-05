@@ -28,10 +28,11 @@ See **`cheatsheet.txt`** for a one-page command list and TL;DR.
 - **Food:** Auto-eat selected food; continue if empty. Combined with Job on the same tab area.
 - **Limbus (Apollyon/Temenos):** Watches unit-summary chat; on objective complete → party hold + `Next floor! <call16>`.
 - **Warp / Go Home:** Scans bags for warp items (no safe/storage/locker moves); BLM can warp party and self last.
-- **UI:** Tabs Controls / Trusts / Job / Settings; launcher icon; scale via wheel or **drag bottom-right corner**; mute BGM+SE via `/mutebgm` + `/mutese`.
+- **UI:** Tabs Controls / Trusts / Job / **Utility** / Settings; launcher icon; scale via wheel or **drag bottom-right corner**; mute BGM+SE via `/mutebgm` + `/mutese`.
 - **Crafting (light):** Record one synth → Start Craft repeats `/lastsynth` until mats fail.
-- **Abyssea:** Proc mode (Red / Blue / Yellow) on listed NMs; auto Sturdy Pyxis open with Forbidden Key; session chest counter.
+- **Abyssea:** Proc mode (Red / Blue / Yellow); Sturdy Pyxis by **model** (Blue/Red/Gold/Giant) + Forbidden Key; session counter.
 - **Escha:** Auto-open Emblazoned Reliquary (target + Enter, no key); session chest counter.
+- **NM Hunt:** `<t>` name + ID; known PH IDs auto-engage; known NM names → **NM TARGETED!**; quiet in cities.
 - **Cleanup:** Auto-trash, NPC sell queue, Moogle/Shami/Oboro-style trade queue — runs while Domo is loaded (no `//domo start` required).
 
 ---
@@ -67,6 +68,7 @@ Domo/
 │   └── Debug.lua
 └── data/                     (runtime; gitignore)
     ├── settings.xml
+    ├── KnownPHs.lua          (PH IDs + NM names for NM Hunt)
     ├── trusted_players.txt
     ├── known_trusts.txt
     └── ui_pos.txt
@@ -101,9 +103,10 @@ Or `lua load Domo` in your Windower init script.
 ### Tabs
 
 1. **Controls** — Start/Stop (one toggle), Hold, Session Stats, Go Home; character toggles (buffs, cure, rest, autotarget, mage engage, AOE); modes (role, camp/roam, nuke/WS).
-2. **Trusts** — Dismiss/summon trusts Domo has seen; leader can summon locally when solo/leader.
+2. **Trusts** — Dismiss/summon; party leader acts locally, others ask in party (`Please summon/dismiss "Name"`).
 3. **Job** — Food auto-eat + **collapsible job sections** (FFXI order). Reload Job after Moogle swaps. Display All = all headers, still one-open-at-a-time.
-4. **Settings** — Skin, radius, mute, craft record/start, trusted players, join phrase, debug.
+4. **Utility** — Abyssea / Escha / BCNM / NM Hunt; Cleanup (trash, sell, trade).
+5. **Settings** — Skin, radius, mute, craft record/start, trusted players, join phrase, debug.
 
 In-game edits **auto-save** to that character’s `data/settings.xml`. Shared `Profiles/*.lua` are not rewritten.
 
@@ -183,9 +186,23 @@ Party: type the same phrases in party chat (or use Controls buttons) so the whol
 ---
 
 
+## Utility tab
+
+**Utility** holds zone tools and cleanup (no longer buried under Settings).
+
+| Group | Contents |
+|-------|----------|
+| **Abyssea** | Proc mode + chest master toggle + **Blue / Red / Gold / Giant Gold** model toggles + counter |
+| **Escha** | Reliquary chests ON/OFF + counter |
+| **BCNM** | Orb trade assist |
+| **NM Hunt** | Target ID announce, PH list, add PH / NM name |
+| **Cleanup** | Trash / sell / trade (same as before) |
+
+---
+
 ## Abyssea
 
-Controls → zone section **Abyssea** (also under Settings where applicable).
+**Utility → Abyssea**
 
 ### Proc mode
 
@@ -199,45 +216,84 @@ Cycle **OFF → RED → BLUE → YELLOW**.
 
 ### Chests (Sturdy Pyxis)
 
+All pyxis share the name `"Sturdy Pyxis"`. Domo tells colors apart by **model ID** (from NPC update):
+
+| Model | Color | UI toggle |
+|------:|-------|-----------|
+| 965 | Blue | **Blue** |
+| 968 | Red | **Red** |
+| 969 | Gold (normal) | **Gold** |
+| 970 | Gold (giant) | **Giant Gold** |
+
 | Control | Purpose |
 |--------|---------|
-| **Chests ON/OFF** | Auto-open nearby Sturdy Pyxis (all colors share that name in-game) |
-| **Chest Counter** | Session count of opens since you entered the zone (click to reset) |
-| **Open Chest Now** | Use Forbidden Key on your **current target** (target the pyxis first) |
+| **Chests ON/OFF** | Master switch for auto-open + target-to-open |
+| **Blue / Red / Gold / Giant Gold** | Which models Domo may auto-open |
+| **Chest Counter** | Opens this Abyssea session (click to reset) |
 
-Rules:
+Behavior:
 
-- **Range:** only within **4 yalms** (final range check before the key is used — no out-of-range key spam).
-- **Idle:** must be idle (status 0) for **2 seconds** before auto-open starts.
-- **Key:** Forbidden Key required in inventory.
-- **Targeting:** real target switch (packet), then `/item "Forbidden Key" <t>`.
-- **No `//domo start` needed** — runs on the utility tick while Domo is loaded.
-- Never opens while engaged / casting / busy.
-- Toggle is **saved** across reload.
-
-Gold / blue / red pyxis are all `"Sturdy Pyxis"` in the client — Domo opens all of them the same way.
+- **Enabled model** — within **4 yalms**, idle, Forbidden Key in inv → Domo targets and keys (also when you tab onto one).
+- **Disabled model** — **ignored** while tabbing / auto-scanning.
+- **Disabled + you hit Enter** on that pyxis → Domo **opens it anyway** (manual override).
+- No `//domo start` required; toggle is **saved**.
 
 ---
 
 ## Escha
 
-Controls → zone section **Escha**.
+**Utility → Escha**
 
 | Control | Purpose |
 |--------|---------|
 | **Chests ON/OFF** | Auto-open nearby Emblazoned Reliquary |
 | **Chest Counter** | Session opens this Escha visit (click to reset) |
-| **Open Chest Now** | Open one nearby Reliquary now |
 
 Rules:
 
-- **Range:** **4 yalms**; same **2s idle** gate as Abyssea.
+- **Range:** **4 yalms**; idle gate as Abyssea.
 - **No key** — target + **Enter**. You handle loot.
+- No color split — opens all Reliquary when ON.
 - No `//domo start` required.
 
 ---
 
+## NM Hunt
+
+**Utility → NM Hunt** (or `//domo nm`). Works while Domo is **loaded** — does **not** need `//domo start`. Safe in **Semi-Auto** (direct follow + `/attack`).
+
+| Control / command | Purpose |
+|-------------------|---------|
+| **NM Hunt ON/OFF** | Every new `<t>` prints `Targeting: Name, ID: ####` |
+| Known **PH** (by server ID) | `PH selected! Engaging the PH of <NM>!` + run-in + attack |
+| Known **NM** (by exact name) | `NM TARGETED!` + run-in + attack |
+| **Player** target | Easter egg: *That's a Player. You can't fight them even if you wanted to.* |
+| **Cities** | Silent — no target spam |
+| Stuck chase | If not closing distance / dealing damage for **10s**, stop follow and warn |
+
+```text
+//domo nm                  toggle
+//domo nm on|off
+//domo nm ph list
+//domo nm ph add                    add current <t> ID (session)
+//domo nm ph add <id> [NM Name]     paste wiki ID (session)
+//domo nm name list
+//domo nm name add                  add current <t> name as NM (session)
+//domo tod                          list NM times of death (newest first)
+//domo tod remove <name>            forget one
+//domo tod add [<name>]             mark killed now (no name = your <t>)
+//domo tod clear                    forget all
+```
+
+**ToD tracker:** when a known NM dies where you can see it (your kill, your party's, or someone else's), Domo saves the time (`data/known_tod.txt`). The UI button **NM Hunt > Show ToDs** prints them all. An NM you have not killed for 72 hours drops off the list on its own.
+
+Permanent data: edit `data/KnownPHs.lua` (`Known_PHs` by ID, `Known_NMs` by name). Session adds are lost on reload unless you copy them into that file.
+
+---
+
 ## Cleanup (trash / sell / trade)
+
+**Utility → Cleanup**
 
 | Control | Purpose |
 |--------|---------|

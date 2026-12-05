@@ -219,7 +219,7 @@ combat_lock_time = nil
 combat_started = true
 pending_target_id = nil
 pending_target_time = 0
-windower.add_to_chat(2, message .. mob.name)
+windower.add_to_chat(2, message .. (Format_Mob_Name and Format_Mob_Name(mob) or mob.name))
 return true
 end
 -- Pick the next target once the locked one is truly finished: the aggro
