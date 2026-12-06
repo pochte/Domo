@@ -905,7 +905,7 @@ if command == 'gather' then
         return
     end
     if kind == 'fishing' or kind == 'fish' then
-        windower.add_to_chat(167, '[Domo] 404. Will to code this not found')
+        windower.add_to_chat(167, '[Domo] Error 404. Will to code this not found')
         return
     end
     windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming [on|off]')

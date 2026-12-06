@@ -80,6 +80,7 @@
         <job_thf_th_mode>false</job_thf_th_mode>
         <job_whm_barspell>Barblizzara</job_whm_barspell>
         <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
+        <show_mob_id>true</show_mob_id>
         <target>Locus Dire Bat</target>
     </ullona>
 </settings>
