@@ -20,3 +20,4 @@ debug/**/*.log
 Thumbs.db
 *.swp
 *~
+data/user_known.txt

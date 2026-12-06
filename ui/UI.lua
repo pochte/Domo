@@ -481,7 +481,7 @@ local ZONE_GROUPS = {
           end },
     }),
     Zone_Group('nm', 'NM Hunt', {
-        { label = 'NM Hunt: OFF', tip = 'ON: every <t> prints name + ID. Known PHs/NMs get a special chat line. No auto-run or engage — you move yourself. No //domo start needed.',
+        { label = 'NM Hunt: OFF', tip = 'ON: every <t> prints name + ID. Known PHs (data/KnownPHs.lua) also auto run-in + engage (Semi-Auto safe). No //domo start needed.',
           run = function()
               Run('nm')
           end,
@@ -489,15 +489,15 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return (settings and settings.show_mob_id) and 'NM Hunt: ON' or 'NM Hunt: OFF'
           end },
-        { label = 'PH List', tip = 'Print known placeholder IDs in chat. //domo nm ph add while targeting a mob adds it for this session.',
+        { label = 'PH List', tip = 'Print known placeholder IDs in chat. //domo nm ph add while targeting a mob: once = this session, again = saved permanently.',
           run = function()
               Run('nm ph list')
           end },
-        { label = 'Add <t> as PH', tip = 'Add current target ID to the known PH list for this session. Edit data/KnownPHs.lua to keep it permanent.',
+        { label = 'Add <t> as PH', tip = 'Add current target ID to the known PH list. Click once = this session only. Click again on the same target = saved permanently.',
           run = function()
               Run('nm ph add')
           end },
-        { label = 'Add <t> as NM', tip = 'Add current target NAME as a known NM (prints NM TARGETED! when selected). Session only unless you edit KnownPHs.lua.',
+        { label = 'Add <t> as NM', tip = 'Add current target NAME as a known NM (prints NM TARGETED! when selected). Click once = this session only. Click again on the same target = saved permanently.',
           run = function()
               Run('nm name add')
           end },
@@ -545,9 +545,15 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return (settings and settings.gather_logging) and 'Logging: ON' or 'Logging: OFF'
           end },
-        { label = 'Fishing: OFF', tip = '404. Will to code this not found',
+                { label = 'Clamming: OFF', tip = 'ON: in Bibiki Bay (or targeting a Clamming Point), auto-use Clamming Kit. Stand on a dig spot. No //domo start needed.',
+          run = function() Run('gather clamming') end,
+          active = function() return settings and settings.gather_clamming end,
+          dynamic_label = function()
+              return (settings and settings.gather_clamming) and 'Clamming: ON' or 'Clamming: OFF'
+          end },
+{ label = 'Fishing: OFF', tip = 'Error 404. Will to code this not found',
           disabled = true,
-          disabled_msg = '404. Will to code this not found',
+          disabled_msg = 'Error 404. Will to code this not found',
           run = function() end,
           active = function() return false end,
           dynamic_label = function() return 'Fishing: OFF' end },
@@ -1619,21 +1625,6 @@ local function Resolve_Job_Settings()
                 Job_Cycle('job_cor_roll2', JobSettings_Cor_Rolls and JobSettings_Cor_Rolls() or { 'Chaos' })
             end)
 
-
-        elseif j == 'PUP' then
-            local head = (Job_PUP_Head and Job_PUP_Head()) or 'Valoredge'
-            local frame = (Job_PUP_Frame and Job_PUP_Frame()) or 'Valoredge'
-            local man = (Job_PUP_Maneuver and Job_PUP_Maneuver()) or 'Melee'
-            add('Head: ' .. head, 'Automaton head (behavior). Equip in Automaton menu when pet is off. Domo uses this for maneuver defaults.', function()
-                Job_Cycle('job_pup_head', JobSettings_Pup_Heads and JobSettings_Pup_Heads() or { 'Valoredge' })
-            end)
-            add('Body: ' .. frame, 'Automaton frame (combat style). Valoredge melee/tank, Sharpshot ranged, Stormwaker magic.', function()
-                Job_Cycle('job_pup_frame', JobSettings_Pup_Frames and JobSettings_Pup_Frames() or { 'Valoredge' })
-            end)
-            add('Maneuver: ' .. man, 'Maneuver preset kept up by pup_logic (when implemented). Click to cycle Melee/Tank/Ranged/Magic/Heal/Nuke/Off.', function()
-                Job_Cycle('job_pup_maneuver', JobSettings_Pup_Maneuvers and JobSettings_Pup_Maneuvers() or { 'Melee' })
-            end)
-
         elseif j == 'SCH' then
             local cur = (Job_BLM_Element and Job_BLM_Element()) or 'Auto'
             add('Element: ' .. cur, 'Nuke/storm element.', function()
@@ -2140,7 +2131,9 @@ local function Tip_For_Hover()
         local tip = b.tip
         local text = type(tip) == 'function' and (Safe(tip) or '') or (tip or '')
 
-        if Is_Gated(b) then
+        if b.disabled then
+            -- keep tip as-is (e.g. fishing 404) — not a leader gate
+        elseif Is_Gated(b) then
             text = 'LEADER ONLY: you are not the party leader. ' .. text
         end
 

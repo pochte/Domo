@@ -275,10 +275,12 @@ Rules:
 //domo nm                  toggle
 //domo nm on|off
 //domo nm ph list
-//domo nm ph add                    add current <t> ID (session)
-//domo nm ph add <id> [NM Name]     paste wiki ID (session)
+//domo nm ph add                    add current <t> ID (1st time = session, 2nd time = saved)
+//domo nm ph add <id> [NM Name]     paste wiki ID (1st time = session, 2nd time = saved)
+//domo nm ph remove <id>            forget a PH you added
 //domo nm name list
-//domo nm name add                  add current <t> name as NM (session)
+//domo nm name add                  add current <t> name as NM (1st time = session, 2nd time = saved)
+//domo nm name remove <name>        forget an NM you added
 //domo tod                          list NM times of death (newest first)
 //domo tod remove <name>            forget one
 //domo tod add [<name>]             mark killed now (no name = your <t>)
@@ -287,7 +289,7 @@ Rules:
 
 **ToD tracker:** when a known NM dies where you can see it (your kill, your party's, or someone else's), Domo saves the time (`data/known_tod.txt`). The UI button **NM Hunt > Show ToDs** prints them all. An NM you have not killed for 72 hours drops off the list on its own.
 
-Permanent data: edit `data/KnownPHs.lua` (`Known_PHs` by ID, `Known_NMs` by name). Session adds are lost on reload unless you copy them into that file.
+Built-in data: `data/KnownPHs.lua` (`Known_PHs` by ID, `Known_NMs` by name). NMs/PHs you add in-game are session-only the first time; adding the same one again saves it to `data/user_known.txt`, which is loaded on every start (that file is per-player and gitignored).
 
 ---
 

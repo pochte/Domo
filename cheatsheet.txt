@@ -164,10 +164,13 @@ Stuck             10s no closer / no damage → stop follow, warn
 //domo nm
 //domo nm on|off
 //domo nm ph list
-//domo nm ph add                      current <t> ID (session)
-//domo nm ph add <id> [NM Name]       paste from bg-wiki (session)
+//domo nm ph add                      current <t> ID: 1st time session, 2nd time saved
+//domo nm ph add <id> [NM Name]       paste from bg-wiki: 1st time session, 2nd time saved
+//domo nm ph remove <id>              forget one you added
 //domo nm name list
-//domo nm name add                    current <t> name as NM (session)
+//domo nm name add                    current <t> name as NM: 1st time session, 2nd time saved
+//domo nm name remove <name>          forget one you added
+Saved additions live in data/user_known.txt (data/KnownPHs.lua is never edited).
 
 NM time of death (UI: NM Hunt > Show ToDs). Saved in data/known_tod.txt
 //domo tod                            list tracked ToDs, newest first

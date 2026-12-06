@@ -59,11 +59,6 @@ if profile == 'SMN' and not loaded_job_logic.SMN then
 dofile(windower.addon_path .. 'Logic/Jobs/smn_logic.lua')
 loaded_job_logic.SMN = true
 end
--- PUP automaton logic (stub until pet control is designed)
-if profile == 'PUP' and not loaded_job_logic.PUP then
-dofile(windower.addon_path .. 'Logic/Jobs/pup_logic.lua')
-loaded_job_logic.PUP = true
-end
 -- Mage jobs: healing/buff logic + resting
 if MAGE_LOGIC_JOBS[profile] and not loaded_job_logic.MAGE then
 dofile(windower.addon_path .. 'Logic/Jobs/HealBuffLogic.lua')
@@ -99,7 +94,7 @@ only_unclaimed = true,
 -- ADDON
 _addon.name = 'Domo'
 _addon.author = 'Ulli'
-_addon.version = '0.9'
+_addon.version = '1.0'
 _addon.commands = {'Domo'}
 -- GLOBAL STATE
 Start_Engine = false
@@ -353,13 +348,16 @@ job_cor_light_shot = true,
 job_nin_utsusemi = true,
 job_nin_elements = '',
 job_brd_songs = "Honor March,Knight's Minne V,Valor Minuet V,Mage's Ballad III",
-job_pup_head = 'Valoredge',
-job_pup_frame = 'Valoredge',
-job_pup_maneuver = 'Melee',
 mage_engage = false,  -- nukers: engage + TP weaponskills
 aoe_mode = false,     -- AOE nukes + AOE weaponskills
 show_mob_id = false,  -- NM Hunt: announce target name + ID on <t> change (no start needed)
+pharmacy_mode = false,
+gather_mining = false,
+gather_logging = false,
+gather_harvesting = false,
+gather_clamming = false,
 }
+
 settings = config.load(defaults)
 
 -- Persist character settings after any in-game edit so they become this
@@ -396,6 +394,8 @@ dofile(windower.addon_path .. 'Logic/Bcnm/BcnmLogic.lua')
 dofile(windower.addon_path .. 'Logic/Jobs/JobSettings.lua')
 dofile(windower.addon_path .. 'Logic/Targeting/TargetLogic.lua')
 pcall(dofile, windower.addon_path .. 'data/KnownPHs.lua')
+-- NMs/PHs you add in-game: 1st add = session, 2nd add = saved (data/user_known.txt).
+pcall(dofile, windower.addon_path .. 'Logic/Targeting/UserKnown.lua')
 -- NM time-of-death tracker (//domo tod). Own file, loaded safely.
 pcall(dofile, windower.addon_path .. 'Logic/Targeting/TodTracker.lua')
 if Start_NM_Hunt_Monitor then Start_NM_Hunt_Monitor() end
@@ -644,8 +644,8 @@ print('//domo semiauto   (you pick targets, walk and engage; Domo fights once yo
 print('//domo follower [player|<t>]   (no name: party leader, then whoever invited you, then your target)')
 print('//domo autotarget on/off')
 print('//domo nm on/off          (NM Hunt: name+ID on target; known PHs auto-engage)')
-print('//domo nm ph list|add     (list known PHs / add current <t> for this session)')
-print('//domo nm name list|add   (list known NM names / add current <t> name)')
+print('//domo nm ph list|add|remove     (add current <t> or <id>: once = session, again = saved)')
+print('//domo nm name list|add|remove   (add current <t> name: once = session, again = saved)')
 print('//domo tod                 (NM times of death; //domo tod remove <name> | add [<name>] | clear)')
 print('//domo target <name>')
 print('//domo fight')
@@ -794,13 +794,17 @@ if command == 'nm' or command == 'showid' or command == 'nmhunt' then
             local id_arg = tonumber(args[4])
             if id_arg then
                 local nm_name = table.concat(raw_args, ' ', 5):gsub('^%s*(.-)%s*$', '%1')
-                Known_PHs[id_arg] = {
-                    nm = (nm_name ~= '' and nm_name) or (Known_PHs[id_arg] and Known_PHs[id_arg].nm) or 'PH',
-                    note = 'added in-game',
-                }
+                local nm_use = (nm_name ~= '' and nm_name) or (Known_PHs[id_arg] and Known_PHs[id_arg].nm) or 'PH'
+                local result = User_Known_Add_PH and User_Known_Add_PH(id_arg, nm_use)
+                if result then
+                    User_Known_Report('PH', string.format('%s (ID %d)', nm_use, id_arg), result)
+                    return
+                end
+                -- UserKnown.lua missing: old session-only behaviour.
+                Known_PHs[id_arg] = { nm = nm_use, note = 'added in-game' }
                 windower.add_to_chat(3, string.format(
-                    '[Domo] PH added for this session: %s ID %d (edit data/KnownPHs.lua to keep it permanent)',
-                    Known_PHs[id_arg].nm,
+                    '[Domo] PH added for this session: %s ID %d (UserKnown.lua is missing, so it cannot be saved)',
+                    nm_use,
                     id_arg
                 ))
                 return
@@ -810,18 +814,35 @@ if command == 'nm' or command == 'showid' or command == 'nmhunt' then
                 windower.add_to_chat(167, '[Domo] Usage: //domo nm ph add <id> [NM Name]  or target a mob and //domo nm ph add')
                 return
             end
+            local result = User_Known_Add_PH and User_Known_Add_PH(t.id, t.name or 'PH')
+            if result then
+                User_Known_Report('PH', string.format('%s (ID %d)', tostring(t.name), t.id), result)
+                return
+            end
+            -- UserKnown.lua missing: old session-only behaviour.
             Known_PHs[t.id] = Known_PHs[t.id] or {
                 nm = t.name or 'PH',
                 note = 'added in-game',
             }
             windower.add_to_chat(3, string.format(
-                '[Domo] PH added for this session: %s ID %d (edit data/KnownPHs.lua to keep it permanent)',
+                '[Domo] PH added for this session: %s ID %d (UserKnown.lua is missing, so it cannot be saved)',
                 tostring(t.name),
                 t.id
             ))
             return
         end
-        windower.add_to_chat(2, '[Domo] //domo nm ph list | //domo nm ph add [<id> [NM Name]]')
+        if act == 'remove' or act == 'del' or act == 'delete' then
+            local id, why = User_Known_Remove_PH and User_Known_Remove_PH(args[4])
+            if id then
+                windower.add_to_chat(3, string.format('[Domo] PH removed: %s (ID %d)', tostring(why), id))
+            elseif why == 'builtin' then
+                windower.add_to_chat(207, '[Domo] That PH is built into data/KnownPHs.lua - edit that file to remove it.')
+            else
+                windower.add_to_chat(167, '[Domo] Usage: //domo nm ph remove <id>  (only PHs you added can be removed)')
+            end
+            return
+        end
+        windower.add_to_chat(2, '[Domo] //domo nm ph list | add [<id> [NM Name]] | remove <id>')
         return
     end
     -- Known NM names → "NM TARGETED!" when selected (no reliable ID gauge).
@@ -852,14 +873,32 @@ if command == 'nm' or command == 'showid' or command == 'nmhunt' then
                 return
             end
             Known_NMs = Known_NMs or {}
+            local result = User_Known_Add_NM and User_Known_Add_NM(t.name)
+            if result then
+                User_Known_Report('NM', '"' .. t.name .. '"', result)
+                return
+            end
+            -- UserKnown.lua missing: old session-only behaviour.
             Known_NMs[t.name] = Known_NMs[t.name] or { note = 'added in-game' }
             windower.add_to_chat(3, string.format(
-                '[Domo] NM name added for this session: "%s" (edit data/KnownPHs.lua to keep it permanent)',
+                '[Domo] NM name added for this session: "%s" (UserKnown.lua is missing, so it cannot be saved)',
                 t.name
             ))
             return
         end
-        windower.add_to_chat(2, '[Domo] //domo nm name list | //domo nm name add')
+        if act == 'remove' or act == 'del' or act == 'delete' then
+            local wanted = table.concat(raw_args or args, ' ', 4)
+            local removed, why = User_Known_Remove_NM and User_Known_Remove_NM(wanted)
+            if removed then
+                windower.add_to_chat(3, '[Domo] NM removed: "' .. removed .. '"')
+            elseif why == 'builtin' then
+                windower.add_to_chat(207, '[Domo] That NM is built into data/KnownPHs.lua - edit that file to remove it.')
+            else
+                windower.add_to_chat(167, '[Domo] No NM you added matches "' .. wanted .. '". //domo nm name list shows them.')
+            end
+            return
+        end
+        windower.add_to_chat(2, '[Domo] //domo nm name list | add | remove <name>')
         return
     end
     if sub == 'on' or sub == '1' or sub == 'true' then
@@ -900,11 +939,17 @@ if command == 'gather' then
         else Gather_Toggle('harvesting') end
         return
     end
+    if kind == 'clamming' or kind == 'clam' then
+        if a == 'on' then Gather_Set('clamming', true)
+        elseif a == 'off' then Gather_Set('clamming', false)
+        else Gather_Toggle('clamming') end
+        return
+    end
     if kind == 'fishing' or kind == 'fish' then
         windower.add_to_chat(167, '[Domo] 404. Will to code this not found')
         return
     end
-    windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting [on|off]')
+    windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming [on|off]')
     return
 end
 
@@ -1945,7 +1990,6 @@ if not Domo_Utility_Ticks_Started then
             if Trust_Manual_Tick then pcall(Trust_Manual_Tick) end
             if Nin_Tick_Utsusemi then pcall(Nin_Tick_Utsusemi) end
             if Mnk_Tick then pcall(Mnk_Tick) end
-            if Pup_Tick then pcall(Pup_Tick) end
             if Pharmacy_Tick then pcall(Pharmacy_Tick) end
             if Gather_Tick then pcall(Gather_Tick) end
             coroutine.sleep(1.2)
