@@ -59,6 +59,11 @@ if profile == 'SMN' and not loaded_job_logic.SMN then
 dofile(windower.addon_path .. 'Logic/Jobs/smn_logic.lua')
 loaded_job_logic.SMN = true
 end
+-- PUP automaton logic (stub until pet control is designed)
+if profile == 'PUP' and not loaded_job_logic.PUP then
+dofile(windower.addon_path .. 'Logic/Jobs/pup_logic.lua')
+loaded_job_logic.PUP = true
+end
 -- Mage jobs: healing/buff logic + resting
 if MAGE_LOGIC_JOBS[profile] and not loaded_job_logic.MAGE then
 dofile(windower.addon_path .. 'Logic/Jobs/HealBuffLogic.lua')
@@ -348,18 +353,13 @@ job_cor_light_shot = true,
 job_nin_utsusemi = true,
 job_nin_elements = '',
 job_brd_songs = "Honor March,Knight's Minne V,Valor Minuet V,Mage's Ballad III",
+job_pup_head = 'Valoredge',
+job_pup_frame = 'Valoredge',
+job_pup_maneuver = 'Melee',
 mage_engage = false,  -- nukers: engage + TP weaponskills
 aoe_mode = false,     -- AOE nukes + AOE weaponskills
 show_mob_id = false,  -- NM Hunt: announce target name + ID on <t> change (no start needed)
-pharmacy_mode = false,
-gather_mining = false,
-gather_logging = false,
-gather_harvesting = false,
-gather_clamming = false,
-gather_fishing = false,
-medic_mode = false,
 }
-
 settings = config.load(defaults)
 
 -- Persist character settings after any in-game edit so they become this
@@ -900,38 +900,14 @@ if command == 'gather' then
         else Gather_Toggle('harvesting') end
         return
     end
-    if kind == 'clamming' or kind == 'clam' then
-        if a == 'on' then Gather_Set('clamming', true)
-        elseif a == 'off' then Gather_Set('clamming', false)
-        else Gather_Toggle('clamming') end
-        return
-    end
     if kind == 'fishing' or kind == 'fish' then
-        if a == 'on' then Gather_Set('fishing', true)
-        elseif a == 'off' then Gather_Set('fishing', false)
-        else Gather_Toggle('fishing') end
+        windower.add_to_chat(167, '[Domo] 404. Will to code this not found')
         return
     end
-    windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming|fishing [on|off]')
+    windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting [on|off]')
     return
 end
 
-
-if command == 'medic' then
-    local a = args[2] and string.lower(tostring(args[2])) or ''
-    if not Medic_Toggle and not Medic_Set then
-        windower.add_to_chat(167, '[Domo] Medic not loaded (PharmacyLogic.lua missing?)')
-        return
-    end
-    if a == 'on' or a == '1' or a == 'true' then
-        Medic_Set(true)
-    elseif a == 'off' or a == '0' or a == 'false' then
-        Medic_Set(false)
-    else
-        Medic_Toggle()
-    end
-    return
-end
 if command == 'pharmacy' or command == 'pharm' then
     if not Pharmacy_Toggle and not Pharmacy_Set then
         windower.add_to_chat(167, '[Domo] Pharmacy not loaded (Logic/Jobs/PharmacyLogic.lua missing?)')
@@ -1969,6 +1945,7 @@ if not Domo_Utility_Ticks_Started then
             if Trust_Manual_Tick then pcall(Trust_Manual_Tick) end
             if Nin_Tick_Utsusemi then pcall(Nin_Tick_Utsusemi) end
             if Mnk_Tick then pcall(Mnk_Tick) end
+            if Pup_Tick then pcall(Pup_Tick) end
             if Pharmacy_Tick then pcall(Pharmacy_Tick) end
             if Gather_Tick then pcall(Gather_Tick) end
             coroutine.sleep(1.2)

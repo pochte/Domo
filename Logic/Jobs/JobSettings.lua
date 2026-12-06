@@ -75,6 +75,66 @@ local function Silent_Save()
     end
 end
 
+-- PUP automaton role wheel (Job Settings)
+-- Head / Frame names match in-game Automaton equipment.
+-- Maneuver presets are Domo labels → three elements kept up by pup_logic later.
+local PUP_HEADS = {
+    'Harlequin', 'Valoredge', 'Sharpshot', 'Stormwaker', 'Soulsoother', 'Spiritreaver',
+}
+local PUP_FRAMES = {
+    'Harlequin', 'Valoredge', 'Sharpshot', 'Stormwaker',
+}
+-- Named maneuver sets (max 3 maneuvers). Order is preference for upkeep.
+local PUP_MANEUVER_PRESETS = {
+    'Melee',   -- Fire / Light / Wind
+    'Tank',    -- Fire / Light / Earth
+    'Ranged',  -- Fire / Fire / Light
+    'Magic',   -- Ice / Light / Dark
+    'Heal',    -- Light / Light / Dark
+    'Nuke',    -- Ice / Dark / Dark
+    'Off',     -- do not auto-maneuver
+}
+
+local PUP_MANEUVER_ELEMENTS = {
+    Melee  = { 'Fire', 'Light', 'Wind' },
+    Tank   = { 'Fire', 'Light', 'Earth' },
+    Ranged = { 'Fire', 'Fire', 'Light' },
+    Magic  = { 'Ice', 'Light', 'Dark' },
+    Heal   = { 'Light', 'Light', 'Dark' },
+    Nuke   = { 'Ice', 'Dark', 'Dark' },
+    Off    = {},
+}
+
+function JobSettings_Pup_Heads() return PUP_HEADS end
+function JobSettings_Pup_Frames() return PUP_FRAMES end
+function JobSettings_Pup_Maneuvers() return PUP_MANEUVER_PRESETS end
+
+function Job_PUP_Head()
+    local v = S() and S().job_pup_head
+    if not v or v == '' then return 'Valoredge' end
+    return v
+end
+
+function Job_PUP_Frame()
+    local v = S() and S().job_pup_frame
+    if not v or v == '' then return 'Valoredge' end
+    return v
+end
+
+function Job_PUP_Maneuver()
+    local v = S() and S().job_pup_maneuver
+    if not v or v == '' then return 'Melee' end
+    return v
+end
+
+-- Elements list for the current maneuver preset (for pup_logic).
+function Job_PUP_Maneuver_Elements()
+    local name = Job_PUP_Maneuver()
+    return PUP_MANEUVER_ELEMENTS[name] or PUP_MANEUVER_ELEMENTS.Melee
+end
+
+
+
 function Job_Cycle(field, list)
     if not S() or type(list) ~= 'table' or #list == 0 then
         return nil

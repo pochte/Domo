@@ -516,12 +516,6 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return (settings and settings.pharmacy_mode) and 'Pharmacy: ON' or 'Pharmacy: OFF'
           end },
-        { label = 'Medic: OFF', tip = 'ON: if WHM/SCH main or sub — clear your debuffs first (Pharmacy rules), then cast na-spells/Erase on targeted party members. No //domo start needed.',
-          run = function() Run('medic') end,
-          active = function() return settings and settings.medic_mode end,
-          dynamic_label = function()
-              return (settings and settings.medic_mode) and 'Medic: ON' or 'Medic: OFF'
-          end },
         { label = 'Sneak', tip = 'Sneak now: Monomi: Ichi / Sneak → Spectral Jig → Sneak Oil.',
           run = function()
               Run('sneak')
@@ -532,7 +526,7 @@ local ZONE_GROUPS = {
           end },
     }),
 
-    Zone_Group('gather', 'Gather & Craft', {
+    Zone_Group('gather', 'Gather Mode', {
         { label = 'Mining: OFF', tip = 'ON: when targeting a Mining/Excavation Point, auto-use Pickaxe (inventory). No //domo start needed.',
           run = function() Run('gather mining') end,
           active = function() return settings and settings.gather_mining end,
@@ -551,18 +545,12 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return (settings and settings.gather_logging) and 'Logging: ON' or 'Logging: OFF'
           end },
-                { label = 'Clamming: OFF', tip = 'ON: in Bibiki Bay (or targeting a Clamming Point), auto-use Clamming Kit. Stand on a dig spot. No //domo start needed.',
-          run = function() Run('gather clamming') end,
-          active = function() return settings and settings.gather_clamming end,
-          dynamic_label = function()
-              return (settings and settings.gather_clamming) and 'Clamming: ON' or 'Clamming: OFF'
-          end },
-{ label = 'Fishing: OFF', tip = 'ON: cast /fish when idle (you play the minigame). Enable while standing at water. No //domo start needed.',
-          run = function() Run('gather fishing') end,
-          active = function() return settings and settings.gather_fishing end,
-          dynamic_label = function()
-              return (settings and settings.gather_fishing) and 'Fishing: ON' or 'Fishing: OFF'
-          end },
+        { label = 'Fishing: OFF', tip = '404. Will to code this not found',
+          disabled = true,
+          disabled_msg = '404. Will to code this not found',
+          run = function() end,
+          active = function() return false end,
+          dynamic_label = function() return 'Fishing: OFF' end },
     }),
 
 
@@ -697,7 +685,16 @@ local SECTIONS = {
             { label = 'Save Settings', cmd = 'save', tip = "Save this character's settings." },
         },
     },
-    
+    {
+        tab = 5,
+        title = 'SETTINGS: Crafting',
+        buttons = {
+            { label = 'Craft Record', tip = 'Record the next manual synthesis as the recipe to repeat.',
+              run = function() if Craft_Record_Toggle then Craft_Record_Toggle() end end },
+            { label = 'Start Craft', tip = 'Repeat the recorded recipe until materials run out or you stop.',
+              run = function() if Craft_Start_Toggle then Craft_Start_Toggle() end end },
+        },
+    },
     {
         tab = 5,
         title = 'SETTINGS: Audio',
@@ -1622,6 +1619,21 @@ local function Resolve_Job_Settings()
                 Job_Cycle('job_cor_roll2', JobSettings_Cor_Rolls and JobSettings_Cor_Rolls() or { 'Chaos' })
             end)
 
+
+        elseif j == 'PUP' then
+            local head = (Job_PUP_Head and Job_PUP_Head()) or 'Valoredge'
+            local frame = (Job_PUP_Frame and Job_PUP_Frame()) or 'Valoredge'
+            local man = (Job_PUP_Maneuver and Job_PUP_Maneuver()) or 'Melee'
+            add('Head: ' .. head, 'Automaton head (behavior). Equip in Automaton menu when pet is off. Domo uses this for maneuver defaults.', function()
+                Job_Cycle('job_pup_head', JobSettings_Pup_Heads and JobSettings_Pup_Heads() or { 'Valoredge' })
+            end)
+            add('Body: ' .. frame, 'Automaton frame (combat style). Valoredge melee/tank, Sharpshot ranged, Stormwaker magic.', function()
+                Job_Cycle('job_pup_frame', JobSettings_Pup_Frames and JobSettings_Pup_Frames() or { 'Valoredge' })
+            end)
+            add('Maneuver: ' .. man, 'Maneuver preset kept up by pup_logic (when implemented). Click to cycle Melee/Tank/Ranged/Magic/Heal/Nuke/Off.', function()
+                Job_Cycle('job_pup_maneuver', JobSettings_Pup_Maneuvers and JobSettings_Pup_Maneuvers() or { 'Melee' })
+            end)
+
         elseif j == 'SCH' then
             local cur = (Job_BLM_Element and Job_BLM_Element()) or 'Auto'
             add('Element: ' .. cur, 'Nuke/storm element.', function()
@@ -2128,9 +2140,7 @@ local function Tip_For_Hover()
         local tip = b.tip
         local text = type(tip) == 'function' and (Safe(tip) or '') or (tip or '')
 
-        if b.disabled then
-            -- keep tip as-is (e.g. fishing 404) — not a leader gate
-        elseif Is_Gated(b) then
+        if Is_Gated(b) then
             text = 'LEADER ONLY: you are not the party leader. ' .. text
         end
 
