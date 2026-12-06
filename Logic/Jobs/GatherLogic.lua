@@ -5,6 +5,7 @@
 local last_use_at = 0
 local USE_COOLDOWN = 4.0
 local CLAM_COOLDOWN = 5.0
+local FISH_COOLDOWN = 8.0
 
 -- Point names (English client). Expand as needed.
 local POINTS = {
@@ -119,11 +120,14 @@ local function Mode_On(kind)
     if kind == 'clamming' then
         return settings.gather_clamming and true or false
     end
+    if kind == 'fishing' then
+        return settings.gather_fishing and true or false
+    end
     return false
 end
 
 function Gather_Any_On()
-    return Mode_On('mining') or Mode_On('logging') or Mode_On('harvesting') or Mode_On('clamming')
+    return Mode_On('mining') or Mode_On('logging') or Mode_On('harvesting') or Mode_On('clamming') or Mode_On('fishing')
 end
 
 function Gather_Set(kind, on)
@@ -138,6 +142,8 @@ function Gather_Set(kind, on)
         settings.gather_harvesting = on and true or false
     elseif kind == 'clamming' then
         settings.gather_clamming = on and true or false
+    elseif kind == 'fishing' then
+        settings.gather_fishing = on and true or false
     else
         return
     end
@@ -171,6 +177,18 @@ function Gather_Tick()
     local player = windower.ffxi.get_player()
     if not player or (player.vitals and player.vitals.hp or 0) <= 0 then
         return
+    end
+
+    -- Fishing: only casts the rod (/fish). Player plays the minigame.
+    if Mode_On('fishing') and now - last_use_at >= FISH_COOLDOWN then
+        local player = windower.ffxi.get_player()
+        if player and player.status == 0 then
+            -- Status 0 = idle; do not recast while already fishing/animating if status changes
+            windower.send_command('input /fish')
+            isBusy = math.max(isBusy or 0, 2)
+            last_use_at = now
+            return
+        end
     end
 
     -- Clamming: Bibiki Bay + Clamming Kit. Use on <me> (stand on a dig spot).

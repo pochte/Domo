@@ -6,6 +6,7 @@
 -- *items* so they can clear it and save a consumable. Spells/waltzes still fire ASAP.
 
 Pharmacy_Mode = Pharmacy_Mode or false
+Medic_Mode = Medic_Mode or false  -- WHM/SCH: self first, then party members
 
 local HEALER_ITEM_WAIT = 3.0
 local ACTION_COOLDOWN = 1.8
@@ -404,9 +405,71 @@ function Pharmacy_Set(on)
     Say('Pharmacy Mode: ' .. (Pharmacy_Mode and 'ON' or 'OFF'))
 end
 
+
 function Pharmacy_Toggle()
     Pharmacy_Set(not Pharmacy_On())
 end
+
+function Medic_On()
+    return (settings and settings.medic_mode) or Medic_Mode
+end
+
+function Medic_Set(on)
+    Medic_Mode = on and true or false
+    if settings then
+        settings.medic_mode = Medic_Mode
+    end
+    if Domo_Save_Player_Settings then
+        pcall(Domo_Save_Player_Settings, true)
+    end
+    Say('Medic Mode: ' .. (Medic_Mode and 'ON' or 'OFF')
+        .. ' (WHM/SCH self first, then party)')
+end
+
+function Medic_Toggle()
+    Medic_Set(not Medic_On())
+end
+
+local function Self_Is_Status_Healer()
+    local me = Player and Player() or windower.ffxi.get_player()
+    if not me then return false end
+    return me.main_job == 'WHM' or me.main_job == 'SCH'
+        or me.sub_job == 'WHM' or me.sub_job == 'SCH'
+end
+
+-- Party member names within 20 yalms (not self). Buffs on others are not fully
+-- readable; Medic casts the matching na-spell when YOU still see the debuff
+-- category after self is clean — for party we cast Erase/Poisona etc. only when
+-- target is a party member and we use a simple rotation only if Medic targets
+-- are selected. Better approach: if target is party member with known issue,
+-- cleanse target. For auto party: cycle party and try spells that are safe.
+
+local function Party_Members_In_Range(max_dist)
+    local out = {}
+    local me = windower.ffxi.get_player()
+    local party = windower.ffxi.get_party()
+    if not me or not party then return out end
+    local my_mob = windower.ffxi.get_mob_by_id(me.id)
+    for _, key in ipairs({'p0','p1','p2','p3','p4','p5'}) do
+        local m = party[key]
+        if m and m.name and m.mob and m.mob.id and m.mob.id ~= me.id then
+            if m.hp and m.hp > 0 then
+                local dist = 999
+                if my_mob and m.mob.x and my_mob.x then
+                    local dx = m.mob.x - my_mob.x
+                    local dy = m.mob.y - my_mob.y
+                    local dz = (m.mob.z or 0) - (my_mob.z or 0)
+                    dist = math.sqrt(dx*dx + dy*dy + dz*dz)
+                end
+                if dist <= (max_dist or 20) then
+                    out[#out+1] = { name = m.name, mob = m.mob, dist = dist }
+                end
+            end
+        end
+    end
+    return out
+end
+
 
 function Pharmacy_Tick()
     if not Pharmacy_On() then
@@ -467,4 +530,37 @@ function Pharmacy_Tick()
             end
         end
     end
+
+    -- Medic Mode (WHM/SCH main or sub): after self is clear, cleanse targeted party member.
+    if Medic_On() and Self_Is_Status_Healer() and not Busy() then
+        local t = windower.ffxi.get_mob_by_target('t')
+        local me = windower.ffxi.get_player()
+        if t and me and t.id ~= me.id and t.name then
+            local in_party = false
+            for _, pm in ipairs(Party_Members_In_Range(21)) do
+                if pm.name == t.name or (pm.mob and pm.mob.id == t.id) then
+                    in_party = true
+                    break
+                end
+            end
+            if in_party then
+                -- Prefer Erase as broad party cleanse, then specific na-spells if known
+                local party_spells = {
+                    'Erase', 'Poisona', 'Paralyna', 'Blindna', 'Silena',
+                    'Viruna', 'Stona', 'Cursna',
+                }
+                for _, spell in ipairs(party_spells) do
+                    if Can_Self_Spell(spell) then
+                        local prefix = '/ma'
+                        windower.send_command('input ' .. prefix .. ' "' .. spell .. '" <t>')
+                        isBusy = math.max(isBusy or 0, 2)
+                        last_action_at = os.clock()
+                        Say('Medic: ' .. spell .. ' → ' .. tostring(t.name))
+                        return
+                    end
+                end
+            end
+        end
+    end
+
 end

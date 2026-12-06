@@ -373,7 +373,14 @@ end
 
 local function NM_Hunt_Stop_Follow()
     pcall(function()
+        windower.ffxi.follow() -- clear native auto-follow
+    end)
+    pcall(function()
         windower.ffxi.follow(0)
+    end)
+    -- Kill residual run from follow toward a now-dead mob
+    pcall(function()
+        windower.send_command('setkey numpad8 down; wait 0.05; setkey numpad8 up')
     end)
 end
 
@@ -506,8 +513,23 @@ local function NM_Hunt_Tick()
     local id = t and t.id or nil
 
     if id == nm_hunt_last_id then
+        -- Dead / despawned chase target → stop running immediately
+        local dead = (not t or not id or (type(t.hpp) == 'number' and t.hpp <= 0))
+        if dead and nm_hunt_engage_id then
+            NM_Hunt_Stop_Follow()
+            NM_Hunt_Clear_Chase()
+            nm_hunt_engage_id = nil
+            return
+        end
         if id and t and NM_Hunt_Should_Chase(t) then
             local player = windower.ffxi.get_player()
+            -- Also stop if we were chasing this id and it just died while still targeted
+            if type(t.hpp) == 'number' and t.hpp <= 0 then
+                NM_Hunt_Stop_Follow()
+                NM_Hunt_Clear_Chase()
+                nm_hunt_engage_id = nil
+                return
+            end
             if player and player.status ~= 1 and nm_hunt_engage_id == id then
                 local dist = NM_Hunt_Dist(t)
                 if dist > 2.5 and t.index and windower.ffxi.follow then
@@ -518,12 +540,20 @@ local function NM_Hunt_Tick()
                 end
             end
             NM_Hunt_Check_Stuck(t)
+        elseif nm_hunt_engage_id then
+            -- Lost valid chase target
+            NM_Hunt_Stop_Follow()
+            NM_Hunt_Clear_Chase()
+            nm_hunt_engage_id = nil
         end
         return
     end
 
     nm_hunt_last_id = id
     if id ~= nm_hunt_engage_id then
+        if nm_hunt_engage_id then
+            NM_Hunt_Stop_Follow()
+        end
         nm_hunt_engage_id = nil
         nm_hunt_special_announced = nil
         NM_Hunt_Clear_Chase()
@@ -546,7 +576,16 @@ local function NM_Hunt_Tick()
         return
     end
 
-    windower.add_to_chat(2, string.format('[Domo] Targeting: %s, ID: %d', t.name, t.id))
+    -- Known PH/NM: only the special line (PH selected / NM TARGETED!), not the plain Targeting line.
+    local special = false
+    if Is_Known_PH and Is_Known_PH(t.id) then
+        special = true
+    elseif Is_Known_NM_Name and Is_Known_NM_Name(t.name) then
+        special = true
+    end
+    if not special then
+        windower.add_to_chat(2, string.format('[Domo] Targeting: %s, ID: %d', t.name, t.id))
+    end
     NM_Hunt_Handle_Special(t)
 end
 

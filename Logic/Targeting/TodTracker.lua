@@ -28,14 +28,9 @@ local function Tod_Chat(color, msg)
     windower.add_to_chat(color, '[Domo] ' .. msg)
 end
 
-local tod_save_warned = false
 local function Tod_Save()
     local ok, f = pcall(io.open, TOD_FILE, 'w')
     if not ok or not f then
-        if not tod_save_warned then
-            tod_save_warned = true
-            Tod_Chat(167, "Couldn't write data/known_tod.txt - ToDs will be lost on reload.")
-        end
         return false
     end
     f:write('# NM time of death (epoch|name). Entries older than 72h are dropped.\n')
@@ -229,24 +224,6 @@ function Tod_Command(args)
     end
 end
 
--- One place that records a known NM's death. Both detection routes below call
--- it, so a kill seen by both is only recorded and announced once.
-local tod_noted = {}   -- mob id -> os.clock() of the last time it was recorded
-local function Tod_Note_Death(mob_id, name, someone_else)
-    local now = os.clock()
-    if mob_id and tod_noted[mob_id] and now - tod_noted[mob_id] < 120 then
-        return
-    end
-    if mob_id then
-        tod_noted[mob_id] = now
-    end
-    if Tod_Record(name) then
-        Tod_Chat(3, 'ToD recorded: ' .. name
-            .. (someone_else and ' (someone else killed it)' or '')
-            .. '  (//domo tod to see all)')
-    end
-end
-
 -- Kill detection. Message 6 = "<actor> defeats <target>", 20 = "<target> falls to
 -- the ground". Every known NM (Known_NMs names) that dies where you can see it
 -- is recorded, whoever killed it: the time of death is what matters for the
@@ -259,12 +236,16 @@ local function Tod_On_Action_Message(actor_id, target_id, actor_index, target_in
     if not mob or not mob.name or mob.name == '' then
         return
     end
-    if mob.spawn_type and mob.spawn_type ~= 16 then
+    -- Prefer known NM names from Known_NMs / KnownPHs.nm labels.
+    local known = (Is_Known_NM_Name and Is_Known_NM_Name(mob.name))
+    if not known and Known_PH_Info and target_id then
+        -- If a listed PH dies, still not the NM — only record true NM names.
+        known = false
+    end
+    if not known then
         return
     end
-    if not (Is_Known_NM_Name and Is_Known_NM_Name(mob.name)) then
-        return
-    end
+    -- spawn_type 16 = mob; some NMs report oddly — do not hard-require it.
     local me = windower.ffxi.get_player()
     local mine = (me and actor_id == me.id)
         or (combat_locked_target_id and combat_locked_target_id == target_id)
@@ -279,32 +260,10 @@ local function Tod_On_Action_Message(actor_id, target_id, actor_index, target_in
             mine = okpet and pet and true or false
         end
     end
-    Tod_Note_Death(target_id, mob.name, not mine)
-end
-
--- Second detection route that does not depend on any chat/packet message:
--- watch the known NMs around you and record the moment one goes from alive to
--- dead. Only an NM that was seen alive counts, so walking up to an old corpse
--- records nothing, and an NM that merely leaves your view is ignored.
-local tod_alive = {}   -- mob id -> name, for known NMs seen alive
-function Tod_Poll()
-    if not Known_NMs then
-        return
-    end
-    local array = windower.ffxi.get_mob_array()
-    if not array then
-        return
-    end
-    for _, mob in pairs(array) do
-        if mob and mob.id and mob.name and mob.spawn_type == 16 and Known_NMs[mob.name] then
-            local dead = mob.hpp == 0 or mob.status == 2 or mob.status == 3
-            if not dead then
-                tod_alive[mob.id] = mob.name
-            elseif tod_alive[mob.id] then
-                tod_alive[mob.id] = nil
-                Tod_Note_Death(mob.id, mob.name, false)
-            end
-        end
+    if Tod_Record(mob.name) then
+        Tod_Chat(3, 'ToD recorded: ' .. mob.name
+            .. (mine and '' or ' (someone else killed it)')
+            .. '  (//domo tod to see all)')
     end
 end
 
@@ -313,9 +272,6 @@ if not tod_events_registered then
     windower.register_event('action message', function(...)
         pcall(Tod_On_Action_Message, ...)
     end)
-    windower.register_event('zone change', function()
-        tod_alive = {}
-    end)
     -- Keep the file tidy even if you never open the list.
     coroutine.schedule(function()
         while true do
@@ -323,12 +279,6 @@ if not tod_events_registered then
             pcall(Tod_Prune)
         end
     end, 1)
-    coroutine.schedule(function()
-        while true do
-            pcall(Tod_Poll)
-            coroutine.sleep(1)
-        end
-    end, 2)
 end
 
 Tod_Load()

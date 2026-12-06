@@ -516,6 +516,12 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return (settings and settings.pharmacy_mode) and 'Pharmacy: ON' or 'Pharmacy: OFF'
           end },
+        { label = 'Medic: OFF', tip = 'ON: if WHM/SCH main or sub — clear your debuffs first (Pharmacy rules), then cast na-spells/Erase on targeted party members. No //domo start needed.',
+          run = function() Run('medic') end,
+          active = function() return settings and settings.medic_mode end,
+          dynamic_label = function()
+              return (settings and settings.medic_mode) and 'Medic: ON' or 'Medic: OFF'
+          end },
         { label = 'Sneak', tip = 'Sneak now: Monomi: Ichi / Sneak → Spectral Jig → Sneak Oil.',
           run = function()
               Run('sneak')
@@ -526,7 +532,7 @@ local ZONE_GROUPS = {
           end },
     }),
 
-    Zone_Group('gather', 'Gather Mode', {
+    Zone_Group('gather', 'Gather & Craft', {
         { label = 'Mining: OFF', tip = 'ON: when targeting a Mining/Excavation Point, auto-use Pickaxe (inventory). No //domo start needed.',
           run = function() Run('gather mining') end,
           active = function() return settings and settings.gather_mining end,
@@ -551,12 +557,12 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return (settings and settings.gather_clamming) and 'Clamming: ON' or 'Clamming: OFF'
           end },
-{ label = 'Fishing: OFF', tip = 'Error 404. Will to code this not found',
-          disabled = true,
-          disabled_msg = 'Error 404. Will to code this not found',
-          run = function() end,
-          active = function() return false end,
-          dynamic_label = function() return 'Fishing: OFF' end },
+{ label = 'Fishing: OFF', tip = 'ON: cast /fish when idle (you play the minigame). Enable while standing at water. No //domo start needed.',
+          run = function() Run('gather fishing') end,
+          active = function() return settings and settings.gather_fishing end,
+          dynamic_label = function()
+              return (settings and settings.gather_fishing) and 'Fishing: ON' or 'Fishing: OFF'
+          end },
     }),
 
 
@@ -691,16 +697,7 @@ local SECTIONS = {
             { label = 'Save Settings', cmd = 'save', tip = "Save this character's settings." },
         },
     },
-    {
-        tab = 5,
-        title = 'SETTINGS: Crafting',
-        buttons = {
-            { label = 'Craft Record', tip = 'Record the next manual synthesis as the recipe to repeat.',
-              run = function() if Craft_Record_Toggle then Craft_Record_Toggle() end end },
-            { label = 'Start Craft', tip = 'Repeat the recorded recipe until materials run out or you stop.',
-              run = function() if Craft_Start_Toggle then Craft_Start_Toggle() end end },
-        },
-    },
+    
     {
         tab = 5,
         title = 'SETTINGS: Audio',

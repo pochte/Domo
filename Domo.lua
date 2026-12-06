@@ -356,6 +356,8 @@ gather_mining = false,
 gather_logging = false,
 gather_harvesting = false,
 gather_clamming = false,
+gather_fishing = false,
+medic_mode = false,
 }
 
 settings = config.load(defaults)
@@ -905,13 +907,31 @@ if command == 'gather' then
         return
     end
     if kind == 'fishing' or kind == 'fish' then
-        windower.add_to_chat(167, '[Domo] Error 404. Will to code this not found')
+        if a == 'on' then Gather_Set('fishing', true)
+        elseif a == 'off' then Gather_Set('fishing', false)
+        else Gather_Toggle('fishing') end
         return
     end
-    windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming [on|off]')
+    windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming|fishing [on|off]')
     return
 end
 
+
+if command == 'medic' then
+    local a = args[2] and string.lower(tostring(args[2])) or ''
+    if not Medic_Toggle and not Medic_Set then
+        windower.add_to_chat(167, '[Domo] Medic not loaded (PharmacyLogic.lua missing?)')
+        return
+    end
+    if a == 'on' or a == '1' or a == 'true' then
+        Medic_Set(true)
+    elseif a == 'off' or a == '0' or a == 'false' then
+        Medic_Set(false)
+    else
+        Medic_Toggle()
+    end
+    return
+end
 if command == 'pharmacy' or command == 'pharm' then
     if not Pharmacy_Toggle and not Pharmacy_Set then
         windower.add_to_chat(167, '[Domo] Pharmacy not loaded (Logic/Jobs/PharmacyLogic.lua missing?)')

@@ -881,6 +881,17 @@ local function Phrase_Words(text)
     return ' ' .. (t:match('^%s*(.-)%s*$')) .. ' '
 end
 
+
+local function Join_Ack_Tell(name)
+    if not name or name == '' then
+        return
+    end
+    coroutine.schedule(function()
+        -- Confirm we got the phrase before the invite flow finishes talking.
+        windower.send_command('input /tell ' .. name .. ' Got your tell. Will invite in a sec!')
+    end, 2)
+end
+
 windower.register_event('chat message', function(message, sender, mode, gm)
     if mode ~= 3 or not message or not sender then
         return
@@ -925,7 +936,8 @@ windower.register_event('chat message', function(message, sender, mode, gm)
             Party_Join_Reset()
 
             -- Start a fresh attempt for the same player.
-            Party_Join_Begin(sender)
+            Join_Ack_Tell(sender)
+    Party_Join_Begin(sender)
             return
         end
 
@@ -940,6 +952,7 @@ windower.register_event('chat message', function(message, sender, mode, gm)
         return
     end
 
+    Join_Ack_Tell(sender)
     Party_Join_Begin(sender)
 end)
 
