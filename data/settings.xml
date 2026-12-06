@@ -26,6 +26,9 @@
         <job_cor_roll2>Chaos</job_cor_roll2>
         <job_nin_elements />
         <job_nin_utsusemi>true</job_nin_utsusemi>
+        <job_pup_frame>Valoredge</job_pup_frame>
+        <job_pup_head>Valoredge</job_pup_head>
+        <job_pup_maneuver>Melee</job_pup_maneuver>
         <job_rdm_enspell>Enthunder</job_rdm_enspell>
         <job_run_rune>Ignis</job_run_rune>
         <job_smn_avatar>Ifrit</job_smn_avatar>
@@ -80,6 +83,7 @@
         <job_thf_th_mode>false</job_thf_th_mode>
         <job_whm_barspell>Barblizzara</job_whm_barspell>
         <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
+        <show_mob_id>true</show_mob_id>
         <target>Locus Dire Bat</target>
     </ullona>
 </settings>

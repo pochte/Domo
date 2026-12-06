@@ -294,21 +294,14 @@ function Format_Mob_Name(mob)
 end
 
 -- NM Hunt (addon-loaded; does NOT need //domo start).
--- Known PH (ID)  → "PH selected! Engaging the PH of …" + run-in /attack
--- Known NM (name) → "NM TARGETED!" + run-in /attack
+-- Known PH (ID)  → "PH selected!" chat only
+-- Known NM (name) → "NM TARGETED!" chat only
 -- Players → easter-egg line (no engage)
+-- NM Hunt: announce-only (no follow / lockon / auto-engage).
 -- Cities → silent (no spam)
--- Chase stuck > 10s without closing range / damage → stop follow
 local nm_hunt_last_id = nil
-local nm_hunt_engage_id = nil
 local nm_hunt_special_announced = nil  -- once per id (fixes double NM line)
 local nm_hunt_started = false
-local nm_chase = {
-    id = nil,
-    start = nil,
-    start_dist = nil,
-    start_hpp = nil,
-}
 
 local function NM_Hunt_In_City()
     if Cleanup_In_City then
@@ -324,15 +317,12 @@ local function NM_Hunt_Is_Player(mob)
     if mob.is_npc then
         return false
     end
-    -- spawn_type 1 = PC in many builds; also reject if clearly a player name slot
     if mob.spawn_type and mob.spawn_type == 1 and not mob.is_npc then
         return true
     end
     if not mob.is_npc and mob.spawn_type ~= 16 then
-        -- not a monster; treat non-NPC without monster spawn as player/NPC
         local player = windower.ffxi.get_player()
         if player and mob.id ~= player.id and not (Is_Party_Member and Is_Party_Member(mob.id)) then
-            -- party members / trusts handled separately; plain other PC:
             if mob.spawn_type == 1 or mob.spawn_type == 13 then
                 return true
             end
@@ -344,166 +334,60 @@ local function NM_Hunt_Is_Player(mob)
     return false
 end
 
-local function NM_Hunt_Dist(mob)
-    if mob and type(mob.distance) == 'number' and mob.distance >= 0 then
-        return math.sqrt(mob.distance)
-    end
-    return 99
-end
-
-local function NM_Hunt_Should_Chase(mob)
-    if not mob or not mob.id then
-        return false
-    end
-    if Is_Known_PH and Is_Known_PH(mob.id) then
-        return true
-    end
-    if Is_Known_NM_Name and Is_Known_NM_Name(mob.name) then
-        return true
-    end
-    return false
-end
-
-local function NM_Hunt_Clear_Chase()
-    nm_chase.id = nil
-    nm_chase.start = nil
-    nm_chase.start_dist = nil
-    nm_chase.start_hpp = nil
-end
-
-local function NM_Hunt_Stop_Follow()
-    pcall(function()
-        windower.ffxi.follow() -- clear native auto-follow
-    end)
-    pcall(function()
-        windower.ffxi.follow(0)
-    end)
-    -- Kill residual run from follow toward a now-dead mob
-    pcall(function()
-        windower.send_command('setkey numpad8 down; wait 0.05; setkey numpad8 up')
-    end)
-end
-
-local function NM_Hunt_Begin_Chase(mob)
-    if not mob or not mob.id then
-        return
-    end
-    nm_chase.id = mob.id
-    nm_chase.start = os.clock()
-    nm_chase.start_dist = NM_Hunt_Dist(mob)
-    nm_chase.start_hpp = (type(mob.hpp) == 'number' and mob.hpp) or 100
-end
-
-local function NM_Hunt_Check_Stuck(mob)
-    if not nm_chase.id or not nm_chase.start or not mob or mob.id ~= nm_chase.id then
-        return
-    end
-    local dist = NM_Hunt_Dist(mob)
-    local hpp = (type(mob.hpp) == 'number' and mob.hpp) or nm_chase.start_hpp or 100
-    -- Progress: closed range or damaged the mob
-    if dist < 3.5 or (nm_chase.start_hpp and hpp < nm_chase.start_hpp) then
-        NM_Hunt_Clear_Chase()
-        return
-    end
-    if os.clock() - nm_chase.start >= 10 then
-        NM_Hunt_Stop_Follow()
-        windower.add_to_chat(207, '[Domo] Stuck timeout (10s) — stopped following, move manually!')
-        NM_Hunt_Clear_Chase()
-    end
-end
-
 function NM_Hunt_Announce_Current()
     -- Force a re-eval of current <t> (used when toggling NM Hunt ON).
     nm_hunt_last_id = nil
     nm_hunt_special_announced = nil
 end
 
--- Direct engage. Does not use Engage_Target() so Semi-Auto still works.
--- kind: 'ph' | 'nm'
-function NM_Hunt_Engage(mob, kind)
-    if not mob or not mob.id then
-        return false
-    end
-    if type(mob.hpp) == 'number' and mob.hpp <= 0 then
-        return false
-    end
-    local player = windower.ffxi.get_player()
-    if player and player.status == 1 then
-        if combat_locked_target_id == nil and managed_target_id == nil then
-            combat_locked_target_id = mob.id
-            managed_target_id = mob.id
-        end
-        return false
-    end
-    if nm_hunt_engage_id == mob.id then
-        return false
-    end
-    nm_hunt_engage_id = mob.id
-
-    -- One special line per id (avoids double "NM TARGETED!")
-    if nm_hunt_special_announced ~= mob.id then
-        nm_hunt_special_announced = mob.id
-        if kind == 'nm' then
-            windower.add_to_chat(2, string.format(
-                '[Domo] NM TARGETED!  %s  (ID: %d)',
-                tostring(mob.name),
-                mob.id
-            ))
-        else
-            local info = Known_PH_Info and Known_PH_Info(mob.id)
-            local nm_label = (info and info.nm) or mob.name or 'PH'
-            windower.add_to_chat(2, string.format(
-                '[Domo] PH selected! Engaging the PH of %s!  (%s, ID: %d)',
-                nm_label,
-                tostring(mob.name),
-                mob.id
-            ))
-        end
-    end
-
-    if Select_Target_By_Id then
-        Select_Target_By_Id(mob)
-    end
-    if mob.index and windower.ffxi.follow then
-        windower.ffxi.follow(mob.index)
-    end
-    windower.send_command('input /attack on')
-    windower.send_command('input /lockon')
-
-    combat_locked_target_id = mob.id
-    managed_target_id = mob.id
-    engage_sent_target_id = mob.id
-    NM_Hunt_Begin_Chase(mob)
-    return true
-end
-
+-- Announce only. No follow, lockon, or /attack.
 function NM_Hunt_Handle_Special(mob)
     if not mob or not mob.id then
         return
     end
+    if nm_hunt_special_announced == mob.id then
+        return
+    end
+    nm_hunt_special_announced = mob.id
+
     if Is_Known_PH and Is_Known_PH(mob.id) then
-        NM_Hunt_Engage(mob, 'ph')
+        local info = Known_PH_Info and Known_PH_Info(mob.id)
+        local nm_label = (info and info.nm) or mob.name or 'PH'
+        windower.add_to_chat(2, string.format(
+            '[Domo] PH selected!  (%s → %s, ID: %d)',
+            tostring(mob.name),
+            nm_label,
+            mob.id
+        ))
         return
     end
     if Is_Known_NM_Name and Is_Known_NM_Name(mob.name) then
-        NM_Hunt_Engage(mob, 'nm')
+        windower.add_to_chat(2, string.format(
+            '[Domo] NM TARGETED!  %s  (ID: %d)',
+            tostring(mob.name),
+            mob.id
+        ))
     end
 end
 
+-- Kept for any external callers; no longer engages.
+function NM_Hunt_Engage(mob, kind)
+    NM_Hunt_Handle_Special(mob)
+    return false
+end
+
 function NM_Hunt_Engage_PH(mob)
-    return NM_Hunt_Engage(mob, 'ph')
+    NM_Hunt_Handle_Special(mob)
+    return false
 end
 
 local function NM_Hunt_Tick()
     if not settings or not settings.show_mob_id then
         nm_hunt_last_id = nil
-        nm_hunt_engage_id = nil
         nm_hunt_special_announced = nil
-        NM_Hunt_Clear_Chase()
         return
     end
 
-    -- Cities: no NM hunt spam (and no auto-engage).
     if NM_Hunt_In_City() then
         nm_hunt_last_id = nil
         return
@@ -513,56 +397,16 @@ local function NM_Hunt_Tick()
     local id = t and t.id or nil
 
     if id == nm_hunt_last_id then
-        -- Dead / despawned chase target → stop running immediately
-        local dead = (not t or not id or (type(t.hpp) == 'number' and t.hpp <= 0))
-        if dead and nm_hunt_engage_id then
-            NM_Hunt_Stop_Follow()
-            NM_Hunt_Clear_Chase()
-            nm_hunt_engage_id = nil
-            return
-        end
-        if id and t and NM_Hunt_Should_Chase(t) then
-            local player = windower.ffxi.get_player()
-            -- Also stop if we were chasing this id and it just died while still targeted
-            if type(t.hpp) == 'number' and t.hpp <= 0 then
-                NM_Hunt_Stop_Follow()
-                NM_Hunt_Clear_Chase()
-                nm_hunt_engage_id = nil
-                return
-            end
-            if player and player.status ~= 1 and nm_hunt_engage_id == id then
-                local dist = NM_Hunt_Dist(t)
-                if dist > 2.5 and t.index and windower.ffxi.follow then
-                    windower.ffxi.follow(t.index)
-                end
-                if dist <= 5 then
-                    windower.send_command('input /attack on')
-                end
-            end
-            NM_Hunt_Check_Stuck(t)
-        elseif nm_hunt_engage_id then
-            -- Lost valid chase target
-            NM_Hunt_Stop_Follow()
-            NM_Hunt_Clear_Chase()
-            nm_hunt_engage_id = nil
-        end
         return
     end
 
     nm_hunt_last_id = id
-    if id ~= nm_hunt_engage_id then
-        if nm_hunt_engage_id then
-            NM_Hunt_Stop_Follow()
-        end
-        nm_hunt_engage_id = nil
-        nm_hunt_special_announced = nil
-        NM_Hunt_Clear_Chase()
-    end
+    nm_hunt_special_announced = nil
+
     if not t or not t.name or not t.id then
         return
     end
 
-    -- Player easter egg (outside cities — cities already returned).
     if NM_Hunt_Is_Player(t) then
         local player = windower.ffxi.get_player()
         if player and t.id == player.id then
@@ -576,7 +420,7 @@ local function NM_Hunt_Tick()
         return
     end
 
-    -- Known PH/NM: only the special line (PH selected / NM TARGETED!), not the plain Targeting line.
+    -- Known PH/NM: only the special line, not plain Targeting.
     local special = false
     if Is_Known_PH and Is_Known_PH(t.id) then
         special = true
@@ -602,9 +446,7 @@ function Start_NM_Hunt_Monitor()
     end, 1)
     windower.register_event('zone change', function()
         nm_hunt_last_id = nil
-        nm_hunt_engage_id = nil
         nm_hunt_special_announced = nil
-        NM_Hunt_Clear_Chase()
-        NM_Hunt_Stop_Follow()
     end)
 end
+

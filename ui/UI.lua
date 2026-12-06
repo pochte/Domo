@@ -481,7 +481,7 @@ local ZONE_GROUPS = {
           end },
     }),
     Zone_Group('nm', 'NM Hunt', {
-        { label = 'NM Hunt: OFF', tip = 'ON: every <t> prints name + ID. Known PHs (data/KnownPHs.lua) also auto run-in + engage (Semi-Auto safe). No //domo start needed.',
+        { label = 'NM Hunt: OFF', tip = 'ON: every <t> prints name + ID. Known PHs/NMs get a special chat line. No auto-run or engage — you move yourself. No //domo start needed.',
           run = function()
               Run('nm')
           end,
