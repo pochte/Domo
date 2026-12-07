@@ -3016,7 +3016,7 @@ function Party_Command_Help()
     print('//domo trade                 (Moogle crystals / Shami seals)')
     print('//domo trade add <item>      (queue item, e.g. weapon)')
     print('//domo trade all <item>      (queue all stacks + go if targeted)')
-    print('//domo trade go              (combined queue → <t> until mats gone)')
+    print('//domo trade go              (combined queue -> <t> until mats gone)')
     print('//domo trade list|clear|remove <item>')
     print('//domo cleanup (queue sell + drop trash + open chest)')
     print('//domo join <name>   (same as them telling you the phrase)')
@@ -3039,7 +3039,7 @@ end
 
 
 ----------------------------------------------------------------------
--- LIMBUS (Apollyon / Temenos) unit summary → auto hold
+-- LIMBUS (Apollyon / Temenos) unit summary -> auto hold
 -- Scans chat after kills for "Acquired/Remaining/Total ... Units".
 -- When remaining is 0 or acquired >= total, party hold + "Next floor! <call16>".
 ----------------------------------------------------------------------

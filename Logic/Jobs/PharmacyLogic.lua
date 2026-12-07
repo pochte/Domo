@@ -1,5 +1,5 @@
 -- Pharmacy Mode: auto-clear common enfeebles on self.
--- Priority: status spell → DNC Healing Waltz → dedicated item → Remedy → Panacea.
+-- Priority: status spell -> DNC Healing Waltz -> dedicated item -> Remedy -> Panacea.
 -- Does NOT require //domo start (runs on Domo utility tick).
 --
 -- If a party WHM/SCH (main, or self sub) is present, wait ~3s before using
@@ -14,8 +14,8 @@ local last_action_at = 0
 -- [debuff_key] = os.clock() when first seen while pharmacy on
 local seen_since = {}
 
--- remedy=true → Remedy can clear this family
--- panacea=true → Panacea is allowed as last resort
+-- remedy=true -> Remedy can clear this family
+-- panacea=true -> Panacea is allowed as last resort
 local DEBUFF_TABLE = {
     {
         key = 'silence',
@@ -555,7 +555,7 @@ function Pharmacy_Tick()
                         windower.send_command('input ' .. prefix .. ' "' .. spell .. '" <t>')
                         isBusy = math.max(isBusy or 0, 2)
                         last_action_at = os.clock()
-                        Say('Medic: ' .. spell .. ' → ' .. tostring(t.name))
+                        Say('Medic: ' .. spell .. ' -> ' .. tostring(t.name))
                         return
                     end
                 end

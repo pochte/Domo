@@ -13,13 +13,13 @@
 -- 4. Player clicks Craft Start.
 -- 5. Domo repeats the same craft until materials run out.
 -- 6. Stop safely when synthesis cannot continue.
--- 7. Accessible from any job (Jobs tab → Craft section at the bottom).
+-- 7. Accessible from any job (Jobs tab -> Craft section at the bottom).
 -- 8. Must not interfere with normal manual crafting when automation is off.
 
 ## Technical sketch (not implemented)
 -- * Packet watch for synthesis result / crystal use (research 0x06F / related).
 -- * Store last recipe fingerprint: crystals, ingredients, result item id.
--- * Queue: open craft menu → place ingredients → synthesize → wait result.
+-- * Queue: open craft menu -> place ingredients -> synthesize -> wait result.
 -- * Abort conditions: missing mats, inventory full, zoning, combat, status busy.
 -- * UI: Craft Record | Craft Start | Craft Stop on Jobs tab (all jobs).
 -- * Possibly multiple files under Logic/Crafting/:

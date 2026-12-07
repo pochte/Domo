@@ -1,6 +1,6 @@
 -- BCNM LOGIC
 -- In BCNM entry zones: when within range of the circle, trade the single
--- BCNM orb in inventory. If more than one orb is present → refuse and ask
+-- BCNM orb in inventory. If more than one orb is present -> refuse and ask
 -- for a manual trade.
 
 bcnm_trade = bcnm_trade or false
@@ -11,7 +11,7 @@ local IDLE_NEED = 1.5
 local last_try = 0
 local last_multi_msg = 0
 local idle_since = nil
-local traded_ids = {}   -- circle id → clock (don't re-trade same approach)
+local traded_ids = {}   -- circle id -> clock (don't re-trade same approach)
 
 -- Seal/crest orbs used at Burning Circles (and related entry objects).
 local BCNM_ORBS = {

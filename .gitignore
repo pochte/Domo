@@ -21,3 +21,9 @@ Thumbs.db
 *.swp
 *~
 data/user_known.txt
+data/update_status.txt
+data/update_profiles.txt
+backups/
+Profiles/backups/
+update.bat.new
+update.ps1.new

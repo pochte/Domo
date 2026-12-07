@@ -1,9 +1,9 @@
 -- Sneak / Invisible one-shot helpers (Utility buttons + //domo sneak|invis).
 -- Job-aware: check what YOU can do, then fall back.
---   DNC main/sub  → Spectral Jig first (sneak + invisible together)
---   NIN main/sub  → Monomi / Tonko
---   Else          → Sneak / Invisible white magic if known
---   Last          → Sneak Oil / Prism Powder
+--   DNC main/sub  -> Spectral Jig first (sneak + invisible together)
+--   NIN main/sub  -> Monomi / Tonko
+--   Else          -> Sneak / Invisible white magic if known
+--   Last          -> Sneak Oil / Prism Powder
 -- Does NOT require //domo start.
 
 local last_action_at = 0
@@ -189,7 +189,7 @@ local function Try_Spells(list)
     return false
 end
 
--- Sneak (job first → tools → item)
+-- Sneak (job first -> tools -> item)
 function Domo_Do_Sneak()
     if not Gate() then
         return
@@ -225,7 +225,7 @@ function Domo_Do_Sneak()
     Say('Sneak: nothing available (Spectral Jig / Monomi / Sneak / Sneak Oil)')
 end
 
--- Invisible (job first → tools → item)
+-- Invisible (job first -> tools -> item)
 function Domo_Do_Invisible()
     if not Gate() then
         return

@@ -1,7 +1,7 @@
 -- Known placeholders + NM names for NM Hunt.
 --
--- PH (by server ID): target → "PH selected! Engaging the PH of <NM>!" + run-in /attack
--- NM (by exact name): target → "NM TARGETED!" + run-in /attack
+-- PH (by server ID): target -> "PH selected! Engaging the PH of <NM>!" + run-in /attack
+-- NM (by exact name): target -> "NM TARGETED!" + run-in /attack
 --
 -- Sources: Empyrean Trial of the Magians / Miraculous Dale PH lists + prior Domo entries.
 -- Formula (reference): 16777216 + (ZoneID * 4096) + Entity_Index

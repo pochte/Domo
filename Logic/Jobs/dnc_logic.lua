@@ -154,7 +154,7 @@ function Try_DNC_Actions()
     end
     local stacks = DNC_Finishing_Moves()
 -- OPENING SETUP
--- Box Step → Presto → Box Step → Presto.
+-- Box Step -> Presto -> Box Step -> Presto.
     if dnc_opening_step <= 4 then
         if dnc_opening_step == 1
             or dnc_opening_step == 3 then

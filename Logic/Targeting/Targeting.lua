@@ -309,7 +309,7 @@ pending_target_time = 0
 engage_sent_target_id = nil
 combat_lock_time = nil
 combat_started = false
--- Failsafe: no locked fight target → lock the closest pick so the run has a name.
+-- Failsafe: no locked fight target -> lock the closest pick so the run has a name.
 if settings and (not settings.target or settings.target == '') and mob.name then
     settings.target = mob.name
     if Domo_Save_Player_Settings then

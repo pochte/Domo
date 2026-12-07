@@ -100,7 +100,7 @@ function Rolls_Decide(name, num)
     if lucky and num == (lucky - 1) then
         return 'snake' -- Snake Eyes if up; caller falls back to double
     end
-    -- Near cap: 9+ without being lucky → leave (don't risk bust)
+    -- Near cap: 9+ without being lucky -> leave (don't risk bust)
     if num >= 9 then
         return 'leave'
     end

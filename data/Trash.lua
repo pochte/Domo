@@ -54,4 +54,5 @@ return {
     "chigeo blood",
     "chimera blood",
     "demon blood",
+    "Kopparnickel Ore",
 }

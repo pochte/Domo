@@ -77,7 +77,7 @@ end
 
 -- PUP automaton role wheel (Job Settings)
 -- Head / Frame names match in-game Automaton equipment.
--- Maneuver presets are Domo labels → three elements kept up by pup_logic later.
+-- Maneuver presets are Domo labels -> three elements kept up by pup_logic later.
 local PUP_HEADS = {
     'Harlequin', 'Valoredge', 'Sharpshot', 'Stormwaker', 'Soulsoother', 'Spiritreaver',
 }

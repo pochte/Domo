@@ -294,11 +294,11 @@ function Format_Mob_Name(mob)
 end
 
 -- NM Hunt (addon-loaded; does NOT need //domo start).
--- Known PH (ID)  → "PH selected!" chat only
--- Known NM (name) → "NM TARGETED!" chat only
--- Players → easter-egg line (no engage)
+-- Known PH (ID)  -> "PH selected!" chat only
+-- Known NM (name) -> "NM TARGETED!" chat only
+-- Players -> easter-egg line (no engage)
 -- NM Hunt: announce-only (no follow / lockon / auto-engage).
--- Cities → silent (no spam)
+-- Cities -> silent (no spam)
 local nm_hunt_last_id = nil
 local nm_hunt_special_announced = nil  -- once per id (fixes double NM line)
 local nm_hunt_started = false
@@ -354,7 +354,7 @@ function NM_Hunt_Handle_Special(mob)
         local info = Known_PH_Info and Known_PH_Info(mob.id)
         local nm_label = (info and info.nm) or mob.name or 'PH'
         windower.add_to_chat(2, string.format(
-            '[Domo] PH selected!  (%s → %s, ID: %d)',
+            '[Domo] PH selected!  (%s -> %s, ID: %d)',
             tostring(mob.name),
             nm_label,
             mob.id

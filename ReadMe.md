@@ -14,25 +14,25 @@ See **`cheatsheet.txt`** for a one-page command list and TL;DR.
 
 - **Play modes:** Leader (auto-hunt), Follower (assist), Semi-Auto (you engage; Domo fights after that). Melee defaults to Leader; mages default to Follower (click to change).
 - **Camp / Free Roam:** Stay near a camp origin, or roam within radius (default radius 20).
-- **Camp puller:** Optional puller role (COR/RNG → BRD → PLD/RUN/WAR). Puller may roam up to 30 yalms; others fight assigned mobs. Leader focuses Trust control when a puller is set.
+- **Camp puller:** Optional puller role (COR/RNG -> BRD -> PLD/RUN/WAR). Puller may roam up to 30 yalms; others fight assigned mobs. Leader focuses Trust control when a puller is set.
 - **Combat and targeting:** Origin hunting, ranged/spell pull with melee failsafe (~5s), needed-buff gates that never stall forever.
 - **Weaponskills:** Full chain, opener-only, closer-only, or party skillchain continuation.
 - **Magic:** Bursts (end-of-chain aware), free nuking, weather support, AOE mode, mage engage/TP option.
 - **Job profiles:** Per-job buffs, debuffs, cures, abilities, food, weaponskills (`Profiles/`).
 - **Job tab:** Collapsible sections in **FFXI job-list order**. Per-job options (element, enspell, bars, rolls, songs, GEO bubbles, RUN runes, …). Display All lists every job; each still opens/closes alone.
-- **COR rolls:** Preferred rolls; lucky → stop, unlucky → Double-Up, lucky−1 → Snake Eye then Double-Up.
+- **COR rolls:** Preferred rolls; lucky -> stop, unlucky -> Double-Up, lucky−1 -> Snake Eye then Double-Up.
 - **Healing:** Automatic curing, emergency cures, mage resting, party debuff cleansing.
 - **Trust management:** Tracks Trusts seen while Domo is running; leader summon/dismiss; soft “don’t have X” replies.
 - **Party coordination:** Start/Stop toggle, Hold, Go Home, Session Stats. Leader announces `I'm the Leader` on Start. Party chat is **command-only** (queued, rate-limited) — no Domo/bot spam.
 - **Session stats (`tnl`):** Kills, EXP, LP, EP, CP + per-hour rates; Master Level CP ETA when applicable.
 - **Food:** Auto-eat selected food; continue if empty. Combined with Job on the same tab area.
-- **Limbus (Apollyon/Temenos):** Watches unit-summary chat; on objective complete → party hold + `Next floor! <call16>`.
+- **Limbus (Apollyon/Temenos):** Watches unit-summary chat; on objective complete -> party hold + `Next floor! <call16>`.
 - **Warp / Go Home:** Scans bags for warp items (no safe/storage/locker moves); BLM can warp party and self last.
 - **UI:** Tabs Controls / Trusts / Job / **Utility** / Settings; launcher icon; scale via wheel or **drag bottom-right corner**; mute BGM+SE via `/mutebgm` + `/mutese`.
-- **Crafting (light):** Record one synth → Start Craft repeats `/lastsynth` until mats fail.
+- **Crafting (light):** Record one synth -> Start Craft repeats `/lastsynth` until mats fail.
 - **Abyssea:** Proc mode (Red / Blue / Yellow); Sturdy Pyxis by **model** (Blue/Red/Gold/Giant) + Forbidden Key; session counter.
 - **Escha:** Auto-open Emblazoned Reliquary (target + Enter, no key); session chest counter.
-- **NM Hunt:** `<t>` name + ID; known PH IDs auto-engage; known NM names → **NM TARGETED!**; quiet in cities.
+- **NM Hunt:** `<t>` name + ID; known PH IDs auto-engage; known NM names -> **NM TARGETED!**; quiet in cities.
 - **Cleanup:** Auto-trash, NPC sell queue, Moogle/Shami/Oboro-style trade queue — runs while Domo is loaded (no `//domo start` required).
 
 ---
@@ -120,7 +120,7 @@ In-game edits **auto-save** to that character’s `data/settings.xml`. Shared `P
 | **Follower** | Assist named player / party leader. Idle until the leader has started. |
 | **Semi-Auto** | You pick targets and engage; Domo only runs combat after you are engaged. |
 
-Cycle order in UI: **Semi-Auto → Leader → Follower**.
+Cycle order in UI: **Semi-Auto -> Leader -> Follower**.
 
 ```text
 //domo leader
@@ -136,7 +136,7 @@ Jobs appear in **FFXI job-list order** (WAR … RUN). Expand a job to edit.
 
 | Job | Controls |
 |-----|----------|
-| THF | TH Mode (Feint → SA → TA → WS) |
+| THF | TH Mode (Feint -> SA -> TA -> WS) |
 | WHM | Element bar + status bar (status names only) |
 | BLM / SCH | Nuke element; SCH also storm helpers + ML solo SC preference |
 | RDM | Enspell + **separate** nuke element |
@@ -202,11 +202,11 @@ Party: type the same phrases in party chat (or use Controls buttons) so the whol
 
 ## Abyssea
 
-**Utility → Abyssea**
+**Utility -> Abyssea**
 
 ### Proc mode
 
-Cycle **OFF → RED → BLUE → YELLOW**.
+Cycle **OFF -> RED -> BLUE -> YELLOW**.
 
 - Only attempts procs on NMs listed in `Logic/Abyssea/AbysseaNMs.lua`.
 - **Red** — elemental WS pool, filtered to WS you can use with **equipped weapons**.
@@ -233,16 +233,16 @@ All pyxis share the name `"Sturdy Pyxis"`. Domo tells colors apart by **model ID
 
 Behavior:
 
-- **Enabled model** — within **4 yalms**, idle, Forbidden Key in inv → Domo targets and keys (also when you tab onto one).
+- **Enabled model** — within **4 yalms**, idle, Forbidden Key in inv -> Domo targets and keys (also when you tab onto one).
 - **Disabled model** — **ignored** while tabbing / auto-scanning.
-- **Disabled + you hit Enter** on that pyxis → Domo **opens it anyway** (manual override).
+- **Disabled + you hit Enter** on that pyxis -> Domo **opens it anyway** (manual override).
 - No `//domo start` required; toggle is **saved**.
 
 ---
 
 ## Escha
 
-**Utility → Escha**
+**Utility -> Escha**
 
 | Control | Purpose |
 |--------|---------|
@@ -260,7 +260,7 @@ Rules:
 
 ## NM Hunt
 
-**Utility → NM Hunt** (or `//domo nm`). Works while Domo is **loaded** — does **not** need `//domo start`. Safe in **Semi-Auto** (direct follow + `/attack`).
+**Utility -> NM Hunt** (or `//domo nm`). Works while Domo is **loaded** — does **not** need `//domo start`. Safe in **Semi-Auto** (direct follow + `/attack`).
 
 | Control / command | Purpose |
 |-------------------|---------|
@@ -287,6 +287,8 @@ Rules:
 //domo tod clear                    forget all
 ```
 
+**Updating:** **Settings > Debug > Update Plugin** (or `//domo update`). The first click checks the latest GitHub release and changes nothing; click again within 5 minutes to install it. The updater (`update.bat` / `update.ps1`) backs up the folder to `backups/` first and keeps your own data (settings, trusted players, ToDs, NMs/PHs you added, learned trusts). **Profiles are never overwritten**: each one is compared with the repo's copy, the ones that differ are copied to `Profiles/backups/<time>/` and listed in chat, and profiles you don't have yet are added. If Windower won't let Domo start the updater, double-click `update.bat` instead.
+
 **ToD tracker:** when a known NM dies where you can see it (your kill, your party's, or someone else's), Domo saves the time (`data/known_tod.txt`). The UI button **NM Hunt > Show ToDs** prints them all. An NM you have not killed for 72 hours drops off the list on its own.
 
 Built-in data: `data/KnownPHs.lua` (`Known_PHs` by ID, `Known_NMs` by name). NMs/PHs you add in-game are session-only the first time; adding the same one again saves it to `data/user_known.txt`, which is loaded on every start (that file is per-player and gitignored).
@@ -295,14 +297,14 @@ Built-in data: `data/KnownPHs.lua` (`Known_PHs` by ID, `Known_NMs` by name). NMs
 
 ## Cleanup (trash / sell / trade)
 
-**Utility → Cleanup**
+**Utility -> Cleanup**
 
 | Control | Purpose |
 |--------|---------|
 | Auto-Trash | Drop items on the Trash list on a timer |
 | Drop Crystals | Optional: treat crystals/clusters as trash (default OFF) |
 | Drop Trash | Drop the whole trash list now |
-| Sell (queue) | Queue `NpcSell` list → open any shop |
+| Sell (queue) | Queue `NpcSell` list -> open any shop |
 | Trade | Ephemeral Moogle (crystals) or Shami (seals) |
 | Trade Go / List / Clear | Combined trade queue (Oboro-style weapon + mats) |
 

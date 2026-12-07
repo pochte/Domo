@@ -921,7 +921,7 @@ end
 -- CHEST LOGIC (Abyssea)
 -- Near a pyxis in Abyssea + idle + have a Forbidden Key = open it.
 -- Model IDs (0x00E Model1): 965 Blue, 968 Red, 969 Gold, 970 Giant Gold.
--- Auto-open only for enabled models. Disabled + player Enter → open that one.
+-- Auto-open only for enabled models. Disabled + player Enter -> open that one.
 ----------------------------------------------------------------------
 
 local CHEST_GAP = 1.2         -- min seconds between attempts
@@ -930,7 +930,7 @@ local CHEST_OPEN_RANGE = 4    -- yalms
 local last_chest_try = 0
 local chest_tried = {}
 local chest_opening = false
-local chest_model_by_id = {}  -- mob id → model number from 0x00E
+local chest_model_by_id = {}  -- mob id -> model number from 0x00E
 
 -- Session counter: chests opened since entering Abyssea (reset on zone).
 abyssea_chests_opened = abyssea_chests_opened or 0
@@ -979,7 +979,7 @@ local function Is_Chest_Mob(mob)
         or n:find('casket', 1, true)
 end
 
--- Map model → setting key (Abyssea only).
+-- Map model -> setting key (Abyssea only).
 local CHEST_MODEL_KEY = {
     [965] = 'chest_blue',
     [968] = 'chest_red',

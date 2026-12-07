@@ -1,5 +1,5 @@
 -- MNK JOB PROFILE
--- Standard H2H: Shijin Spiral → Victory Smite (Fusion path).
+-- Standard H2H: Shijin Spiral -> Victory Smite (Fusion path).
 -- Buffs cover native MNK + common /WAR /DRK /SAM needed abilities.
 
 JOB_PROFILES.MNK = {
@@ -32,7 +32,7 @@ JOB_PROFILES.MNK = {
         },
     },
 
-    -- Legacy chain (chainmode): Shijin → Smite → Smite
+    -- Legacy chain (chainmode): Shijin -> Smite -> Smite
     ws_sc_starter = { 'Shijin Spiral', 1000 },
     ws_sc_closers = { 'Victory Smite' },
     ws_sc_chain = {

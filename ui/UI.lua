@@ -387,7 +387,7 @@ end
 
 local ZONE_GROUPS = {
     Zone_Group('abyssea', 'Abyssea', {
-        { label = 'Abyssea: OFF', tip = 'Cycle Off → Red → Blue → Yellow proc mode (listed NMs only).',
+        { label = 'Abyssea: OFF', tip = 'Cycle Off -> Red -> Blue -> Yellow proc mode (listed NMs only).',
           run = function()
               if Abyssea_Cycle_Mode then Abyssea_Cycle_Mode() end
           end,
@@ -467,7 +467,7 @@ local ZONE_GROUPS = {
           end },
     }),
     Zone_Group('bcnm', 'BCNM', {
-        { label = 'Orb Trade: OFF', tip = 'When ON, if exactly one BCNM orb is in inventory and you are near a Burning Circle, auto-trade it. 2+ orbs → manual only.',
+        { label = 'Orb Trade: OFF', tip = 'When ON, if exactly one BCNM orb is in inventory and you are near a Burning Circle, auto-trade it. 2+ orbs -> manual only.',
           run = function()
               if Bcnm_Toggle_Trade then Bcnm_Toggle_Trade() end
           end,
@@ -508,7 +508,7 @@ local ZONE_GROUPS = {
     }),
 
     Zone_Group('pharmacy', 'Pharmacy', {
-        { label = 'Pharmacy: OFF', tip = 'ON: auto-clear enfeebles (spell → Healing Waltz → item → Remedy → Panacea). WHM/SCH in party: wait 3s before items. No //domo start needed.',
+        { label = 'Pharmacy: OFF', tip = 'ON: auto-clear enfeebles (spell -> Healing Waltz -> item -> Remedy -> Panacea). WHM/SCH in party: wait 3s before items. No //domo start needed.',
           run = function()
               Run('pharmacy')
           end,
@@ -516,11 +516,11 @@ local ZONE_GROUPS = {
           dynamic_label = function()
               return (settings and settings.pharmacy_mode) and 'Pharmacy: ON' or 'Pharmacy: OFF'
           end },
-        { label = 'Sneak', tip = 'Sneak now: Monomi: Ichi / Sneak → Spectral Jig → Sneak Oil.',
+        { label = 'Sneak', tip = 'Sneak now: Monomi: Ichi / Sneak -> Spectral Jig -> Sneak Oil.',
           run = function()
               Run('sneak')
           end },
-        { label = 'Invisible', tip = 'Invisible now: Tonko: Ni/Ichi / Invisible → Spectral Jig → Prism Powder.',
+        { label = 'Invisible', tip = 'Invisible now: Tonko: Ni/Ichi / Invisible -> Spectral Jig -> Prism Powder.',
           run = function()
               Run('invis')
           end },
@@ -2279,7 +2279,7 @@ local function Press_Button(idx)
     if b.party then
         Send_Phrase(b.party)
     elseif b.scale_bar then
-        -- Click position along the button → scale 0.50 .. 2.50
+        -- Click position along the button -> scale 0.50 .. 2.50
         local left = b.x or 0
         local width = (b.w or (BASE_W * 0.45)) 
         if width < 1 then width = 1 end

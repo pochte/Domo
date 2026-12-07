@@ -248,7 +248,7 @@ if Apply_Job_Mode_Default then
     Apply_Job_Mode_Default(job)
 end
 if force and prev and prev ~= job then
-    windower.add_to_chat(2, '[Domo] Job changed: ' .. tostring(prev) .. ' → ' .. job .. ' (profile reloaded)')
+    windower.add_to_chat(2, '[Domo] Job changed: ' .. tostring(prev) .. ' -> ' .. job .. ' (profile reloaded)')
 elseif force then
     windower.add_to_chat(2, '[Domo] Job profile reloaded: ' .. job)
 else
@@ -398,6 +398,8 @@ pcall(dofile, windower.addon_path .. 'data/KnownPHs.lua')
 pcall(dofile, windower.addon_path .. 'Logic/Targeting/UserKnown.lua')
 -- NM time-of-death tracker (//domo tod). Own file, loaded safely.
 pcall(dofile, windower.addon_path .. 'Logic/Targeting/TodTracker.lua')
+-- Update Plugin button (Debug tab) / //domo update. Runs update.bat; own file, loaded safely.
+pcall(dofile, windower.addon_path .. 'Logic/Updater.lua')
 if Start_NM_Hunt_Monitor then Start_NM_Hunt_Monitor() end
 dofile(windower.addon_path .. 'Logic/Party/CampLogic.lua')
 dofile(windower.addon_path .. 'Logic/Party/TrustLogic.lua')
@@ -647,6 +649,7 @@ print('//domo nm on/off          (NM Hunt: name+ID on target; known PHs auto-eng
 print('//domo nm ph list|add|remove     (add current <t> or <id>: once = session, again = saved)')
 print('//domo nm name list|add|remove   (add current <t> name: once = session, again = saved)')
 print('//domo tod                 (NM times of death; //domo tod remove <name> | add [<name>] | clear)')
+print('//domo update              (check GitHub for a newer release; run again to install)')
 print('//domo target <name>')
 print('//domo fight')
 print('//domo buffs on/off')
@@ -756,6 +759,15 @@ end
 -- Known PH IDs (data/KnownPHs.lua) also get "PH selected! Engaging".
 -- Works while the addon is loaded — does not require //domo start.
 -- NM time-of-death tracker: //domo tod [remove <name> | add [<name>] | clear]
+-- Updater: //domo update [check | apply]
+if command == 'update' then
+    if Updater_Command then
+        Updater_Command(args[2])
+    else
+        windower.add_to_chat(167, '[Domo] Updater is not loaded (Logic/Updater.lua).')
+    end
+    return
+end
 if command == 'tod' then
     if Tod_Command then
         Tod_Command(args)
@@ -845,7 +857,7 @@ if command == 'nm' or command == 'showid' or command == 'nmhunt' then
         windower.add_to_chat(2, '[Domo] //domo nm ph list | add [<id> [NM Name]] | remove <id>')
         return
     end
-    -- Known NM names → "NM TARGETED!" when selected (no reliable ID gauge).
+    -- Known NM names -> "NM TARGETED!" when selected (no reliable ID gauge).
     if sub == 'name' or sub == 'names' then
         local act = args[3]
         if act == 'list' then

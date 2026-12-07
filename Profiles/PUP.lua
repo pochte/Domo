@@ -40,7 +40,7 @@ JOB_PROFILES.PUP = {
         },
     },
 
-    -- Legacy chain (chainmode): Shijin → Smite → Smite
+    -- Legacy chain (chainmode): Shijin -> Smite -> Smite
     ws_sc_starter = { 'Shijin Spiral', 1000 },
     ws_sc_closers = { 'Victory Smite' },
     ws_sc_chain = {
