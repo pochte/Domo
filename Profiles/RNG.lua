@@ -91,3 +91,14 @@ JOB_PROFILES.RNG = {
     provoke_if_stuck = false,
     stuck_threshold = 10,
 }
+
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+    RangedWSMode    = "Ranged",
+}

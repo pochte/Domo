@@ -111,6 +111,7 @@ not config.only_unclaimed
 or mob.claim_id == 0
 )
 and not Is_Unattackable(mob.id)
+and (not Danger_Target_Safe or Danger_Target_Safe(mob))
 if valid then
 return entry.key
 end

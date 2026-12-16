@@ -482,6 +482,8 @@ function Buff_Tick()
         pending_cast = nil
     end
     if isBusy > 0 or isCasting or pending_cast then return end
+    -- A skillchain or magic burst in progress goes first; buffs resume right after it.
+    if Combat_Sequence_Active and Combat_Sequence_Active() then return end
     local player = windower.ffxi.get_player()
     if not player then return end
     local now = os.clock()

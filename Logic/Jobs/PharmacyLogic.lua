@@ -1,12 +1,13 @@
 -- Pharmacy Mode: auto-clear common enfeebles on self.
--- Priority: status spell -> DNC Healing Waltz -> dedicated item -> Remedy -> Panacea.
+-- Priority: DNC (main or sub) Healing Waltz → a status spell your current jobs can
+-- really cast → dedicated item → Remedy → Panacea. If none of those are available
+-- it does nothing and leaves the status for someone in the party to clear.
 -- Does NOT require //domo start (runs on Domo utility tick).
 --
 -- If a party WHM/SCH (main, or self sub) is present, wait ~3s before using
 -- *items* so they can clear it and save a consumable. Spells/waltzes still fire ASAP.
 
 Pharmacy_Mode = Pharmacy_Mode or false
-Medic_Mode = Medic_Mode or false  -- WHM/SCH: self first, then party members
 
 local HEALER_ITEM_WAIT = 3.0
 local ACTION_COOLDOWN = 1.8
@@ -14,8 +15,8 @@ local last_action_at = 0
 -- [debuff_key] = os.clock() when first seen while pharmacy on
 local seen_since = {}
 
--- remedy=true -> Remedy can clear this family
--- panacea=true -> Panacea is allowed as last resort
+-- remedy=true → Remedy can clear this family
+-- panacea=true → Panacea is allowed as last resort
 local DEBUFF_TABLE = {
     {
         key = 'silence',
@@ -212,6 +213,29 @@ local function Spell_Known(spell)
     return known and known[spell.id] and true or false
 end
 
+-- Learned is not the same as usable: a spell you learned on another job is
+-- "known" but your current main/sub job may not have it (or not at this level).
+-- Pharmacy only casts what the current jobs can really cast.
+local function Spell_Accessible(spell)
+    local p = Player()
+    if not p or not spell then
+        return false
+    end
+    local levels = spell.levels
+    if type(levels) ~= 'table' then
+        return true   -- no level data in the resources: fall back to "known"
+    end
+    local main = p.main_job_id and levels[p.main_job_id]
+    local sub = p.sub_job_id and levels[p.sub_job_id]
+    if main and (p.main_job_level or 0) >= main then
+        return true
+    end
+    if sub and (p.sub_job_level or 0) >= sub then
+        return true
+    end
+    return false
+end
+
 local function Can_Self_Spell(spell_name)
     if Busy() then
         return false
@@ -222,7 +246,7 @@ local function Can_Self_Spell(spell_name)
         return false
     end
     local spell = res.spells:with('name', spell_name) or res.spells:with('en', spell_name)
-    if not spell or not Spell_Known(spell) then
+    if not spell or not Spell_Known(spell) or not Spell_Accessible(spell) then
         return false
     end
     local player = Player()
@@ -266,6 +290,20 @@ local function Can_Healing_Waltz()
         or res.job_abilities:with('en', 'Healing Waltz')
     if not ability then
         return false
+    end
+    -- Only if this job/level actually has the ability (a low sub DNC may not).
+    local mine = windower.ffxi.get_abilities()
+    if mine and type(mine.job_abilities) == 'table' then
+        local has = false
+        for _, id in ipairs(mine.job_abilities) do
+            if id == ability.id then
+                has = true
+                break
+            end
+        end
+        if not has then
+            return false
+        end
     end
     local recasts = windower.ffxi.get_ability_recasts()
     if recasts and ability.recast_id and (recasts[ability.recast_id] or 0) > 0 then
@@ -337,19 +375,252 @@ local function Match_Entry(buff_name)
     return nil
 end
 
-local function Try_Clear(entry, buff_name)
-    -- 1) Spells
-    for _, spell in ipairs(entry.spells or {}) do
-        if Can_Self_Spell(spell) then
-            Say('Pharmacy: ' .. spell .. ' (' .. buff_name .. ')')
-            return Cast_Self(spell)
+-- PARTY MEDIC -------------------------------------------------------------------
+-- Assume everyone in the party got hit by what hit you, and clear them all.
+--  * WHM main with Yagrush equipped: Divine Veil makes the na spell / Erase area-of-effect
+--    every time, so cast on yourself and then on the party leader.
+--  * Otherwise, if it is Erase and you have Scholar's Accession: Accession, then Erase
+--    (area-of-effect).
+--  * Otherwise cast on every party member in range, one by one. If Divine Veil happens
+--    to fire (a WHM's trait, about 25%) and the spell lands on several people at once,
+--    everyone it hit counts as treated.
+-- Switch it off with //domo pharmacy party off (then only you are treated).
+local MEDIC_RANGE_SQ = 20 * 20
+local MEDIC_RETRY = 8          -- seconds before the same person can be treated again
+local OTHERS_WINDOW = 20       -- how long a "someone else got hit" report keeps the medic working
+local medic_retry = MEDIC_RETRY
+local medic_skip_self = false  -- true when only OTHER people were hit
+local medic_done = {}          -- name -> os.clock() of the last cast on them
+local medic_spell = nil        -- the spell last used (for spotting Divine Veil)
+
+function Pharmacy_Party_On()
+    return not (settings and settings.pharmacy_party == false)
+end
+
+function Pharmacy_Party_Set(on)
+    if not settings then return end
+    settings.pharmacy_party = on and true or false
+    if Domo_Save_Player_Settings then pcall(Domo_Save_Player_Settings, true) end
+    Say(on and 'Pharmacy will treat the whole party.' or 'Pharmacy will treat only you.')
+end
+
+local function Has_Yagrush()
+    local items = windower.ffxi.get_items()
+    if not items or not items.equipment then
+        return false
+    end
+    local eq = items.equipment
+    if not eq.main or eq.main == 0 then
+        return false
+    end
+    local bag = windower.ffxi.get_items(eq.main_bag)
+    local it = bag and bag[eq.main]
+    local info = it and it.id and res.items[it.id]
+    return (info and info.en == 'Yagrush') and true or false
+end
+
+local function Ability_Ready(name)
+    if Busy() or Has_Buff('Amnesia') or Has_Buff('Impairment') then
+        return false
+    end
+    local ability = res.job_abilities:with('en', name) or res.job_abilities:with('name', name)
+    if not ability then
+        return false
+    end
+    local mine = windower.ffxi.get_abilities()
+    if mine and type(mine.job_abilities) == 'table' then
+        local has = false
+        for _, id in ipairs(mine.job_abilities) do
+            if id == ability.id then has = true break end
+        end
+        if not has then return false end
+    end
+    local recasts = windower.ffxi.get_ability_recasts()
+    if recasts and ability.recast_id and (recasts[ability.recast_id] or 0) > 0 then
+        return false
+    end
+    return true
+end
+
+-- Party members (not me) close enough to treat, with the party leader marked.
+local function Medic_Targets()
+    local party = windower.ffxi.get_party()
+    local me = Player()
+    local out, leader = {}, nil
+    if not party or not me then
+        return out, leader
+    end
+    for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+        local m = party[key]
+        if m and m.name and m.mob and m.name ~= me.name and (m.hp or 1) > 0
+            and (m.mob.distance or 9999) <= MEDIC_RANGE_SQ then
+            out[#out + 1] = m
+            if party.party1_leader and m.mob.id == party.party1_leader then
+                leader = m
+            end
+        end
+    end
+    return out, leader
+end
+
+local function Cast_On(spell_name, who)
+    windower.send_command('input /ma "' .. spell_name .. '" ' .. who)
+    isBusy = math.max(isBusy or 0, 2)
+    last_action_at = os.clock()
+    medic_spell = spell_name
+    return true
+end
+
+local function Fresh(name, now)
+    return not (medic_done[name] and now - medic_done[name] < medic_retry)
+end
+
+-- Returns true when it issued a cast (the tick's one action), false to fall back to
+-- the normal "treat yourself" path.
+local function Party_Medic_Cast(spell_name, buff_name)
+    if not Pharmacy_Party_On() then
+        return false
+    end
+    local targets, leader = Medic_Targets()
+    if #targets == 0 then
+        return false   -- nobody else around
+    end
+    local now = os.clock()
+    local me = Player()
+    local player_name = me and me.name or '<me>'
+    local is_erase = Lower(spell_name) == 'erase'
+
+    -- WHM + Yagrush: always area-of-effect. Self first, then the leader.
+    if me.main_job == 'WHM' and Has_Yagrush() then
+        if Fresh(player_name, now) and (not medic_skip_self or not leader) then
+            medic_done[player_name] = now
+            Say('Pharmacy: ' .. spell_name .. ' on yourself (Yagrush area-of-effect, ' .. buff_name .. ')')
+            return Cast_On(spell_name, '<me>')
+        end
+        if leader and Fresh(leader.name, now) then
+            medic_done[leader.name] = now
+            Say('Pharmacy: ' .. spell_name .. ' on the leader ' .. leader.name .. ' (' .. buff_name .. ')')
+            return Cast_On(spell_name, leader.name)
+        end
+        return true   -- everyone is covered for now: wait (do not fall back to a plain self-cast)
+    end
+
+    -- Scholar: Accession makes the next Erase area-of-effect.
+    if is_erase and (me.main_job == 'SCH' or me.sub_job == 'SCH') then
+        if Has_Buff('Accession') then
+            if Fresh(player_name, now) then
+                medic_done[player_name] = now
+                for _, m in ipairs(targets) do medic_done[m.name] = now end
+                Say('Pharmacy: Erase with Accession (whole party, ' .. buff_name .. ')')
+                return Cast_On(spell_name, '<me>')
+            end
+            return true   -- Accession cast already went out: wait
+        elseif Fresh(player_name, now) and Ability_Ready('Accession') then
+            windower.send_command('input /ja "Accession" <me>')
+            isBusy = math.max(isBusy or 0, 2)
+            last_action_at = now
+            return true
         end
     end
 
-    -- 2) DNC Healing Waltz
+    -- One by one: yourself (unless only others were hit), then everyone in range who
+    -- has not been treated lately.
+    if Fresh(player_name, now) and not medic_skip_self then
+        medic_done[player_name] = now
+        Say('Pharmacy: ' .. spell_name .. ' on yourself (' .. buff_name .. ')')
+        return Cast_On(spell_name, '<me>')
+    end
+    for _, m in ipairs(targets) do
+        if Fresh(m.name, now) then
+            medic_done[m.name] = now
+            Say('Pharmacy: ' .. spell_name .. ' on ' .. m.name .. ' (' .. buff_name .. ')')
+            return Cast_On(spell_name, m.name)
+        end
+    end
+    return true   -- everyone has been treated recently: wait before trying again
+end
+
+-- Someone else got hit: chat says "<Name> is paralyzed." and nothing is on you. Na spells
+-- often miss a person who stands farther out, so still run the party logic.
+local STATUS_WORDS = {
+    silenced = 'silence', poisoned = 'poison', paralyzed = 'paralysis', blinded = 'blind',
+    diseased = 'disease', petrified = 'petrify', cursed = 'curse', ['weighed down'] = 'gravity',
+}
+local others_hit = {}   -- key -> os.clock() of the report
+
+windower.register_event('incoming text', function(original)
+    if not Pharmacy_Mode or not Pharmacy_Party_On() then
+        return
+    end
+    pcall(function()
+        local text = tostring(original or ''):gsub('[\30\31].', ''):gsub('%c', '')
+        local who, word = text:match('^(.-) is (.-)%.$')
+        local key = word and STATUS_WORDS[string.lower(word)]
+        if not key or not who then
+            return
+        end
+        local me = Player()
+        if not me or who == me.name then
+            return
+        end
+        local party = windower.ffxi.get_party()
+        for _, k in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+            local m = party and party[k]
+            if m and m.name == who then
+                others_hit[key] = os.clock()
+                return
+            end
+        end
+    end)
+end)
+
+-- Divine Veil (or any area-of-effect) landing: if our spell hit several people at once,
+-- they all count as treated.
+windower.register_event('action', function(act)
+    if not medic_spell or not act or act.category ~= 4 then
+        return
+    end
+    local me = Player()
+    if not me or act.actor_id ~= me.id or not act.targets or #act.targets < 2 then
+        return
+    end
+    local now = os.clock()
+    for _, t in ipairs(act.targets) do
+        local mob = windower.ffxi.get_mob_by_id(t.id)
+        if mob and mob.name then
+            medic_done[mob.name] = now
+        end
+    end
+end)
+
+-- others_only = true: you are fine but someone else in the party got hit. Then only the
+-- party medic runs (no Waltz or items on yourself).
+local function Try_Clear(entry, buff_name, others_only)
+    medic_skip_self = others_only and true or false
+    medic_retry = others_only and (OTHERS_WINDOW + 5) or MEDIC_RETRY
+    if others_only then
+        for _, spell in ipairs(entry.spells or {}) do
+            if Can_Self_Spell(spell) then
+                return Party_Medic_Cast(spell, buff_name) and true or false
+            end
+        end
+        return false
+    end
+    -- 1) DNC (main or sub): Healing Waltz comes first, not Erase and friends.
     if Can_Healing_Waltz() then
         Say('Pharmacy: Healing Waltz (' .. buff_name .. ')')
         return Use_Healing_Waltz()
+    end
+
+    -- 2) Spells your current jobs can actually cast (never a spell you only learned).
+    for _, spell in ipairs(entry.spells or {}) do
+        if Can_Self_Spell(spell) then
+            if Party_Medic_Cast(spell, buff_name) then
+                return true
+            end
+            Say('Pharmacy: ' .. spell .. ' (' .. buff_name .. ')')
+            return Cast_Self(spell)
+        end
     end
 
     -- 3–5) Items (optional 3s wait if healer present)
@@ -405,71 +676,24 @@ function Pharmacy_Set(on)
     Say('Pharmacy Mode: ' .. (Pharmacy_Mode and 'ON' or 'OFF'))
 end
 
-
 function Pharmacy_Toggle()
     Pharmacy_Set(not Pharmacy_On())
 end
 
-function Medic_On()
-    return (settings and settings.medic_mode) or Medic_Mode
+function Pharmacy_Ignore_Poison()
+    return settings and settings.pharmacy_ignore_poison and true or false
 end
 
-function Medic_Set(on)
-    Medic_Mode = on and true or false
-    if settings then
-        settings.medic_mode = Medic_Mode
+function Pharmacy_Ignore_Poison_Set(on)
+    if not settings then
+        return
     end
+    settings.pharmacy_ignore_poison = on and true or false
     if Domo_Save_Player_Settings then
         pcall(Domo_Save_Player_Settings, true)
     end
-    Say('Medic Mode: ' .. (Medic_Mode and 'ON' or 'OFF')
-        .. ' (WHM/SCH self first, then party)')
+    Say(on and 'Poison is now IGNORED by Pharmacy (poison food friendly).' or 'Pharmacy will clear poison again.')
 end
-
-function Medic_Toggle()
-    Medic_Set(not Medic_On())
-end
-
-local function Self_Is_Status_Healer()
-    local me = Player and Player() or windower.ffxi.get_player()
-    if not me then return false end
-    return me.main_job == 'WHM' or me.main_job == 'SCH'
-        or me.sub_job == 'WHM' or me.sub_job == 'SCH'
-end
-
--- Party member names within 20 yalms (not self). Buffs on others are not fully
--- readable; Medic casts the matching na-spell when YOU still see the debuff
--- category after self is clean — for party we cast Erase/Poisona etc. only when
--- target is a party member and we use a simple rotation only if Medic targets
--- are selected. Better approach: if target is party member with known issue,
--- cleanse target. For auto party: cycle party and try spells that are safe.
-
-local function Party_Members_In_Range(max_dist)
-    local out = {}
-    local me = windower.ffxi.get_player()
-    local party = windower.ffxi.get_party()
-    if not me or not party then return out end
-    local my_mob = windower.ffxi.get_mob_by_id(me.id)
-    for _, key in ipairs({'p0','p1','p2','p3','p4','p5'}) do
-        local m = party[key]
-        if m and m.name and m.mob and m.mob.id and m.mob.id ~= me.id then
-            if m.hp and m.hp > 0 then
-                local dist = 999
-                if my_mob and m.mob.x and my_mob.x then
-                    local dx = m.mob.x - my_mob.x
-                    local dy = m.mob.y - my_mob.y
-                    local dz = (m.mob.z or 0) - (my_mob.z or 0)
-                    dist = math.sqrt(dx*dx + dy*dy + dz*dz)
-                end
-                if dist <= (max_dist or 20) then
-                    out[#out+1] = { name = m.name, mob = m.mob, dist = dist }
-                end
-            end
-        end
-    end
-    return out
-end
-
 
 function Pharmacy_Tick()
     if not Pharmacy_On() then
@@ -513,7 +737,23 @@ function Pharmacy_Tick()
         end
     end
 
-    for _, entry in ipairs(DEBUFF_TABLE) do
+    -- Order when several effects are on: curse first, then paralysis, then everything
+    -- else (table order), and blind last.
+    local PRIORITY = { curse = 1, paralysis = 2, blind = 99 }
+    local ordered = {}
+    for i, entry in ipairs(DEBUFF_TABLE) do
+        ordered[#ordered + 1] = { entry = entry, rank = PRIORITY[entry.key] or 50, i = i }
+    end
+    table.sort(ordered, function(a, b)
+        if a.rank ~= b.rank then
+            return a.rank < b.rank
+        end
+        return a.i < b.i
+    end)
+    for _, item in ipairs(ordered) do
+      local entry = item.entry
+      -- Poison Ignore: some people eat poison food on purpose; leave poison alone.
+      if not (entry.key == 'poison' and Pharmacy_Ignore_Poison()) then
         local hit_name
         for _, b in ipairs(entry.buffs) do
             if active[Lower(b)] then
@@ -528,39 +768,12 @@ function Pharmacy_Tick()
             if Try_Clear(entry, hit_name) then
                 return -- one action per tick
             end
-        end
-    end
-
-    -- Medic Mode (WHM/SCH main or sub): after self is clear, cleanse targeted party member.
-    if Medic_On() and Self_Is_Status_Healer() and not Busy() then
-        local t = windower.ffxi.get_mob_by_target('t')
-        local me = windower.ffxi.get_player()
-        if t and me and t.id ~= me.id and t.name then
-            local in_party = false
-            for _, pm in ipairs(Party_Members_In_Range(21)) do
-                if pm.name == t.name or (pm.mob and pm.mob.id == t.id) then
-                    in_party = true
-                    break
-                end
-            end
-            if in_party then
-                -- Prefer Erase as broad party cleanse, then specific na-spells if known
-                local party_spells = {
-                    'Erase', 'Poisona', 'Paralyna', 'Blindna', 'Silena',
-                    'Viruna', 'Stona', 'Cursna',
-                }
-                for _, spell in ipairs(party_spells) do
-                    if Can_Self_Spell(spell) then
-                        local prefix = '/ma'
-                        windower.send_command('input ' .. prefix .. ' "' .. spell .. '" <t>')
-                        isBusy = math.max(isBusy or 0, 2)
-                        last_action_at = os.clock()
-                        Say('Medic: ' .. spell .. ' -> ' .. tostring(t.name))
-                        return
-                    end
-                end
+        elseif others_hit[entry.key] and now - others_hit[entry.key] < OTHERS_WINDOW and Pharmacy_Party_On() then
+            -- You are clear, but a party member reported this effect: still treat the party.
+            if Try_Clear(entry, entry.buffs[1], true) then
+                return
             end
         end
+      end
     end
-
 end

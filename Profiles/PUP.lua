@@ -85,3 +85,13 @@ JOB_PROFILES.PUP = {
     -- Hook for Logic/Jobs/pup_logic.lua (automaton — not implemented yet)
     pup_logic = true,
 }
+
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+}

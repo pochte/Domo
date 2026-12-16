@@ -524,7 +524,14 @@ function sc_rank_ws(target_id, prefer)
         end
         return a.name < b.name
     end)
-    return result
+    
+-- [BatchB_WSModeHook]
+local BatchAWSMode = require('Logic/Combat/BatchAWSMode')
+function Skillchain_BatchB_CanUseWS(tp, is_leader, has_closer)
+    return BatchAWSMode.can_use_ws(tp, is_leader, has_closer)
+end
+
+return result
 end
 -- ACTION PACKET HANDLER 
 local function action_handler(act)

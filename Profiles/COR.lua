@@ -14,15 +14,25 @@ JOB_PROFILES.COR = {
 		'Reverse Flourish',
 	},
 	ws_sc_starter = {
-		'Wildfire',
+		'Savage Blade',
 		1000,
 	},
-	ws_sc_closers = {
-		'Wildfire',
-	},
+	---ws_sc_closers = {
+		--'Savage Blade',
+--	},
 	box_step = true,
 	reverse_flourish = true,
 	saber_dance = true,
 	haste_samba = true,
 	food = 'Red Curry Bun',
+}
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+    RangedWSMode    = "Ranged",
 }

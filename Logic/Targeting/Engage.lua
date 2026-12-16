@@ -69,6 +69,7 @@ function Try_Ranged_Pull(mob, distance)
     end
 
     local pull_range = rp.range or 20
+    if Bd_Pull then pull_range = math.min(pull_range, Bd_Pull()) end   -- Settings > Battle Distance
     if not distance or distance > pull_range then
         return false
     end
@@ -398,6 +399,13 @@ if not lockon_done then
 windower.send_command('input /lockon')
 lockon_done = true
 end
+
+-- [BatchA_HealerTrustEngageGate]
+local BatchATrustGuard = require('Logic/Party/BatchATrustGuard')
+function Engage_BatchA_CanStartNewFight()
+    return BatchATrustGuard.can_pull_or_engage_new()
+end
+
 return true
 end
 

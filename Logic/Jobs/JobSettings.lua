@@ -54,6 +54,35 @@ local RUN_RUNES = {
 }
 
 function JobSettings_Elements() return ELEMENTS end
+-- IN-GAME SETTINGS BEAT THE PROFILE. When a profile lists a spell of a kind that has a
+-- wheel in the Job tab, the wheel's value is cast instead (RDM Enspell, WHM Bar spell).
+-- Returns the name to cast, or nil to skip it (WHM bar set to None). Applied live, so
+-- clicking the wheel takes effect immediately. Jobs whose logic already reads the
+-- wheel directly (GEO, BRD, COR, PUP, NIN ...) need nothing here.
+function Job_Override_Name(name, job)
+    if not name then
+        return name
+    end
+    if job == 'RDM' then
+        for _, n in ipairs(ENSPELLS) do
+            if n == name then
+                return Job_RDM_Enspell()
+            end
+        end
+    elseif job == 'WHM' then
+        for _, n in ipairs(BARSPELLS_ELEMENT) do
+            if n ~= 'None' and n == name then
+                local v = Job_WHM_Barspell()
+                if v == 'None' then
+                    return nil
+                end
+                return v
+            end
+        end
+    end
+    return name
+end
+
 function JobSettings_Enspells() return ENSPELLS end
 function JobSettings_Barspells() return BARSPELLS_ELEMENT end
 function JobSettings_Barspells_Status() return BARSPELLS_STATUS end

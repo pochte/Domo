@@ -46,3 +46,13 @@ JOB_PROFILES.BLU = {
     emergency_cure_threshold = 25,
     cure_tiers = {},
 }
+
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+}

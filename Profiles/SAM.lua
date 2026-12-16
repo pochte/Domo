@@ -83,3 +83,12 @@ weaponskills = {
     },
 },
 }
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+}

@@ -184,5 +184,15 @@ function COR_Roll_Tick()
             end
         end
     end
-    return false
+    
+-- [BatchB_BoltersOneShotHook]
+local BatchBJobs = require('Logic/Jobs/BatchBJobs')
+function CorLogic_BatchB_BoltersOneShot()
+    return BatchBJobs.trigger_bolters_oneshot()
+end
+function CorLogic_BatchB_OnBoltersValue(total)
+    return BatchBJobs.on_bolters_roll_value(total)
+end
+
+return false
 end

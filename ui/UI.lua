@@ -2,13 +2,13 @@
 -- A clickable button panel drawn with the same assets as XivBar (the dark
 -- pill, the hover glow, the frame pieces), kept in ui/assets.
 --
--- Three tabs:
---   Controls      what you use while playing: party commands, your trusts,
---                 toggles, modes and targeting.
---   Party Trusts  Party Trust Control: ask the party leader to summon or
---                 dismiss any trust (anyone in the party may ask).
---   Settings      Domo itself: skin, radius, show, debug, save, reload and
---                 who may use party-chat commands.
+-- Five tabs:
+--   Controls   everyday controls: party commands, toggles, modes, targeting
+--   Trusts     Party Trust Control: summon/dismiss trusts
+--   Job        food + job settings for this character
+--   Utility    zones, chests, cleanup, NM Hunt, field tools
+--   Settings   Domo itself: skin, radius, debug, save, reload, permissions, Superwarp
+--
 -- The "-" in the corner minimizes the panel to its title and status; the x
 -- hides it. Click the status ("STOPPED" / "RUNNING") to start or stop this
 -- character. Section headers collapse when clicked.
@@ -25,65 +25,62 @@
 -- Drag it by grabbing it anywhere. Mouse wheel over it resizes it.
 -- Position, size, skin, tab, collapsed sections and shown/hidden are
 -- remembered in data/ui_pos.txt.
+--
+-- Split layout:
+--   ui/ui_const.lua              layout numbers, tabs, skins
+--   ui/ui_sections.lua           thin assembler (loads sections/*)
+--   ui/sections/controls.lua     Controls tab
+--   ui/sections/trusts.lua       Trusts tab
+--   ui/sections/job.lua          Job / Food tab
+----   ui/sections/settings.lua     Settings tab
+--   ui/sections/utility_cleanup.lua   Utility: Trash / Sell / Trade
+--   ui/sections/utility_pharmacy.lua  Utility: Pharmacy
+--   ui/sections/utility_gather.lua    Utility: Gather Mode
+--   ui/sections/utility_battle.lua    Utility: Battle Zones + Voidwalker
+--   ui/UI.lua                    helpers, state, draw, input, Create (this file)
+
 local texts = require('texts')
 local images = require('images')
 
--- LAYOUT (all numbers are at scale 1.0)
--- Wider panel + taller rows so title/status/tabs/buttons do not overlap.
-local BASE_W = 320
-local TITLE_X, TITLE_Y, TITLE_H = 12, 8, 26
-local STRIP_Y, STRIP_W, STRIP_H = 36, 296, 8
-local HEADER_H, HEADER_GAP, SECTION_GAP = 18, 6, 6
-local TAB_H, TAB_W, TAB_GAP = 22, 58, 3   -- five tabs fit BASE_W
-local JOB_SETTING_SLOTS = 64
-local MIN_H = 58                  -- height when minimized
-local BTN_W, BTN_H = 142, 22
-local COL_X = { 12, 166 }
-local ROW_Y0, ROW_STEP = 58, 28
-local COLS = 2
--- Title-row hit targets (from right edge of panel, scale 1.0)
-local CLOSE_X, MIN_X, STATUS_RIGHT = 22, 42, 52
--- Party slots: dismiss (up to 5) + names Domo has seen summoned.
-local PERSONAL_TRUST_SLOTS, PARTY_TRUST_SLOTS = 5, 16
-local FOOD_SLOTS = 20               -- inventory food buttons on the Food tab
-local CONFIRM_SECONDS = 4         -- Go Home needs a second click inside this time
-local DEFAULT_POS = { x = 40, y = 300 }
-local DEFAULT_ICON_POS = { x = 10, y = 200 }
-local ICON_SIZE = 48                  -- on-screen size of the Domo launcher icon
-local DRAG_THRESHOLD = 4
-local TIP_DELAY, TIP_WRAP, TIP_SIZE = 0.35, 38, 11
+local UI_PATH = windower.addon_path .. 'ui/'
+dofile(UI_PATH .. 'ui_const.lua')
 
--- Five tabs: slightly narrower pills.
-local TABS = { 'Controls', 'Trusts', 'Job', 'Utility', 'Settings' }
-local TAB_TIPS = {
-    'Everyday controls for this character and the party.',
-    'Party Trust Control: summon/dismiss trusts (leader acts; others ask in party).',
-    'Food (top) + Job Settings (below): pick food, then job options for this character.',
-    'Zones, chests, cleanup, and NM Hunt tools.',
-    'Domo settings: skin, UI scale, hunting radius, debug, save, reload and permissions.',
-}
-
--- Frame pieces. FFXIV's pieces have soft edges, so they hang slightly
--- outside the panel; FFXI's sit exactly on it.
-local SKINS = {
-    { name = 'FFXI',  dir = 'ffxi',  top_h = 10, bottom_h = 8,  top_y = 0,  overhang = 0 },
-    { name = 'FFXIV', dir = 'ffxiv', top_h = 21, bottom_h = 21, top_y = -7, overhang = 7 },
-}
-
--- Where the visible part sits inside each texture (pixels), so a pill can
--- be sized by what you see rather than by the file's transparent padding.
-local PILL = { visw = 208, vish = 16, imgw = 256, imgh = 128 }   -- BarBG.png
-local FILL = { visw = 204, vish = 16, imgw = 204, imgh = 128 }   -- Bar.png
-
-local FALLBACK_PHRASES = {
-    start = 'start', stop = 'stop', hold = 'hold', resume = 'resume',
-    regroup = 'regroup', reset = 'reset', rebuff = 'rebuff', tnl = 'tnl',
-    go_home = 'go home',
-}
+-- Pull constants into locals for readable engine code
+local C = UI_C
+local BASE_W = C.BASE_W
+local TITLE_X, TITLE_Y, TITLE_H = C.TITLE_X, C.TITLE_Y, C.TITLE_H
+local STRIP_Y, STRIP_W, STRIP_H = C.STRIP_Y, C.STRIP_W, C.STRIP_H
+local HEADER_H, HEADER_GAP, SECTION_GAP = C.HEADER_H, C.HEADER_GAP, C.SECTION_GAP
+local TAB_H, TAB_W, TAB_GAP = C.TAB_H, C.TAB_W, C.TAB_GAP
+local JOB_SETTING_SLOTS = C.JOB_SETTING_SLOTS
+local MIN_H = C.MIN_H
+local BTN_W, BTN_H = C.BTN_W, C.BTN_H
+local COL_X = C.COL_X
+local ROW_Y0, ROW_STEP = C.ROW_Y0, C.ROW_STEP
+local COLS = C.COLS
+local CLOSE_X, MIN_X, STATUS_RIGHT = C.CLOSE_X, C.MIN_X, C.STATUS_RIGHT
+local PERSONAL_TRUST_SLOTS, PARTY_TRUST_SLOTS = C.PERSONAL_TRUST_SLOTS, C.PARTY_TRUST_SLOTS
+local FOOD_SLOTS = C.FOOD_SLOTS
+local CONFIRM_SECONDS = C.CONFIRM_SECONDS
+local DEFAULT_POS = C.DEFAULT_POS
+local DEFAULT_ICON_POS = C.DEFAULT_ICON_POS
+local ICON_SIZE = C.ICON_SIZE
+local DRAG_THRESHOLD = C.DRAG_THRESHOLD
+local TIP_DELAY, TIP_WRAP, TIP_SIZE = C.TIP_DELAY, C.TIP_WRAP, C.TIP_SIZE
+local TABS = C.TABS
+local TAB_TIPS = C.TAB_TIPS
+local SKINS = C.SKINS
+local PILL = C.PILL
+local FILL = C.FILL
+local FALLBACK_PHRASES = C.FALLBACK_PHRASES
 
 -- HELPERS
 local function Run(cmdline)
     windower.send_command('Domo ' .. cmdline)
+    -- Multibox: also run it in the other game windows when mirroring is ON.
+    if Mirror_Send then
+        pcall(Mirror_Send, cmdline)
+    end
 end
 
 -- Reads a game/Domo global without ever throwing.
@@ -222,15 +219,25 @@ local skin_index = 1
 local collapsed = {}
 local job_display_all = false
 local job_collapsed = {}  -- [job] = true when collapsed
-local cleanup_collapsed = { trash = true, sell = true, trade = true }
+local cleanup_collapsed = { trash = true, sell = true, trade = true, buy = true }
+
+-- ACCORDION: too many open groups/sections makes the UI freeze, so opening one closes
+-- the others. (A group keeps its parent group open.)
+local function Accordion_Open_Group(key, parent)
+    if cleanup_collapsed[key] then
+        return   -- it was just closed, nothing to do
+    end
+    for k in pairs(cleanup_collapsed) do
+        if k ~= key and k ~= parent then
+            cleanup_collapsed[k] = true
+        end
+    end
+end
 local game_muted = false
 local game_sound_saved = nil  -- previous Windower Sound setting (true/false/nil)
 
 local Apply_Skin                  -- defined further down
 
--- CYCLE BUTTONS
--- One button, several options: every left click moves to the next option
--- that is available. Options are { key, label, run, available }.
 local function Cycle_Label(c)
     local current = Safe(c.get)
 
@@ -373,6 +380,7 @@ local function Zone_Group(key, title, buttons, parent)
         active = function() return not cleanup_collapsed[key] end,
         run = function()
             cleanup_collapsed[key] = not cleanup_collapsed[key]
+            Accordion_Open_Group(key, parent)
             if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
             if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
         end,
@@ -385,586 +393,28 @@ local function Zone_Group(key, title, buttons, parent)
     return out
 end
 
-local ZONE_GROUPS = {
-    Zone_Group('abyssea', 'Abyssea', {
-        { label = 'Abyssea: OFF', tip = 'Cycle Off -> Red -> Blue -> Yellow proc mode (listed NMs only).',
-          run = function()
-              if Abyssea_Cycle_Mode then Abyssea_Cycle_Mode() end
-          end,
-          active = function() return (abyssea_mode or 'off') ~= 'off' end,
-          dynamic_label = function()
-              return Abyssea_Mode_Label and Abyssea_Mode_Label() or 'Abyssea: OFF'
-          end },
-        { label = 'Chests: OFF', tip = 'When ON, auto-open enabled-color Sturdy Pyxis within 4 yalms (target opens too). Forbidden Key. Disabled colors only open if you hit Enter.',
-          run = function()
-              if Cleanup_Toggle_Enabled then Cleanup_Toggle_Enabled() end
-          end,
-          active = function() return cleanup_enabled and true or false end,
-          dynamic_label = function()
-              return cleanup_enabled and 'Chests: ON' or 'Chests: OFF'
-          end },
-        { label = 'Blue: ON', tip = 'Model 965 Blue Sturdy Pyxis — auto-open when Chests ON.',
-          run = function()
-              if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_blue') end
-          end,
-          active = function() return Cleanup_Chest_Blue and Cleanup_Chest_Blue() end,
-          dynamic_label = function()
-              return (Cleanup_Chest_Blue and Cleanup_Chest_Blue()) and 'Blue: ON' or 'Blue: OFF'
-          end },
-        { label = 'Red: ON', tip = 'Model 968 Red Sturdy Pyxis — auto-open when Chests ON.',
-          run = function()
-              if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_red') end
-          end,
-          active = function() return Cleanup_Chest_Red and Cleanup_Chest_Red() end,
-          dynamic_label = function()
-              return (Cleanup_Chest_Red and Cleanup_Chest_Red()) and 'Red: ON' or 'Red: OFF'
-          end },
-        { label = 'Gold: ON', tip = 'Model 969 Gold Sturdy Pyxis — auto-open when Chests ON.',
-          run = function()
-              if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_gold') end
-          end,
-          active = function() return Cleanup_Chest_Gold and Cleanup_Chest_Gold() end,
-          dynamic_label = function()
-              return (Cleanup_Chest_Gold and Cleanup_Chest_Gold()) and 'Gold: ON' or 'Gold: OFF'
-          end },
-        { label = 'Giant Gold: ON', tip = 'Model 970 Giant Gold Sturdy Pyxis — auto-open when Chests ON.',
-          run = function()
-              if Cleanup_Toggle_Chest then Cleanup_Toggle_Chest('chest_gold_giant') end
-          end,
-          active = function() return Cleanup_Chest_Giant and Cleanup_Chest_Giant() end,
-          dynamic_label = function()
-              return (Cleanup_Chest_Giant and Cleanup_Chest_Giant()) and 'Giant Gold: ON' or 'Giant Gold: OFF'
-          end },
-        { label = 'Chest Counter: 0', tip = 'Chests opened this Abyssea session. Click to reset to 0.',
-          run = function()
-              if Cleanup_Chest_Count_Reset then Cleanup_Chest_Count_Reset() end
-          end,
-          dynamic_label = function()
-              local n = Cleanup_Chest_Count and Cleanup_Chest_Count() or 0
-              return 'Chest Counter: ' .. tostring(n)
-          end },
-    }),
-    Zone_Group('escha', 'Escha', {
-        { label = 'Chests: OFF', tip = 'When ON, target + Enter on Emblazoned Reliquary within 4 yalms after 2s idle. No key. You take the loot.',
-          run = function()
-              if Escha_Toggle_Chests then Escha_Toggle_Chests() end
-          end,
-          active = function() return Escha_Chests_On and Escha_Chests_On() end,
-          dynamic_label = function()
-              return (Escha_Chests_On and Escha_Chests_On()) and 'Chests: ON' or 'Chests: OFF'
-          end },
-        { label = 'Chest Counter: 0', tip = 'Reliquaries opened this Escha session. Click to reset to 0.',
-          run = function()
-              if Escha_Chest_Count_Reset then Escha_Chest_Count_Reset() end
-          end,
-          dynamic_label = function()
-              local n = Escha_Chest_Count and Escha_Chest_Count() or 0
-              return 'Chest Counter: ' .. tostring(n)
-          end },
-        { label = 'Open Chest Now', tip = 'Open one nearby Emblazoned Reliquary (target + Enter). You loot it.',
-          run = function()
-              if Escha_Open_Nearby_Chest then Escha_Open_Nearby_Chest() end
-          end },
-    }),
-    Zone_Group('bcnm', 'BCNM', {
-        { label = 'Orb Trade: OFF', tip = 'When ON, if exactly one BCNM orb is in inventory and you are near a Burning Circle, auto-trade it. 2+ orbs -> manual only.',
-          run = function()
-              if Bcnm_Toggle_Trade then Bcnm_Toggle_Trade() end
-          end,
-          active = function() return Bcnm_Trade_On and Bcnm_Trade_On() end,
-          dynamic_label = function()
-              return (Bcnm_Trade_On and Bcnm_Trade_On()) and 'Orb Trade: ON' or 'Orb Trade: OFF'
-          end },
-        { label = 'Trade Orb Now', tip = 'Try once: trade the single orb in inventory to the nearest circle.',
-          run = function()
-              if Bcnm_Try_Trade then Bcnm_Try_Trade() end
-          end },
-    }),
-    Zone_Group('nm', 'NM Hunt', {
-        { label = 'NM Hunt: OFF', tip = 'ON: every <t> prints name + ID. Known PHs (data/KnownPHs.lua) also auto run-in + engage (Semi-Auto safe). No //domo start needed.',
-          run = function()
-              Run('nm')
-          end,
-          active = function() return settings and settings.show_mob_id end,
-          dynamic_label = function()
-              return (settings and settings.show_mob_id) and 'NM Hunt: ON' or 'NM Hunt: OFF'
-          end },
-        { label = 'PH List', tip = 'Print known placeholder IDs in chat. //domo nm ph add while targeting a mob: once = this session, again = saved permanently.',
-          run = function()
-              Run('nm ph list')
-          end },
-        { label = 'Add <t> as PH', tip = 'Add current target ID to the known PH list. Click once = this session only. Click again on the same target = saved permanently.',
-          run = function()
-              Run('nm ph add')
-          end },
-        { label = 'Add <t> as NM', tip = 'Add current target NAME as a known NM (prints NM TARGETED! when selected). Click once = this session only. Click again on the same target = saved permanently.',
-          run = function()
-              Run('nm name add')
-          end },
-        { label = 'Show ToDs', tip = 'Print the time of death of every NM you killed (dropped after 72h). //domo tod remove <name> forgets one.',
-          run = function()
-              Run('tod')
-          end },
-    }),
 
-    Zone_Group('pharmacy', 'Pharmacy', {
-        { label = 'Pharmacy: OFF', tip = 'ON: auto-clear enfeebles (spell -> Healing Waltz -> item -> Remedy -> Panacea). WHM/SCH in party: wait 3s before items. No //domo start needed.',
-          run = function()
-              Run('pharmacy')
-          end,
-          active = function() return settings and settings.pharmacy_mode end,
-          dynamic_label = function()
-              return (settings and settings.pharmacy_mode) and 'Pharmacy: ON' or 'Pharmacy: OFF'
-          end },
-        { label = 'Sneak', tip = 'Sneak now: Monomi: Ichi / Sneak -> Spectral Jig -> Sneak Oil.',
-          run = function()
-              Run('sneak')
-          end },
-        { label = 'Invisible', tip = 'Invisible now: Tonko: Ni/Ichi / Invisible -> Spectral Jig -> Prism Powder.',
-          run = function()
-              Run('invis')
-          end },
-    }),
-
-    Zone_Group('gather', 'Gather Mode', {
-        { label = 'Mining: OFF', tip = 'ON: when targeting a Mining/Excavation Point, auto-use Pickaxe (inventory). No //domo start needed.',
-          run = function() Run('gather mining') end,
-          active = function() return settings and settings.gather_mining end,
-          dynamic_label = function()
-              return (settings and settings.gather_mining) and 'Mining: ON' or 'Mining: OFF'
-          end },
-        { label = 'Harvesting: OFF', tip = 'ON: when targeting a Harvesting Point, auto-use Sickle (inventory). No //domo start needed.',
-          run = function() Run('gather harvesting') end,
-          active = function() return settings and settings.gather_harvesting end,
-          dynamic_label = function()
-              return (settings and settings.gather_harvesting) and 'Harvesting: ON' or 'Harvesting: OFF'
-          end },
-        { label = 'Logging: OFF', tip = 'ON: when targeting a Logging Point, auto-use Hatchet (inventory). No //domo start needed.',
-          run = function() Run('gather logging') end,
-          active = function() return settings and settings.gather_logging end,
-          dynamic_label = function()
-              return (settings and settings.gather_logging) and 'Logging: ON' or 'Logging: OFF'
-          end },
-                { label = 'Clamming: OFF', tip = 'ON: in Bibiki Bay (or targeting a Clamming Point), auto-use Clamming Kit. Stand on a dig spot. No //domo start needed.',
-          run = function() Run('gather clamming') end,
-          active = function() return settings and settings.gather_clamming end,
-          dynamic_label = function()
-              return (settings and settings.gather_clamming) and 'Clamming: ON' or 'Clamming: OFF'
-          end },
-{ label = 'Fishing: OFF', tip = 'Error 404. Will to code this not found',
-          disabled = true,
-          disabled_msg = 'Error 404. Will to code this not found',
-          run = function() end,
-          active = function() return false end,
-          dynamic_label = function() return 'Fishing: OFF' end },
-    }),
-
-
+-- Hand helpers + shared state to the sections module (dofile only sees globals).
+UI_H = {
+    Run = Run,
+    On_Off = On_Off,
+    Cycle_Button = Cycle_Button,
+    Zone_Group = Zone_Group,
+    Trust_Slots = Trust_Slots,
+    Bump_Radius = Bump_Radius,
+    Radius_Tip = Radius_Tip,
+    With_Target = With_Target,
+    ROLE_CYCLE = ROLE_CYCLE,
+    NUKE_CYCLE = NUKE_CYCLE,
+    WS_CYCLE = WS_CYCLE,
+    SKIN_CYCLE = SKIN_CYCLE,
+    cleanup_collapsed = cleanup_collapsed,
+    Accordion_Open_Group = Accordion_Open_Group,
 }
 
-local SECTIONS = {
-    {
-        tab = 1,
-        title = 'PARTY: you and the party',
-        buttons = {
-            { label = 'Start/Stop', tip = 'Green = running. Grey = stopped. Click to toggle. Group start/stop for the whole party.',
-              start_stop = true,
-              active = function() return Start_Engine and true or false end },
-            { label = 'Hold',    party = 'hold',    tip = 'Pause new pulls for the whole party until Start.' },
-            { label = 'Session Stats', party = 'tnl', tip = 'Print session EXP / CP / rates to chat.' },
-            { label = 'Go Home', party = 'go_home', confirm = true,
-              tip = 'Warp out, stop Domo and print stats. Click twice to confirm.' },
-        },
-    },
-    {
-        tab = 1,
-        title = 'THIS CHARACTER: toggles',
-        buttons = {
-            { label = 'Buffs',      On_Off('buffs',      function() return settings.buffs_active end), tip = 'Turn buff maintenance on or off.' },
-            { label = 'Cure',       On_Off('cure',       function() return settings.cure_active end),  tip = 'Turn automatic curing on or off.' },
-            { label = 'Rest',       On_Off('rest',       function() return settings.rest_active end),  tip = 'Turn mage resting on or off.' },
-            { label = 'Autotarget', On_Off('autotarget', function() return settings.autotarget end),   tip = 'Turn automatic hunting on or off.' },
-            { label = 'Mage Engage', tip = 'Mages only (WHM/BLM/SCH/SMN/GEO + RDM/BLU): engage and WS for TP. Default OFF.',
-              run = function()
-                  settings.mage_engage = not settings.mage_engage
-                  if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
-                  windower.add_to_chat(3, '[Domo] Mage engage: ' .. tostring(settings.mage_engage))
-              end,
-              active = function() return settings and settings.mage_engage end,
-              visible = function()
-                  local j = tostring(current_job or (windower.ffxi.get_player() and windower.ffxi.get_player().main_job) or '')
-                  return ({ WHM=true, BLM=true, SCH=true, SMN=true, GEO=true, RDM=true, BLU=true })[j] or false
-              end },
-            { label = 'AOE Mode', tip = 'AOE nukes + AOE weaponskills (burn parties / farming).',
-              run = function()
-                  settings.aoe_mode = not settings.aoe_mode
-                  if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
-                  windower.add_to_chat(3, '[Domo] AOE mode: ' .. tostring(settings.aoe_mode))
-              end,
-              active = function() return settings and settings.aoe_mode end },
-        },
-    },
-    {
-        tab = 1,
-        title = 'THIS CHARACTER: modes',
-        buttons = {
-            ROLE_CYCLE,
-            NUKE_CYCLE,
-            WS_CYCLE,
-            -- Camp / Free Roam (location behaviour from CampLogic.lua).
-            Cycle_Button('Camp', 'Click to change: Free Roam or Camp Mode.', {
-                { key = 'free', label = 'Free', run = function()
-                    if Set_Location_Mode then Set_Location_Mode('free') end
-                end },
-                { key = 'camp', label = 'Camp', run = function()
-                    if Set_Location_Mode then Set_Location_Mode('camp') end
-                end },
-            }, function()
-                if Is_Camp_Mode and Is_Camp_Mode() then
-                    return 'camp'
-                end
-                return 'free'
-            end),
-        },
-    },
-    {
-        tab = 1,
-        title = 'THIS CHARACTER: targeting',
-        buttons = {
-            { label = 'Fight Target',  cmd = 'fight',  tip = 'Hunt only the monster you have targeted.' },
-            { label = 'Clear Target',  cmd = 'target', tip = 'Clear the locked hunting target.' },
-            { label = 'Level Sync Target', tip = 'Request level sync to your targeted party member.',
-              run = With_Target('Level Sync Target', function(name) Run('sync ' .. name) end) },
-            { label = 'Level Sync Off', cmd = 'sync off', tip = 'Turn level sync off.' },
-            { label = 'Invite Target', leader_only = true, tip = 'Invite your target using the party-join flow.',
-              run = With_Target('Invite Target', function(name) Run('join ' .. name) end) },
-            { label = 'Cancel Invite', cmd = 'join cancel', tip = 'Cancel a party join in progress.' },
-        },
-    },
-    {
-        tab = 2,
-        title = 'TRUSTS: your party',
-        trusts = 'personal',
-        buttons = {
-            { label = 'Refresh Trusts', cmd = 'retrust', tip = 'Re-read which trusts are in your party.' },
-        },
-    },
-    {
-        tab = 2,
-        title = 'PARTY TRUST CONTROL: dismiss / summon',
-        trusts = 'party',
-        buttons = {},
-    },
-    {
-        tab = 3,
-        title = 'FOOD: auto-eat',
-        buttons = {
-            { label = 'Food', On_Off('food', function()
-                return settings and settings.food_active ~= false
-            end), tip = 'Turn automatic food use on or off. Selection is kept.' },
-            { label = 'Refresh List', cmd = 'food list', tip = 'Re-scan inventory for food items.' },
-            { label = 'Use Profile Default', cmd = 'food clear',
-              tip = 'Clear your pick and fall back to the job profile food.' },
-        },
-    },
-    {
-        tab = 3,
-        title = 'FOOD: in inventory (click to select)',
-        foods = true,
-        buttons = {},
-    },
-    {
-        tab = 3,
-        title = 'JOB: options by job',
-        job_settings = true,
-        buttons = {},
-    },
-    {
-        tab = 5,
-        title = 'SETTINGS: Domo',
-        buttons = {
-            SKIN_CYCLE,
-            { label = 'Reload Domo',   cmd = 'reload', tip = 'Reload the addon; restarts if it was running.' },
-            -- Clickable scale bar: click left = smaller, right = larger (50%–250%).
-            { label = 'Radius -5', run = Bump_Radius(-5), tip = Radius_Tip(-5) },
-            { label = 'Radius +5', run = Bump_Radius(5),  tip = Radius_Tip(5) },
-            { label = 'Save Settings', cmd = 'save', tip = "Save this character's settings." },
-        },
-    },
-    {
-        tab = 5,
-        title = 'SETTINGS: Crafting',
-        buttons = {
-            { label = 'Craft Record', tip = 'Record the next manual synthesis as the recipe to repeat.',
-              run = function() if Craft_Record_Toggle then Craft_Record_Toggle() end end },
-            { label = 'Start Craft', tip = 'Repeat the recorded recipe until materials run out or you stop.',
-              run = function() if Craft_Start_Toggle then Craft_Start_Toggle() end end },
-        },
-    },
-    {
-        tab = 5,
-        title = 'SETTINGS: Audio',
-        buttons = {
-            { label = 'Mute Game', tip = 'Mutes FFXI sound via Windower Sound off, remembering your previous setting. Click again to restore.',
-              mute_toggle = true },
-        },
-    },
-    {
-        tab = 4,
-        title = 'UTILITY: Cleanup',
-        buttons = {
-            { label = '[+] Trash', tip = 'Click to open or close trash controls.',
-              full_row = true, cleanup_hdr = 'trash',
-              dynamic_label = function()
-                  return (cleanup_collapsed.trash and '[+] Trash' or '[-] Trash')
-              end,
-              active = function() return not cleanup_collapsed.trash end,
-              run = function()
-                  cleanup_collapsed.trash = not cleanup_collapsed.trash
-                  if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
-                  if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
-              end },
-            { label = 'Auto-Trash: OFF', cleanup_grp = 'trash', tip = 'When ON, drops Trash-list items every ~5 min while idle. Runs while Domo is loaded — does not need //domo start. Always OFF after a reload.',
-              run = function()
-                  if Cleanup_Toggle_Auto_Trash then Cleanup_Toggle_Auto_Trash() end
-              end,
-              active = function() return auto_trash_enabled and true or false end,
-              dynamic_label = function()
-                  return auto_trash_enabled and 'Auto-Trash: ON' or 'Auto-Trash: OFF'
-              end },
-            { label = 'Drop Crystals: OFF', cleanup_grp = 'trash', tip = 'When ON, crystals and clusters are treated as trash (dropped). Default OFF keeps them for Moogle.',
-              run = function()
-                  if Cleanup_Toggle_Drop_Crystals then Cleanup_Toggle_Drop_Crystals() end
-              end,
-              active = function() return drop_crystals_enabled and true or false end,
-              dynamic_label = function()
-                  return drop_crystals_enabled and 'Drop Crystals: ON' or 'Drop Crystals: OFF'
-              end },
-            { label = 'Drop Trash', cleanup_grp = 'trash', tip = 'Drop everything on the Trash list now.',
-              run = function()
-                  if Cleanup_Drop_All_Trash then Cleanup_Drop_All_Trash() end
-              end },
-            { label = '[+] Sell', tip = 'Click to open or close sell controls.',
-              full_row = true, cleanup_hdr = 'sell',
-              dynamic_label = function()
-                  return (cleanup_collapsed.sell and '[+] Sell' or '[-] Sell')
-              end,
-              active = function() return not cleanup_collapsed.sell end,
-              run = function()
-                  cleanup_collapsed.sell = not cleanup_collapsed.sell
-                  if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
-                  if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
-              end },
-            { label = 'Sell (queue)', cleanup_grp = 'sell', tip = 'Queue NpcSell list; open any shop NPC to sell.',
-              run = function()
-                  if Cleanup_Queue_Sell_List then Cleanup_Queue_Sell_List() end
-              end },
-            { label = 'Sell Trash', cleanup_grp = 'sell', tip = 'Queue Trash-list items in your bag for NPC sale; open any shop NPC to sell. For trash that was not thrown out.',
-              run = function()
-                  if Cleanup_Queue_Sell_Trash then Cleanup_Queue_Sell_Trash() end
-              end },
-           
-            ------------------------------------------------------------------
-            -- TRADE UI
-            ------------------------------------------------------------------
+-- Builds global SECTIONS and ZONE_GROUPS
+dofile(UI_PATH .. 'ui_sections.lua')
 
-            {
-                label = '[+] Trade',
-                tip = 'Click to expand or collapse Trade controls.',
-                full_row = true,
-                cleanup_hdr = 'trade',
-
-                dynamic_label = function()
-                    return cleanup_collapsed.trade and '[+] Trade' or '[-] Trade'
-                end,
-
-                active = function()
-                    return not cleanup_collapsed.trade
-                end,
-
-                run = function()
-                    cleanup_collapsed.trade = not cleanup_collapsed.trade
-                  if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
-
-                    if Cleanup_Invalidate_Height then
-                        Cleanup_Invalidate_Height()
-                    end
-                end
-            },
-
-            {
-                label = 'Trade: OFF',
-                cleanup_grp = 'trade',
-                tip = 'Master switch for trading. Only enabled in designated cities. Automatically switches OFF when leaving a city.',
-
-                run = function()
-                    if Cleanup_Toggle_Trade then
-                        Cleanup_Toggle_Trade()
-                    end
-                end,
-
-                active = function()
-                    return Cleanup_Trade_On and Cleanup_Trade_On()
-                end,
-
-                dynamic_label = function()
-                    return (Cleanup_Trade_On and Cleanup_Trade_On())
-                        and 'Trade: ON'
-                        or 'Trade: OFF'
-                end
-            },
-
-            {
-                label = 'Trade Target',
-                cleanup_grp = 'trade',
-                tip = 'Trade execution is currently manual-only. Automated target trading is disabled until the trade system is rebuilt.',
-
-                run = function()
-                    if Cleanup_Trade_Target then
-                        Cleanup_Trade_Target()
-                    end
-                end
-            },
-
-            {
-                label = 'Trade Go',
-                cleanup_grp = 'trade',
-                tip = 'Attempt to execute the queued trades. Automated execution is currently disabled; trades must be completed manually.',
-
-                run = function()
-                    if Cleanup_Trade_Go then
-                        Cleanup_Trade_Go()
-                    end
-                end
-            },
-
-            {
-                label = 'Trade Stop',
-                cleanup_grp = 'trade',
-                tip = 'Stop the current trade operation, if one is running.',
-
-                run = function()
-                    if Cleanup_Trade_Stop then
-                        Cleanup_Trade_Stop()
-                    end
-                end
-            },
-
-            {
-                label = 'Trade List',
-                cleanup_grp = 'trade',
-                tip = 'Display all items currently in the trade queue.',
-
-                run = function()
-                    if Cleanup_Trade_List_Queue then
-                        Cleanup_Trade_List_Queue()
-                    end
-                end
-            },
-
-            {
-                label = 'Trade Clear',
-                cleanup_grp = 'trade',
-                tip = 'Remove every item from the trade queue.',
-
-                run = function()
-                    if Cleanup_Trade_Clear then
-                        Cleanup_Trade_Clear()
-                    end
-                end
-            },
-
-        },
-    },
-    {
-        tab = 5,
-        title = 'SETTINGS: Debug',
-        buttons = {
-            { label = 'Debug Log', On_Off('debug', function() return Debug and Debug.enabled end),
-              tip = 'Turn debug logging on or off.' },
-        },
-    },
-    {
-        tab = 5,
-        title = 'SETTINGS: party-chat permissions',
-        buttons = {
-            { label = 'Allowed Players', cmd = 'trust list', tip = 'Show who may use party-chat commands.' },
-            { label = 'Add to Trusted', tip = 'Let the targeted player use party-chat commands.',
-              run = With_Target('Add to Trusted', function(name) Run('trust add ' .. name) end) },
-            { label = 'Remove Trusted', tip = 'Remove them; an empty list allows everyone.',
-              run = With_Target('Remove Trusted', function(name) Run('trust remove ' .. name) end) },
-        },
-    },
-    {
-        -- Settings is tab 5 (Controls, Trusts, Job, Utility, Settings). This was
-        -- left on tab 4 after the tab reorder, which put it under Utility.
-        tab = 5,
-        title = 'PHRASE SETTING: invite command',
-        buttons = {
-            { label = 'Current Phrase', tip = 'Show the secret join phrase and how to change it.',
-              run = function()
-                  local p = (Get_Join_Phrase and Get_Join_Phrase()) or 'chicken nuggets'
-                  windower.add_to_chat(2, '[Domo] Current phrase: "' .. p .. '"')
-                  if string.lower(p) == 'chicken nuggets' then
-                      windower.add_to_chat(2, "[Domo] That's only the default phrase - set your own.")
-                  end
-                  windower.add_to_chat(2, '[Domo] To change it, type: //domo setphrase New Phrase')
-              end },
-        },
-    },
-}
-
--- SETTINGS: Zones sits right after SETTINGS: Cleanup.
-do
-    local zone_buttons = {}
-    for _, grp in ipairs(ZONE_GROUPS) do
-        for _, b in ipairs(grp) do
-            zone_buttons[#zone_buttons + 1] = b
-        end
-    end
-    local at = #SECTIONS + 1
-    for i, sec in ipairs(SECTIONS) do
-        if sec.title == 'UTILITY: Cleanup' then at = i + 1 break end
-    end
-    table.insert(SECTIONS, at, { tab = 4, title = 'UTILITY: Field Tools', buttons = zone_buttons })
-end
-
--- The trust sections get their dismiss/summon slots after any fixed buttons.
-for _, sec in ipairs(SECTIONS) do
-    if sec.trusts == 'personal' then
-        -- Not leader_only: solo / trust-only parties must still click DIS.
-        -- Trust_Dismiss itself enforces real party-leader rules.
-        for _, slot in ipairs(Trust_Slots(PERSONAL_TRUST_SLOTS, false)) do
-            sec.buttons[#sec.buttons + 1] = slot
-        end
-    elseif sec.trusts == 'party' then
-        for _, slot in ipairs(Trust_Slots(PARTY_TRUST_SLOTS, false)) do
-            sec.buttons[#sec.buttons + 1] = slot
-        end
-    elseif sec.foods then
-        for _ = 1, FOOD_SLOTS do
-            sec.buttons[#sec.buttons + 1] = {
-                label = '',
-                slot = true,
-                food_slot = true,
-                hidden = true,
-                tip = 'Click to select this food. Domo will keep eating it.',
-            }
-        end
-    elseif sec.job_settings then
-        for _ = 1, JOB_SETTING_SLOTS do
-            sec.buttons[#sec.buttons + 1] = {
-                label = '',
-                slot = true,
-                job_slot = true,
-                hidden = true,
-                tip = '',
-            }
-        end
-    end
-end
-
--- Flat numbering so every button has one index, whatever section it is in.
 local ALL = {}
 for si, sec in ipairs(SECTIONS) do
     for _, b in ipairs(sec.buttons) do
@@ -997,6 +447,7 @@ local hover_tab = nil             -- tab index under the mouse
 local pressed = nil               -- what the left button went down on
 local drag = nil                  -- { dx, dy } while dragging
 local resize_drag = nil           -- { start_x, start_y, start_scale } corner resize
+local slider_drag = nil           -- active slider button table while dragging
 local icon_pos = { x = DEFAULT_ICON_POS.x, y = DEFAULT_ICON_POS.y }
 local icon_drag = nil             -- { dx, dy } while dragging the launcher icon
 local icon_pressed = false
@@ -1213,7 +664,17 @@ local function Measure_Tab_Height(tab_index)
                 local extra = 0
                 for _, b in ipairs(sec.buttons) do
                     if not b.hidden and not (b.visible and not b.visible()) then
-                        if b.full_row or b.scale_bar or b.job_hdr then
+                        if b.slider_widget then
+                            if k % COLS == COLS - 1 then
+                                extra = extra + 16
+                            end
+                            k = k + 1
+                        elseif b.new_row then
+                            if k % COLS ~= 0 then
+                                k = math.ceil(k / COLS) * COLS
+                            end
+                            k = k + 1
+                        elseif b.full_row or b.scale_bar or b.job_hdr then
                             if k % COLS ~= 0 then
                                 k = math.ceil(k / COLS) * COLS
                             end
@@ -1269,7 +730,34 @@ local function Compute()
 
                 for _, b in ipairs(sec.buttons) do
                     if not b.hidden and not (b.visible and not b.visible()) then
-                        if b.full_row or b.scale_bar or b.job_hdr then
+                        if b.slider_widget then
+                            local row = math.floor(k / COLS)
+                            local col = k % COLS + 1
+                            local h = 38
+                            layout.buttons[b.i] = {
+                                x = COL_X[col],
+                                y = y + row * ROW_STEP + extra,
+                                w = BTN_W,
+                                h = h,
+                            }
+                            if col == COLS then
+                                extra = extra + 16
+                            end
+                            k = k + 1
+                        elseif b.new_row then
+                            if k % COLS ~= 0 then
+                                k = math.ceil(k / COLS) * COLS
+                            end
+                            local row = math.floor(k / COLS)
+                            local col = k % COLS + 1
+                            layout.buttons[b.i] = {
+                                x = COL_X[col],
+                                y = y + row * ROW_STEP + extra,
+                                w = BTN_W,
+                                h = BTN_H,
+                            }
+                            k = k + 1
+                        elseif b.full_row or b.scale_bar or b.job_hdr then
                             -- Own line, full panel width.
                             if k % COLS ~= 0 then
                                 k = math.ceil(k / COLS) * COLS
@@ -1451,6 +939,11 @@ end
 -- Fill Job Settings tab from current_job + Jobs/JobSettings.lua helpers.
 local function Resolve_Job_Settings()
     local job = tostring(current_job or (windower.ffxi.get_player() and windower.ffxi.get_player().main_job) or '')
+    -- The sub job gets its own options too (RDM/NIN shows RDM and NIN, BRD/DNC shows BRD and DNC...).
+    local sub_job = tostring((windower.ffxi.get_player() and windower.ffxi.get_player().sub_job) or '')
+    local function is_mine(j)
+        return job == j or (sub_job ~= '' and sub_job == j)
+    end
     local entries = {}
     local function add(label, tip, run, active, full_row)
         entries[#entries + 1] = {
@@ -1488,24 +981,24 @@ local function Resolve_Job_Settings()
         function() job_display_all = not job_display_all end)
 
     local function show(j)
-        return job_display_all or job == j
+        return job_display_all or is_mine(j)
     end
     local function section_open(j)
         if job_collapsed[j] ~= nil then
             return not job_collapsed[j]
         end
-        return job == j
+        return is_mine(j)
     end
     local function job_header(j)
         local open = section_open(j)
         local mark = open and '[-]' or '[+]'
-        local you = (job == j) and ' (you)' or ''
+        local you = (job == j) and ' (you)' or ((sub_job ~= '' and sub_job == j) and ' (sub)' or '')
         entries[#entries + 1] = {
             label = mark .. ' ' .. j .. you,
             tip = 'Click to ' .. (open and 'collapse' or 'expand') .. ' ' .. j .. '.',
             run = function()
                 if job_collapsed[j] == nil then
-                    job_collapsed[j] = (job == j)
+                    job_collapsed[j] = is_mine(j)
                 else
                     job_collapsed[j] = not job_collapsed[j]
                 end
@@ -1517,10 +1010,107 @@ local function Resolve_Job_Settings()
         return open
     end
 
+    local ok_mb, BatchAMB = pcall(require, 'Logic/Combat/BatchAMB')
+    if not ok_mb then BatchAMB = nil end
+    local ok_bj, BatchBJobs = pcall(require, 'Logic/Jobs/BatchBJobs')
+    if not ok_bj then BatchBJobs = nil end
+    local ok_rl, RangedLogic = pcall(require, 'Logic/Combat/rangedlogic')
+    if not ok_rl then RangedLogic = nil end
+
+    local TWILIGHT_JOBS = { WHM = true, BLM = true, RDM = true, DRK = true, SMN = true, SCH = true, GEO = true }
+    local CASTER_NUKE_JOBS = { BLM = true, RDM = true, SCH = true, GEO = true, DRK = true }
+
     -- Per-job option panels (only jobs with real settings).
     local function fill_job(j)
         if not show(j) then return end
         if not job_header(j) then return end
+
+        -- Twilight Cloak Impact toggle for all 7 equippable jobs (WHM/BLM/RDM/DRK/SMN/SCH/GEO)
+        if TWILIGHT_JOBS[j] then
+            local imp_on = (settings and settings.job_impact_enabled) or (BatchAMB and BatchAMB.state and BatchAMB.state.impact_enabled) or false
+            add('Impact: ' .. (imp_on and 'ON' or 'OFF'),
+                'Twilight Cloak: automatically cast Impact whenever its recast timer is ready.',
+                function()
+                    local next_val = not ((settings and settings.job_impact_enabled) or (BatchAMB and BatchAMB.state and BatchAMB.state.impact_enabled) or false)
+                    if settings then settings.job_impact_enabled = next_val end
+                    if BatchAMB and BatchAMB.set_impact then BatchAMB.set_impact(next_val) end
+                    quiet_save()
+                end,
+                function()
+                    return (settings and settings.job_impact_enabled) or (BatchAMB and BatchAMB.state and BatchAMB.state.impact_enabled) or false
+                end)
+        end
+
+        -- Magic Type & High Tier Nuke (Free Nuke / MB Only - End of Chain)
+        if CASTER_NUKE_JOBS[j] then
+            local mtype = (settings and settings.job_magic_type) or (BatchAMB and BatchAMB.state and BatchAMB.state.magic_type) or 'Auto'
+            local htn = (settings and settings.job_high_tier_nuke) or (BatchAMB and BatchAMB.state and BatchAMB.state.high_tier_nuke) or 'MB Only'
+            add('Magic Type: ' .. tostring(mtype),
+                'Preferred nuke element (Auto matches skillchain or weakness).',
+                function()
+                    local elems = { 'Auto', 'Fire', 'Blizzard', 'Aero', 'Stone', 'Thunder', 'Water' }
+                    local cur = (settings and settings.job_magic_type) or 'Auto'
+                    local nxt = 'Auto'
+                    for idx, el in ipairs(elems) do
+                        if el == cur then nxt = elems[(idx % #elems) + 1] break end
+                    end
+                    if settings then settings.job_magic_type = nxt end
+                    if BatchAMB and BatchAMB.set_magic_type then BatchAMB.set_magic_type(nxt) end
+                    quiet_save()
+                end)
+            add('High Tier: ' .. tostring(htn),
+                'MB Only = burst strictly at end of skillchain. Free Nuke = nuke freely.',
+                function()
+                    local cur = (settings and settings.job_high_tier_nuke) or 'MB Only'
+                    local nxt = (cur == 'MB Only') and 'Free Nuke' or 'MB Only'
+                    if settings then settings.job_high_tier_nuke = nxt end
+                    if BatchAMB and BatchAMB.set_high_tier_mode then BatchAMB.set_high_tier_mode(nxt) end
+                    quiet_save()
+                end)
+        end
+
+        -- RDM Convert Mode (Idle Only / Safe / Whenever)
+        if j == 'RDM' then
+            local cmode = (settings and settings.job_rdm_convert) or 'Safe'
+            add('Convert: ' .. tostring(cmode),
+                'Pre-casts Stoneskin (+ Utsusemi if /NIN) before Convert: Idle Only / Safe / Whenever.',
+                function()
+                    local modes = { 'Idle Only', 'Safe', 'Whenever' }
+                    local cur = (settings and settings.job_rdm_convert) or 'Safe'
+                    local nxt = 'Safe'
+                    for idx, m in ipairs(modes) do
+                        if m == cur then nxt = modes[(idx % #modes) + 1] break end
+                    end
+                    if settings then settings.job_rdm_convert = nxt end
+                    if BatchBJobs and BatchBJobs.set_convert_mode then BatchBJobs.set_convert_mode(nxt) end
+                    quiet_save()
+                end)
+        end
+
+        -- RNG & COR Ranged/Melee WS Mode + COR One-Shot Bolter's Roll (Double-Up Only)
+        if j == 'COR' or j == 'RNG' then
+            local wsm = (settings and settings.job_ranged_ws_mode) or 'Ranged'
+            add('WS Mode: ' .. tostring(wsm),
+                'Ranged = Wildfire/REMA gun/bow WS. Melee = Savage Blade / melee WS.',
+                function()
+                    local cur = (settings and settings.job_ranged_ws_mode) or 'Ranged'
+                    local nxt = (cur == 'Ranged') and 'Melee' or 'Ranged'
+                    if settings then settings.job_ranged_ws_mode = nxt end
+                    if RangedLogic and RangedLogic.set_ws_mode then RangedLogic.set_ws_mode(nxt) end
+                    quiet_save()
+                end)
+        end
+        if j == 'COR' then
+            add("Bolter's Roll",
+                "One-shot Bolter's Roll using Double-Up only (no Snake Eye / Crooked Cards).",
+                function()
+                    if BatchBJobs and BatchBJobs.use_bolters_roll_once then
+                        BatchBJobs.use_bolters_roll_once()
+                    else
+                        windower.send_command("input /ja 'Bolter's Roll' <me>")
+                    end
+                end)
+        end
 
         if j == 'THF' then
             local on = (Job_THF_TH_Mode and Job_THF_TH_Mode()) and true or false
@@ -1901,7 +1491,7 @@ local function Layout()
             Band(O.tab_marks[ti], tx + tw / 2, ty + th / 2, tw - 2 * s, th - 2 * s, FILL)
             O.tab_marks[ti]:color(120, 230, 140)
             O.tab_marks[ti]:alpha(80)
-            T.tab_labels[ti]:size(Font_Size(10))
+            T.tab_labels[ti]:size(Font_Size(8))
             Center_Text(T.tab_labels[ti], tx + tw / 2, ty + th / 2)
         end
 
@@ -1935,16 +1525,60 @@ local function Layout()
 
         O.pills[b.i]:visible(visible)
         T.labels[b.i]:visible(visible)
+        if O.slider_tracks and O.slider_tracks[b.i] then
+            O.slider_tracks[b.i]:visible(visible and b.slider_widget ~= nil)
+            O.slider_fills[b.i]:visible(visible and b.slider_widget ~= nil)
+            T.slider_vals[b.i]:visible(visible and b.slider_widget ~= nil)
+            T.slider_minus[b.i]:visible(visible and b.slider_widget ~= nil)
+            T.slider_plus[b.i]:visible(visible and b.slider_widget ~= nil)
+        end
 
         if r then
             local bx, by, bw, bh = Screen_Rect(r)
-            -- Hit geometry for scale bar clicks (fraction along width).
             b.x, b.y, b.w, b.h = bx, by, bw, bh
             local gated = Is_Gated(b)
 
             Band(O.pills[b.i], bx + bw / 2, by + bh / 2, bw, bh, PILL)
-            T.labels[b.i]:size(Font_Size(Label_Base(cur_label[b.i] or '')))
-            Center_Text(T.labels[b.i], bx + bw / 2, by + bh / 2)
+
+            if b.slider_widget and O.slider_tracks and O.slider_tracks[b.i] then
+                local sw = b.slider_widget
+                local val = sw.get()
+                local ratio = math.max(0, math.min(1, (val - sw.min) / math.max(0.001, sw.max - sw.min)))
+
+                -- Top row: Title on left, Value on right (matching mockup)
+                T.labels[b.i]:size(Font_Size(9))
+                T.labels[b.i]:text(sw.title)
+                T.labels[b.i]:pos(bx + 6 * s, by + 3 * s)
+
+                T.slider_vals[b.i]:size(Font_Size(9))
+                T.slider_vals[b.i]:text((math.abs(val * 10 - math.floor(val * 10 + 0.5)) > 0.01) and string.format('%.2f', val) or string.format('%.1f', val))
+                local vw = T.slider_vals[b.i]:extents()
+                T.slider_vals[b.i]:pos(bx + bw - (vw or 24) - 6 * s, by + 3 * s)
+
+                -- Bottom row: [-] on left edge, track bar in middle, [+] on right edge
+                local edge_w = 16 * s
+                local track_x = bx + edge_w
+                local track_w = math.max(10 * s, bw - edge_w * 2)
+                local bar_cy = by + 25 * s
+                local bar_h = 10 * s
+
+                b.slider_track_x = track_x
+                b.slider_track_w = track_w
+                b.slider_edge_w = edge_w
+
+                T.slider_minus[b.i]:size(Font_Size(11))
+                Center_Text(T.slider_minus[b.i], bx + edge_w / 2, bar_cy - 1 * s)
+
+                T.slider_plus[b.i]:size(Font_Size(11))
+                Center_Text(T.slider_plus[b.i], bx + bw - edge_w / 2, bar_cy - 1 * s)
+
+                Band(O.slider_tracks[b.i], track_x + track_w / 2, bar_cy, track_w, bar_h, FILL)
+                local fill_w = math.max(2 * s, track_w * ratio)
+                Band(O.slider_fills[b.i], track_x + fill_w / 2, bar_cy, fill_w, bar_h, FILL)
+            else
+                T.labels[b.i]:size(Font_Size(Label_Base(cur_label[b.i] or '')))
+                Center_Text(T.labels[b.i], bx + bw / 2, by + bh / 2)
+            end
 
             -- grey text when the leader is needed; red overlay while waiting
             -- for the second click; green overlay while on
@@ -2279,7 +1913,7 @@ local function Press_Button(idx)
     if b.party then
         Send_Phrase(b.party)
     elseif b.scale_bar then
-        -- Click position along the button -> scale 0.50 .. 2.50
+        -- Click position along the button → scale 0.50 .. 2.50
         local left = b.x or 0
         local width = (b.w or (BASE_W * 0.45)) 
         if width < 1 then width = 1 end
@@ -2328,6 +1962,14 @@ local function Activate(kind, idx)
         Save_Pos()
     elseif kind == 'header' then
         collapsed[idx] = not collapsed[idx]
+        if not collapsed[idx] and SECTIONS[idx] then
+            -- Opening a section closes the other sections on this tab.
+            for si, sec in ipairs(SECTIONS) do
+                if si ~= idx and sec.tab == SECTIONS[idx].tab then
+                    collapsed[si] = true
+                end
+            end
+        end
         Render()
         Save_Pos()
     elseif kind == 'minimize' then
@@ -2416,6 +2058,21 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         return
     end
 
+    if slider_drag then
+        local sw = slider_drag.slider_widget
+        if kind == 0 and sw and slider_drag.slider_track_w then
+            local frac = math.max(0, math.min(1, (x - slider_drag.slider_track_x) / slider_drag.slider_track_w))
+            sw.set(sw.min + frac * (sw.max - sw.min))
+            Render()
+            return true
+        elseif kind == 2 then
+            slider_drag = nil
+            Render()
+            return true
+        end
+        return true
+    end
+
     if resize_drag then
         if kind == 0 then
             local dx = x - resize_drag.start_x
@@ -2480,7 +2137,26 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
             return true
         end
         if inside then
-            if target then
+            if target == 'button' and ALL[idx] and ALL[idx].slider_widget then
+                local sb = ALL[idx]
+                local sw = sb.slider_widget
+                local edge = sb.slider_edge_w or (16 * scale)
+                if x <= (sb.x or 0) + edge then
+                    sw.bump(-sw.step)
+                    Render()
+                elseif x >= (sb.x or 0) + (sb.w or 0) - edge then
+                    sw.bump(sw.step)
+                    Render()
+                else
+                    slider_drag = sb
+                    if sb.slider_track_w and sb.slider_track_w > 0 then
+                        local frac = math.max(0, math.min(1, (x - sb.slider_track_x) / sb.slider_track_w))
+                        sw.set(sw.min + frac * (sw.max - sw.min))
+                        Render()
+                    end
+                end
+                return true
+            elseif target then
                 pressed = { kind = target, idx = idx, x = x, y = y }
             else
                 drag = { dx = x - pos.x, dy = y - pos.y }
@@ -2546,10 +2222,22 @@ local function Create()
 
     O.pills, O.marks = {}, {}
 
+    O.slider_tracks, O.slider_fills = {}, {}
+    T.slider_vals, T.slider_minus, T.slider_plus = {}, {}, {}
+
     for _, b in ipairs(ALL) do
         O.pills[b.i] = Make_Image(ASSETS .. 'BarBG.png', 128, 64)
         O.marks[b.i] = Make_Image(ASSETS .. 'Bar.png', 102, 64,
             { alpha = 80, red = 120, green = 230, blue = 140 })
+        if b.slider_widget then
+            O.slider_tracks[b.i] = Make_Image(ASSETS .. 'Bar.png', 102, 64,
+                { alpha = 180, red = 120, green = 125, blue = 135 })
+            O.slider_fills[b.i] = Make_Image(ASSETS .. 'Bar.png', 102, 64,
+                { alpha = 240, red = 165, green = 180, blue = 255 })
+            T.slider_vals[b.i] = Make_Text('0.0', 9)
+            T.slider_minus[b.i] = Make_Text('-', 11)
+            T.slider_plus[b.i] = Make_Text('+', 11)
+        end
     end
 
     O.track = Make_Image(ASSETS .. 'BarBG.png', 128, 64)
@@ -2692,8 +2380,6 @@ function UI_Command(command, args)
     Layout()
     Save_Pos()
     windower.add_to_chat(2, '[Domo] Panel ' .. (shown and 'shown.' or 'hidden.'))
-
-    return true
 end
 
 Create()

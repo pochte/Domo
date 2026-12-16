@@ -6,16 +6,24 @@
         <assist />
         <auto_trash_enabled>true</auto_trash_enabled>
         <autotarget>false</autotarget>
+        <bcnm_trade>true</bcnm_trade>
         <buffs_active>true</buffs_active>
+        <chest_blue>false</chest_blue>
+        <chest_blue_ignore>true</chest_blue_ignore>
+        <chest_gold>false</chest_gold>
+        <chest_gold_giant>false</chest_gold_giant>
+        <chest_gold_giant_ignore>false</chest_gold_giant_ignore>
         <chest_red>false</chest_red>
         <cleanup_enabled>true</cleanup_enabled>
         <cure_active>true</cure_active>
+        <danger_zones>true</danger_zones>
         <default_role />
         <drop_crystals_enabled>true</drop_crystals_enabled>
         <escha_chests>true</escha_chests>
         <food_active>true</food_active>
         <force_leader>false</force_leader>
         <gather_clamming>false</gather_clamming>
+        <gather_fishing>false</gather_fishing>
         <gather_harvesting>false</gather_harvesting>
         <gather_logging>false</gather_logging>
         <gather_mining>false</gather_mining>
@@ -24,11 +32,15 @@
         <job_cor_light_shot>true</job_cor_light_shot>
         <job_cor_roll1>Fighter&apos;s</job_cor_roll1>
         <job_cor_roll2>Chaos</job_cor_roll2>
+        <job_geo_entrust>Indi-Barrier</job_geo_entrust>
+        <job_impact_enabled>true</job_impact_enabled>
+        <job_nin_element>Fire</job_nin_element>
         <job_nin_elements />
         <job_nin_utsusemi>true</job_nin_utsusemi>
         <job_pup_frame>Valoredge</job_pup_frame>
         <job_pup_head>Valoredge</job_pup_head>
         <job_pup_maneuver>Melee</job_pup_maneuver>
+        <job_rdm_element>Fire</job_rdm_element>
         <job_rdm_enspell>Enthunder</job_rdm_enspell>
         <job_run_rune>Ignis</job_run_rune>
         <job_smn_avatar>Ifrit</job_smn_avatar>
@@ -36,8 +48,12 @@
         <job_thf_th_mode>true</job_thf_th_mode>
         <job_whm_barspell>Barfira</job_whm_barspell>
         <job_whm_barspell_status>None</job_whm_barspell_status>
+        <join_all>true</join_all>
         <mage_engage>false</mage_engage>
+        <mirror_clicks>false</mirror_clicks>
+        <pharmacy_ignore_poison>false</pharmacy_ignore_poison>
         <pharmacy_mode>false</pharmacy_mode>
+        <pharmacy_party>false</pharmacy_party>
         <rest_active>true</rest_active>
         <role_set_by_user>false</role_set_by_user>
         <selected_food />
@@ -46,9 +62,11 @@
         <spell>Sinker Drill</spell>
         <spell_active>false</spell_active>
         <target />
+        <trust_lowmp>true</trust_lowmp>
         <trusted_players>
 
         </trusted_players>
+        <vw_navigate>false</vw_navigate>
         <weaponskill>Expiacion</weaponskill>
         <weaponskill_active>true</weaponskill_active>
     </global>
@@ -57,33 +75,66 @@
         <assist>norrec</assist>
         <auto_trash_enabled>false</auto_trash_enabled>
         <autotarget>true</autotarget>
+        <bcnm_trade>false</bcnm_trade>
+        <chest_blue>true</chest_blue>
+        <chest_blue_ignore>false</chest_blue_ignore>
         <cleanup_enabled>false</cleanup_enabled>
+        <cure_active>false</cure_active>
+        <danger_zones>false</danger_zones>
         <default_role>leader</default_role>
+        <drop_crystals_enabled>false</drop_crystals_enabled>
         <escha_chests>false</escha_chests>
+        <food_active>false</food_active>
         <force_leader>true</force_leader>
         <job_blm_element>Fire</job_blm_element>
+        <job_cor_roll1>Corsair&apos;s</job_cor_roll1>
+        <job_cor_roll2>Samurai</job_cor_roll2>
+        <job_geo_entrust>Indi-Haste</job_geo_entrust>
+        <job_impact_enabled>false</job_impact_enabled>
+        <job_nin_element>Aero</job_nin_element>
+        <job_rdm_element>Auto</job_rdm_element>
+        <job_rdm_enspell>Enaero</job_rdm_enspell>
         <job_run_rune>Auto</job_run_rune>
         <job_smn_avatar>Cait Sith</job_smn_avatar>
         <job_thf_th_mode>false</job_thf_th_mode>
         <job_whm_barspell>Barblizzara</job_whm_barspell>
         <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
+        <join_all>false</join_all>
+        <mage_engage>true</mage_engage>
+        <pharmacy_mode>true</pharmacy_mode>
+        <rest_active>false</rest_active>
+        <role_set_by_user>true</role_set_by_user>
+        <semi_auto>true</semi_auto>
         <show_mob_id>true</show_mob_id>
         <target>rank eft</target>
+        <trust_lowmp>false</trust_lowmp>
     </baelfire>
     <ullona>
-        <abyssea_mode>blue</abyssea_mode>
+        <abyssea_mode>off</abyssea_mode>
+        <assist>Antiochus</assist>
         <auto_trash_enabled>false</auto_trash_enabled>
+        <chest_blue_ignore>false</chest_blue_ignore>
         <cleanup_enabled>false</cleanup_enabled>
-        <default_role>leader</default_role>
+        <danger_zones>false</danger_zones>
+        <default_role>follower</default_role>
+        <drop_crystals_enabled>false</drop_crystals_enabled>
         <escha_chests>false</escha_chests>
-        <force_leader>true</force_leader>
-        <job_blm_element>Aero</job_blm_element>
+        <food_active>false</food_active>
+        <job_cor_roll1>Chaos</job_cor_roll1>
+        <job_cor_roll2>Fighter&apos;s</job_cor_roll2>
+        <job_geo_entrust>Indi-Haste</job_geo_entrust>
+        <job_impact_enabled>false</job_impact_enabled>
+        <job_nin_element>Aero</job_nin_element>
+        <job_rdm_element>Auto</job_rdm_element>
+        <job_rdm_enspell>Enaero</job_rdm_enspell>
         <job_run_rune>Auto</job_run_rune>
         <job_smn_avatar>Cait Sith</job_smn_avatar>
         <job_thf_th_mode>false</job_thf_th_mode>
-        <job_whm_barspell>Barblizzara</job_whm_barspell>
-        <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
-        <show_mob_id>true</show_mob_id>
+        <job_whm_barspell>Baraera</job_whm_barspell>
+        <job_whm_barspell_status>Barblindra</job_whm_barspell_status>
+        <join_all>false</join_all>
+        <role_set_by_user>true</role_set_by_user>
         <target>Locus Dire Bat</target>
+        <trust_lowmp>false</trust_lowmp>
     </ullona>
 </settings>

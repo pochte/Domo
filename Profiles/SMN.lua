@@ -25,3 +25,13 @@ JOB_PROFILES.SMN = {
 	emergency_cure = true,
 	emergency_cure_threshold = 25,
 }
+
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+}

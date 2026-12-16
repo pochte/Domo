@@ -9,6 +9,40 @@
 engaged_since = nil
 provoke_last_try = 0
 
+-- ACTION ORDER (buffs, nukes, skillchains):
+--   Skillchain -> Magic Burst -> buffs that came due meanwhile -> ordinary nukes.
+--  * While a skillchain / burst window is open on the target, buffs wait (Buff_Tick yields)
+--    and resume as soon as it is over.
+--  * When a buff and an ordinary nuke are both ready, the buff goes first (the nuke yields
+--    for at most 4 seconds, so a buff that cannot be cast never starves the nukes).
+function Combat_Sequence_Active()
+    local t = windower.ffxi.get_mob_by_target('t')
+    if not t or not t.id then
+        return false
+    end
+    if sc_active and sc_active(t.id) then
+        return true
+    end
+    if Burst_Window_Open and Burst_Window_Open(t) then
+        return true
+    end
+    return false
+end
+
+local buff_yield_since = nil
+local function Buffs_Should_Go_First()
+    if not (Buffs_Due_Now and Buffs_Due_Now()) then
+        buff_yield_since = nil
+        return false
+    end
+    if Combat_Sequence_Active() then
+        return false   -- the sequence goes first; Buff_Tick waits for it
+    end
+    local now = os.clock()
+    buff_yield_since = buff_yield_since or now
+    return (now - buff_yield_since) <= 4
+end
+
 -- Per-tick combat rotation (called by Domo.lua's Engine via pcall).
 function Combat()
 local player = windower.ffxi.get_player()
@@ -79,7 +113,7 @@ return
 end
 -- Free nuking is independent of the magic-burst gate. In particular, GEO
 -- must still free-nuke when a burst-only prerequisite buff is absent.
-if Try_Free_Nuke and Try_Free_Nuke() then return end
+if not Buffs_Should_Go_First() and Try_Free_Nuke and Try_Free_Nuke() then return end
 -- Jobs that never melee (auto_engage = false: BLM, GEO, SCH) stop here
 -- unless mage engage mode is on (they want TP / weaponskills).
 -- Melee jobs with magic burst (e.g. NIN) continue to their WS logic.
@@ -110,7 +144,29 @@ if active_profile
 and active_profile.dnc_rotation
 and current_job == 'DNC'
 then
-if Try_DNC_Actions() then return end
+if Try_DNC_Actions() then 
+-- [BatchA_HealerAndGuardHook]
+local PlayMode = require('Logic/PlayMode')
+local BatchATrustGuard = require('Logic/Party/BatchATrustGuard')
+local BatchAMB = require('Logic/Combat/BatchAMB')
+
+function Combat_BatchA_PreTick(target)
+    if PlayMode and PlayMode.is_healer and PlayMode.is_healer() then
+        if HealBuffLogic and HealBuffLogic.try_heal and HealBuffLogic.try_heal() then return true end
+        if HealBuffLogic and HealBuffLogic.try_buff and HealBuffLogic.try_buff() then return true end
+        if JobLogic and JobLogic.try_debuff and JobLogic.try_debuff() then return true end
+        if BatchAMB and BatchAMB.is_end_of_chain_ready() and MagicBurst and MagicBurst.try_burst then
+            MagicBurst.try_burst()
+        end
+        return true
+    end
+    if target and BatchAMB and BatchAMB.try_cast_impact(target) then
+        return true
+    end
+    return false
+end
+
+return end
 end
 if target
 and target.distance

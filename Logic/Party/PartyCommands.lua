@@ -22,6 +22,9 @@ local party_say_last_at = 0
 local function Party_Say_Allowed(msg)
     local m = msg:lower()
     if m == "i'm the leader" or m == "im the leader" then return true end
+    if m:find('^the leader is ') then return true end
+    if m:find('^set [%a]+ ') then return true end
+    if m == 'trust check' then return true end
     if m == 'start' or m == 'stop' or m == 'hold' then return true end
     if m == 'go home' or m == 'tnl' or m == 'session stats' then return true end
     if m:find('^trust dismiss ') or m:find('^trust summon ') then return true end
@@ -115,6 +118,44 @@ end
 function Get_Join_Phrase()
     return Join_Config().phrase
 end
+
+-- WHO MAY JOIN WITH THE PHRASE
+--   list (default): only players on data/trusted_players.txt (an empty list = everyone)
+--   all:            anyone who sends the phrase. Joiners are NOT added to the trusted
+--                   list in this mode, so they cannot use party-chat commands.
+local JOIN_ALL_WARNING =
+    '[Domo] WARNING! This setting allows all players who know the phrase to join. Use with caution.'
+
+function Join_All_On()
+    return settings and settings.join_all and true or false
+end
+
+function Join_Toggle_Mode(force)
+    if not settings then
+        return false
+    end
+    if force == nil then
+        settings.join_all = not Join_All_On()
+    else
+        settings.join_all = force and true or false
+    end
+    if Domo_Save_Player_Settings then
+        Domo_Save_Player_Settings(true)
+    end
+    if settings.join_all then
+        windower.add_to_chat(167, JOIN_ALL_WARNING)
+    else
+        windower.add_to_chat(2, '[Domo] Join mode: trusted list only.')
+    end
+    return settings.join_all
+end
+
+-- Remind you at load if you left it open.
+coroutine.schedule(function()
+    if Join_All_On() then
+        windower.add_to_chat(167, JOIN_ALL_WARNING)
+    end
+end, 4)
 
 local function Say(msg)
     windower.add_to_chat(2, '[Domo] ' .. msg)
@@ -590,7 +631,7 @@ local function Party_Join_Run(name, run_id)
 
     -- Save the new party member immediately. Party_Tick is paused while
     -- this join routine owns the party, so do not wait for the monitor.
-    Party_Add_Trusted_Player(name)
+    Party_Add_Trusted_Player(name, true)
 
     -- Wait until every real player is confirmed in our zone before
     -- continuing to level sync or summon trusts.
@@ -881,17 +922,6 @@ local function Phrase_Words(text)
     return ' ' .. (t:match('^%s*(.-)%s*$')) .. ' '
 end
 
-
-local function Join_Ack_Tell(name)
-    if not name or name == '' then
-        return
-    end
-    coroutine.schedule(function()
-        -- Confirm we got the phrase before the invite flow finishes talking.
-        windower.send_command('input /tell ' .. name .. ' Got your tell. Will invite in a sec!')
-    end, 2)
-end
-
 windower.register_event('chat message', function(message, sender, mode, gm)
     if mode ~= 3 or not message or not sender then
         return
@@ -920,7 +950,7 @@ windower.register_event('chat message', function(message, sender, mode, gm)
 
     -- A current party member is trusted automatically.
     if Find_Party_Member(sender) then
-        Party_Add_Trusted_Player(sender)
+        Party_Add_Trusted_Player(sender, true)
         return
     end
 
@@ -936,8 +966,7 @@ windower.register_event('chat message', function(message, sender, mode, gm)
             Party_Join_Reset()
 
             -- Start a fresh attempt for the same player.
-            Join_Ack_Tell(sender)
-    Party_Join_Begin(sender)
+            Party_Join_Begin(sender)
             return
         end
 
@@ -947,12 +976,11 @@ windower.register_event('chat message', function(message, sender, mode, gm)
     end
 
     -- Players who have left must already be on the saved trusted list.
-    if not Party_Is_Trusted(sender) then
+    if not Join_All_On() and not Party_Is_Trusted(sender) then
         Say('Ignored phrase from ' .. sender .. ' (not on the trusted list).')
         return
     end
 
-    Join_Ack_Tell(sender)
     Party_Join_Begin(sender)
 end)
 
@@ -1228,8 +1256,13 @@ end
 
 -- Automatically add a player to the persistent trusted list.
 -- Returns true only when a new name was successfully saved.
-function Party_Add_Trusted_Player(name)
+-- auto = true for the automatic adds (party members, joiners). In "all players"
+-- join mode those are skipped, so strangers who join cannot command the bot.
+function Party_Add_Trusted_Player(name, auto)
     if type(name) ~= 'string' or name == '' then
+        return false
+    end
+    if auto and Join_All_On and Join_All_On() then
         return false
     end
 
@@ -1265,7 +1298,7 @@ end
 local function Trust_Party_Players(roster)
     for _, member in ipairs(roster) do
         if not member.is_me then
-            Party_Add_Trusted_Player(member.name)
+            Party_Add_Trusted_Player(member.name, true)
         end
     end
 end
@@ -2431,37 +2464,56 @@ PHRASE_HANDLERS.stop = function(sender)
     end
     Start_Engine = false
 
+    local ok_pm, PlayMode = pcall(require, 'Logic/PlayMode')
+    if ok_pm and PlayMode and PlayMode.stop then
+        PlayMode.stop()
+    end
+
     windower.ffxi.follow(0)
     windower.ffxi.run(false)
 end
 
--- Background: Leader mode Start says "I'm the Leader" in party chat.
--- Everyone else (except Semi-Auto) switches to follower mode on that name.
+-- Background: Leader only changes via explicit "The leader is <Name>" (or legacy "I'm the Leader").
 windower.register_event('chat message', function(message, sender, mode)
     if mode ~= 4 or not message or not sender then
         return
     end
-    local text = tostring(message)
-    if not text:find("I'm the Leader", 1, true) and not text:find("Im the Leader", 1, true) then
+    local text = tostring(message):match('^%s*(.-)%s*$') or ''
+    local explicit_leader = text:match('^[Tt]he [Ll]eader is%s+([%a]+)')
+    local legacy_leader = text:find("I'm the Leader", 1, true) or text:find("Im the Leader", 1, true)
+    if not explicit_leader and not legacy_leader then
         return
     end
+
+    local chosen = explicit_leader or sender
+    local ok_pm, PlayMode = pcall(require, 'Logic/PlayMode')
+    if ok_pm and PlayMode and PlayMode.set_leader then
+        PlayMode.set_leader(chosen)
+    end
+
     local me = windower.ffxi.get_player()
-    if not me or string.lower(sender) == string.lower(me.name) then
+    if not me then return end
+
+    if string.lower(chosen) == string.lower(me.name) then
+        if settings then
+            settings.force_leader = true
+            settings.assist = nil
+        end
+        windower.add_to_chat(2, '[Domo] You are now the leader.')
         return
     end
+
     if Semi_Auto_Active and Semi_Auto_Active() then
         return
     end
-    -- User explicitly chose Leader on this character: do not hijack mode.
-    if settings and settings.force_leader then
-        return
+    if settings then
+        settings.assist = chosen
+        settings.semi_auto = false
+        settings.autotarget = false
+        settings.force_leader = false
     end
-    settings.assist = sender
-    settings.semi_auto = false
-    settings.autotarget = false
-    settings.force_leader = false
-    windower.send_command('input /assist ' .. sender)
-    windower.add_to_chat(2, '[Domo] Following leader ' .. sender .. '.')
+    windower.send_command('input /assist ' .. chosen)
+    windower.add_to_chat(2, '[Domo] Leader set to ' .. chosen .. '.')
 end)
 
 PHRASE_HANDLERS.start = function(sender)
@@ -2474,18 +2526,13 @@ PHRASE_HANDLERS.start = function(sender)
     -- Replaces the old separate reset / rebuff / regroup / resume phrases.
     Say('Group start from ' .. sender .. '.')
 
-    -- If the starter is not us and we are not Semi-Auto, assist them.
+    -- NEVER change role or reassign leader when someone says start/stop/hold.
+    -- Also capture default trusts on start ONLY if profile PreferredTrusts is empty.
     do
+        local ok_tm, BatchCTrustManager = pcall(require, 'Logic/Party/BatchCTrustManager')
         local me = windower.ffxi.get_player()
-        if me and sender and string.lower(sender) ~= string.lower(me.name)
-            and not (Semi_Auto_Active and Semi_Auto_Active())
-            and not (settings and settings.force_leader)
-        then
-            settings.assist = sender
-            settings.semi_auto = false
-            settings.autotarget = false
-            settings.force_leader = false
-            windower.send_command('input /assist ' .. sender)
+        if ok_tm and BatchCTrustManager and me and me.main_job and type(job_profile) == 'table' then
+            BatchCTrustManager.on_start_pressed(me.main_job, job_profile, false)
         end
     end
 
@@ -2755,6 +2802,57 @@ windower.register_event('chat message', function(message, sender, mode, gm)
         return
     end
 
+    -- Explicit role assignment: "set <PlayerName> follower|leader|puller|healer"
+    do
+        local target_p, target_r = text:match('^set%s+([%a]+)%s+([%a]+)$')
+        if target_p and target_r then
+            local valid = { leader = true, follower = true, puller = true, healer = true }
+            if valid[target_r] then
+                if not is_self and not Party_Is_Trusted(sender) then
+                    Say('Ignored "' .. text .. '" from ' .. sender .. ' (not trusted).')
+                    return
+                end
+                local clean_p = target_p:sub(1, 1):upper() .. target_p:sub(2):lower()
+                local ok_pm, PlayMode = pcall(require, 'Logic/PlayMode')
+                local me = windower.ffxi.get_player()
+                if me and string.lower(clean_p) == string.lower(me.name) then
+                    if ok_pm and PlayMode and PlayMode.set_role then
+                        PlayMode.set_role(target_r, true)
+                    end
+                    if settings then
+                        settings.force_leader = (target_r == 'leader')
+                    end
+                    Say('Role set to ' .. target_r .. '.')
+                end
+                if target_r == 'leader' then
+                    if ok_pm and PlayMode and PlayMode.set_leader then
+                        PlayMode.set_leader(clean_p)
+                    end
+                    if settings and me and string.lower(clean_p) ~= string.lower(me.name) then
+                        settings.assist = clean_p
+                        settings.force_leader = false
+                    end
+                    Say('Leader set to ' .. clean_p .. '.')
+                end
+                return
+            end
+        end
+    end
+
+    -- Party command: "Trust Check" (leader finishes fight, checks real players, fills missing roles)
+    if text == 'trust check' then
+        if not is_self and not Party_Is_Trusted(sender) then
+            Say('Ignored "Trust Check" from ' .. sender .. ' (not trusted).')
+            return
+        end
+        local ok_tm, BatchCTrustManager = pcall(require, 'Logic/Party/BatchCTrustManager')
+        if ok_tm and BatchCTrustManager and BatchCTrustManager.request_trust_check then
+            BatchCTrustManager.request_trust_check()
+            Say('Trust Check queued (will run once out of combat).')
+        end
+        return
+    end
+
     -- Follower-initiated Level Sync: party chat "sync <name>" or "sync off".
     do
         local sync_off = text:match('^sync%s+off$')
@@ -2833,6 +2931,19 @@ function Party_Command(command, args, raw_args)
 
         local name = table.concat(raw_args, ' ', 2)
         Run_Inv_Command(name, 'console')
+        return true
+    end
+
+    -- //domo joinmode [list | all]: who may join with the phrase.
+    if command == 'joinmode' then
+        local want = raw_args[2] and string.lower(raw_args[2])
+        if want == 'all' then
+            Join_Toggle_Mode(true)
+        elseif want == 'list' then
+            Join_Toggle_Mode(false)
+        else
+            Join_Toggle_Mode()
+        end
         return true
     end
 
@@ -2945,6 +3056,23 @@ function Party_Command(command, args, raw_args)
         return true
     end
 
+    if command == 'set' then
+        local target_p = raw_args[2]
+        local target_r = args[3] and string.lower(args[3])
+        local valid = { leader = true, follower = true, puller = true, healer = true }
+        if not target_p or not target_r or not valid[target_r] then
+            print('//domo set <PlayerName> follower|leader|puller|healer')
+            return true
+        end
+        local clean_p = target_p:sub(1, 1):upper() .. target_p:sub(2):lower()
+        if target_r == 'leader' then
+            Party_Say('The leader is ' .. clean_p)
+        else
+            Party_Say('set ' .. clean_p .. ' ' .. target_r)
+        end
+        return true
+    end
+
     if command == 'tnl' then
         Party_Tnl()
         return true
@@ -3016,7 +3144,7 @@ function Party_Command_Help()
     print('//domo trade                 (Moogle crystals / Shami seals)')
     print('//domo trade add <item>      (queue item, e.g. weapon)')
     print('//domo trade all <item>      (queue all stacks + go if targeted)')
-    print('//domo trade go              (combined queue -> <t> until mats gone)')
+    print('//domo trade go              (combined queue → <t> until mats gone)')
     print('//domo trade list|clear|remove <item>')
     print('//domo cleanup (queue sell + drop trash + open chest)')
     print('//domo join <name>   (same as them telling you the phrase)')
@@ -3039,7 +3167,7 @@ end
 
 
 ----------------------------------------------------------------------
--- LIMBUS (Apollyon / Temenos) unit summary -> auto hold
+-- LIMBUS (Apollyon / Temenos) unit summary → auto hold
 -- Scans chat after kills for "Acquired/Remaining/Total ... Units".
 -- When remaining is 0 or acquired >= total, party hold + "Next floor! <call16>".
 ----------------------------------------------------------------------
@@ -3107,3 +3235,38 @@ end)
 windower.register_event('zone change', function()
     limbus_floor_done = false
 end)
+
+-- ============================================================================
+-- DROP-IN BLOCK FOR: Domo/Logic/Party/PartyCommands.lua
+-- Purpose:
+--   1. Prevents start/stop/hold from changing role or reassigning leader.
+--   2. Handles "set <PlayerName> follower|leader|puller|healer" in chat & cmd.
+--   3. Handles "The leader is <PlayerName>" in party chat.
+--   4. Provides PartyCommands.set_leader_to_target() for the UI button.
+-- ============================================================================
+
+local PlayMode = require('Logic/PlayMode')
+
+local function normalize_player(name)
+    if not name or name == '' then return nil end
+    return name:sub(1, 1):upper() .. name:sub(2):lower()
+end
+
+-- Handles: set <PlayerName> follower|leader|puller|healer
+
+
+function Set_Leader_To_Target()
+    local target = windower.ffxi.get_mob_by_target('t')
+    if not target or not target.name or target.is_npc then
+        Say('Target a valid player character first.')
+        return false
+    end
+    local clean = target.name:sub(1, 1):upper() .. target.name:sub(2):lower()
+    local ok_pm, PlayMode = pcall(require, 'Logic/PlayMode')
+    if ok_pm and PlayMode and PlayMode.set_leader then
+        PlayMode.set_leader(clean)
+    end
+    Party_Say('The leader is ' .. clean)
+    Say('Leader set to ' .. clean .. '.')
+    return true
+end

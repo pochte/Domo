@@ -1,11 +1,14 @@
 -- Gather Mode: auto-use field tools on Mining / Logging / Harvesting points,
 -- plus Clamming Kit in Bibiki Bay.
--- Does NOT require //domo start. Fishing is intentionally not implemented.
+-- Fishing is only a /fish repeater: it sends /fish when you are idle and does
+-- nothing while you are fishing. It does NOT play the fishing mini-game.
+-- Does NOT require //domo start.
 
 local last_use_at = 0
 local USE_COOLDOWN = 4.0
 local CLAM_COOLDOWN = 5.0
-local FISH_COOLDOWN = 8.0
+local FISH_COOLDOWN = 3.0
+local last_fish_at = 0
 
 -- Point names (English client). Expand as needed.
 local POINTS = {
@@ -127,7 +130,8 @@ local function Mode_On(kind)
 end
 
 function Gather_Any_On()
-    return Mode_On('mining') or Mode_On('logging') or Mode_On('harvesting') or Mode_On('clamming') or Mode_On('fishing')
+    return Mode_On('mining') or Mode_On('logging') or Mode_On('harvesting')
+        or Mode_On('clamming') or Mode_On('fishing')
 end
 
 function Gather_Set(kind, on)
@@ -179,16 +183,13 @@ function Gather_Tick()
         return
     end
 
-    -- Fishing: only casts the rod (/fish). Player plays the minigame.
-    if Mode_On('fishing') and now - last_use_at >= FISH_COOLDOWN then
-        local player = windower.ffxi.get_player()
-        if player and player.status == 0 then
-            -- Status 0 = idle; do not recast while already fishing/animating if status changes
-            windower.send_command('input /fish')
-            isBusy = math.max(isBusy or 0, 2)
-            last_use_at = now
-            return
-        end
+    -- Fishing: repeat /fish when idle. Any other status (fishing, resting, event,
+    -- engaged...) means do nothing, so a fish on the line is never interrupted.
+    if Mode_On('fishing') and now - last_fish_at >= FISH_COOLDOWN
+        and player.status == 0 then
+        last_fish_at = now
+        windower.send_command('input /fish')
+        return
     end
 
     -- Clamming: Bibiki Bay + Clamming Kit. Use on <me> (stand on a dig spot).

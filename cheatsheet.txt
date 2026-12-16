@@ -164,6 +164,7 @@ Stuck             10s no closer / no damage → stop follow, warn
 //domo nm
 //domo nm on|off
 //domo nm ph list
+//domo nm ph list [all]               PHs of the zone you are in (all = every zone)
 //domo nm ph add                      current <t> ID: 1st time session, 2nd time saved
 //domo nm ph add <id> [NM Name]       paste from bg-wiki: 1st time session, 2nd time saved
 //domo nm ph remove <id>              forget one you added
@@ -172,10 +173,74 @@ Stuck             10s no closer / no damage → stop follow, warn
 //domo nm name remove <name>          forget one you added
 Saved additions live in data/user_known.txt (data/KnownPHs.lua is never edited).
 
+Summon NPC (Trusts tab)
+//domo npc                            summon preferred trusts (job clashes replaced)
+//domo npc save | clear | list        save the trusts out now / forget / show the plan
+//domo npc slots <1-5>                most trusts to summon (default 5)
+//domo npc dismiss                    dismiss every trust (UI: Dismiss All)
+//domo npc lowmp [on|off]             idle mage trusts under 20% MP are dismissed and resummoned
+YOUR SAVED TRUSTS ARE TAKEN LITERALLY (no job/Unity/healer rules). The rules below are only the default.
+Saved trusts are summoned each time you start Domo. Default list: Cornelia, ONE Unity trust
+(Sylvie first, not with a GEO; then Apururu, Pieuje, Yoran-Oran; skipped if a player has its job),
+Monberaux, Koru-Moru (not with a player RDM), Cherukiki, Kupipi (not with a player
+RDM/SCH/WHM/GEO, or when the Unity trust heals), Joachim, Qultada, Ulmia, other Unity trusts last.
+
+Voidwalker (Utility tab > Voidwalker)
+//domo vw [on|off]                    ping with /heal while you move, face the hinted direction, run there
+//domo vw nav [on|off]                Domo runs toward the target (default on)
+//domo vw status | step <yalms> | tier <pattern>
+Ping every 10s (no ping), 5s (ping), 2s (inside 100 yalms), every 2 steps (inside 30). Turns off when the target dies.
+
+Battle Distance (Settings tab; saved in data/BattleDistance.lua, factory values in data/DefaultBattleDistance.lua)
+//domo bd                              show the values
+//domo bd travel|combat|pull|castmax|castmin <value>     set one (limits are enforced)
+//domo bd previous | reset | save
+Travel (hunt radius) | Combat (melee distance, 1.46-6, steps of 0.2) | Pull (3-20) | Cast Max (up to 20) | Cast Min (not below Combat)
+
+Danger Mode (Character > Modes; default OFF; data/DangerMobs.lua, King Ranperre's Tomb list, 35 yalms)
+//domo danger [on|off|status]         never target near them; warns once per fight and heads toward the origin; never stops combat; silent while Sneak/Invisible is on
+
+Multi-box / window
+//domo mirror [on|off]                clicks in this panel are also sent to your other game windows on this PC (Windower send)
+//domo reload                         reload Domo (it also reloads itself when the game window changes screen)
+
+Pharmacy: //domo pharmacy party [on|off]    treat the whole party (default on): WHM+Yagrush = self then leader (area-of-effect every time),
+  SCH = Accession + Erase, otherwise one by one; if Divine Veil makes it area-of-effect, everyone it hit counts as treated.
+Pharmacy: //domo pharmacy poison [on|off]   leave Poison alone (poison food). Order when several: curse, paralysis, the rest, blind last.
+Sneak/Invisible tab: Deodorize button casts on the player you target, else on yourself.
+
+Built-in rules (no setup, every job): Reraise is kept up when your main/sub job can cast it (sub WHM/SCH counts).
+Dying with Reraise up does not stop Domo. Raised with Weakness: your trusts are summoned again, then Domo waits for
+Weakness to wear off (follower mage = carries on; follower melee = hangs back; max 20 min).
+
+Abyssea chests (Utility > Battle Zones > Abyssea): each colour cycles ON > OFF > IGNORE.
+OFF/IGNORE: Domo never uses your key, even if you select the chest. Chests: OFF = hands-off for all colours.
+//domo sniff [seconds] [0xID ...]     research tool: lists the packets the game sends/receives
+
+Buying
+//domo buy <item name> <count>        target the merchant (within 6 yalms); old order (<count> <item>) works too
+//domo buy <item name> fill           fill the whole bag; cut down to what your gil/currency can pay
+//domo buy <item name> fill nocap     same, but ignore the gil check (Campaign / points shops)
+//domo buy stop | last | list         cancel | repeat the last buy | saved NPC items
+Saved items (data/BuyNpcs.lua): prize powder (Unity NPCs), acheron shield (Sparks NPCs), forbidden key
+  (Cruor Prospector). Stand within 6 yalms of one and type //domo buy prize powder fill.
+Special NPC menus (learn once): //domo buy learn prize powder 99, buy exactly 99 by hand,
+  then //domo buy learn done. Domo repeats that purchase up to the bag / currency limit.
+
+Trading (Cleanup tab) - needs the TradeNPC addon (loaded for you)
+//domo trade add|remove|clear|list    manage the queue; target an NPC, then //domo trade go
+//domo trade all "Item"               trade every stack of that item to your target
+
+Party join
+//domo joinmode [list | all]          who may join with the phrase (all = anyone; red warning)
+
 NM time of death (UI: NM Hunt > Show ToDs). Saved in data/known_tod.txt
 //domo tod                            list tracked ToDs, newest first
-//domo tod remove <name>              forget one (a unique part of the name works)
+//domo tod remove <name> [zone]        forget one (a unique part of the name works; add the zone if the NM has several)
+//domo tod help                       the NM / ToD command list (UI: NM Hunt > Command Reminder)
+ToDs are kept per zone: one per NM per zone.
 //domo tod add [<name>]               mark killed now (no name = your <t>)
+//domo tod save [<name>]              UI Save ToD: saves the time now (target name, else "Manual ToD - zone")
 //domo tod clear                      forget all
 Any known NM that dies where you can see it is recorded, whoever killed it.
 Not killed for 72 hours = removed from the list automatically.

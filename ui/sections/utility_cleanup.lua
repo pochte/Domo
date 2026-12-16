@@ -1,0 +1,271 @@
+-- sections/utility_cleanup.lua — Utility: Cleanup
+-- Trash, Sell, and Trade controls (accordion groups).
+-- Helpers from UI_H (set by UI.lua before dofile)
+local H = UI_H or {}
+local Run = H.Run
+local On_Off = H.On_Off
+local Cycle_Button = H.Cycle_Button
+local Zone_Group = H.Zone_Group
+local Trust_Slots = H.Trust_Slots
+local Bump_Radius = H.Bump_Radius
+local Radius_Tip = H.Radius_Tip
+local With_Target = H.With_Target
+local ROLE_CYCLE = H.ROLE_CYCLE
+local NUKE_CYCLE = H.NUKE_CYCLE
+local WS_CYCLE = H.WS_CYCLE
+local SKIN_CYCLE = H.SKIN_CYCLE
+local cleanup_collapsed = H.cleanup_collapsed
+local Accordion_Open_Group = H.Accordion_Open_Group
+
+
+UI_SEC_UTILITY_CLEANUP = {
+    {
+        tab = 4,
+        title = 'UTILITY: Cleanup',
+        buttons = {
+            { label = '[+] Trash', tip = 'Click to open or close trash controls.',
+              full_row = true, cleanup_hdr = 'trash',
+              dynamic_label = function()
+                  return (cleanup_collapsed.trash and '[+] Trash' or '[-] Trash')
+              end,
+              active = function() return not cleanup_collapsed.trash end,
+              run = function()
+                  cleanup_collapsed.trash = not cleanup_collapsed.trash
+                  Accordion_Open_Group('trash')
+                  if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
+                  if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
+              end },
+            { label = 'Auto-Trash: OFF', cleanup_grp = 'trash', tip = 'When ON, drops Trash-list items every ~5 min while idle. Runs while Domo is loaded — does not need //domo start. Always OFF after a reload.',
+              run = function()
+                  if Cleanup_Toggle_Auto_Trash then Cleanup_Toggle_Auto_Trash() end
+              end,
+              active = function() return auto_trash_enabled and true or false end,
+              dynamic_label = function()
+                  return auto_trash_enabled and 'Auto-Trash: ON' or 'Auto-Trash: OFF'
+              end },
+            { label = 'Drop Crystals: OFF', cleanup_grp = 'trash', tip = 'When ON, crystals and clusters are treated as trash (dropped). Default OFF keeps them for Moogle.',
+              run = function()
+                  if Cleanup_Toggle_Drop_Crystals then Cleanup_Toggle_Drop_Crystals() end
+              end,
+              active = function() return drop_crystals_enabled and true or false end,
+              dynamic_label = function()
+                  return drop_crystals_enabled and 'Drop Crystals: ON' or 'Drop Crystals: OFF'
+              end },
+            { label = 'Drop Trash', cleanup_grp = 'trash', tip = 'Drop everything on the Trash list now.',
+              run = function()
+                  if Cleanup_Drop_All_Trash then Cleanup_Drop_All_Trash() end
+              end },
+            { label = '[+] Sell', tip = 'Click to open or close sell controls.',
+              full_row = true, cleanup_hdr = 'sell',
+              dynamic_label = function()
+                  return (cleanup_collapsed.sell and '[+] Sell' or '[-] Sell')
+              end,
+              active = function() return not cleanup_collapsed.sell end,
+              run = function()
+                  cleanup_collapsed.sell = not cleanup_collapsed.sell
+                  Accordion_Open_Group('sell')
+                  if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
+                  if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
+              end },
+            { label = 'Sell (queue)', cleanup_grp = 'sell', tip = 'Queue NpcSell list; open any shop NPC to sell.',
+              run = function()
+                  if Cleanup_Queue_Sell_List then Cleanup_Queue_Sell_List() end
+              end },
+            { label = 'Sell Trash', cleanup_grp = 'sell', tip = 'Queue Trash-list items in your bag for NPC sale; open any shop NPC to sell. For trash that was not thrown out.',
+              run = function()
+                  if Cleanup_Queue_Sell_Trash then Cleanup_Queue_Sell_Trash() end
+              end },
+           
+            ------------------------------------------------------------------
+            -- TRADE UI
+            ------------------------------------------------------------------
+
+            {
+                label = '[+] Trade',
+                tip = 'Click to expand or collapse Trade controls.',
+                full_row = true,
+                cleanup_hdr = 'trade',
+
+                dynamic_label = function()
+                    return cleanup_collapsed.trade and '[+] Trade' or '[-] Trade'
+                end,
+
+                active = function()
+                    return not cleanup_collapsed.trade
+                end,
+
+                run = function()
+                    cleanup_collapsed.trade = not cleanup_collapsed.trade
+                    Accordion_Open_Group('trade')
+                  if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
+
+                    if Cleanup_Invalidate_Height then
+                        Cleanup_Invalidate_Height()
+                    end
+                end
+            },
+
+            {
+                label = 'Trade: OFF',
+                cleanup_grp = 'trade',
+                tip = 'Master switch for trading. Only enabled in designated cities. Automatically switches OFF when leaving a city.',
+
+                run = function()
+                    if Cleanup_Toggle_Trade then
+                        Cleanup_Toggle_Trade()
+                    end
+                end,
+
+                active = function()
+                    return Cleanup_Trade_On and Cleanup_Trade_On()
+                end,
+
+                dynamic_label = function()
+                    return (Cleanup_Trade_On and Cleanup_Trade_On())
+                        and 'Trade: ON'
+                        or 'Trade: OFF'
+                end
+            },
+
+            {
+                label = 'Saved NPC',
+                tip = 'Auto-trades Crystals/Clusters to Ephemeral Moogle, Seals/Crests to Shami, or Rem Tales 1-5 then 6-10 to Monisette.',
+                run = function()
+                    if Cleanup_Trade_Saved_NPC then Cleanup_Trade_Saved_NPC() end
+                end,
+            },
+
+            {
+                label = 'Trade Go',
+                cleanup_grp = 'trade',
+                tip = 'Send the trade queue to the NPC you have targeted, 8 slots at a time, until it is empty. Click again while it runs to stop. Trade must be ON.',
+
+                run = function()
+                    if Cleanup_Trade_Toggle then
+                        Cleanup_Trade_Toggle()
+                    end
+                end,
+
+                active = function()
+                    return Cleanup_Trade_Running and Cleanup_Trade_Running()
+                end,
+
+                dynamic_label = function()
+                    return (Cleanup_Trade_Running and Cleanup_Trade_Running())
+                        and 'Trade Stop'
+                        or 'Trade Go'
+                end
+            },
+
+            {
+                label = 'Trade List',
+                cleanup_grp = 'trade',
+                tip = 'Display all items currently in the trade queue.',
+
+                run = function()
+                    if Cleanup_Trade_List_Queue then
+                        Cleanup_Trade_List_Queue()
+                    end
+                end
+            },
+
+            {
+                label = 'Trade Clear',
+                cleanup_grp = 'trade',
+                tip = 'Remove every item from the trade queue.',
+
+                run = function()
+                    if Cleanup_Trade_Clear then
+                        Cleanup_Trade_Clear()
+                    end
+                end
+            },
+
+            ------------------------------------------------------------------
+            -- BUY UI
+            ------------------------------------------------------------------
+
+            {
+                label = '[+] Buy',
+                tip = 'Click to expand or collapse Buy controls. Typed version: //domo buy <item> <count|fill>',
+                full_row = true,
+                cleanup_hdr = 'buy',
+
+                dynamic_label = function()
+                    return cleanup_collapsed.buy and '[+] Buy' or '[-] Buy'
+                end,
+
+                active = function()
+                    return not cleanup_collapsed.buy
+                end,
+
+                run = function()
+                    cleanup_collapsed.buy = not cleanup_collapsed.buy
+                    Accordion_Open_Group('buy')
+                    if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
+                    if Cleanup_Invalidate_Height then
+                        Cleanup_Invalidate_Height()
+                    end
+                end
+            },
+
+            {
+                label = 'Prize Powder',
+                cleanup_grp = 'buy',
+                tip = 'Fill your bag with Prize Powder (10 Unity Accolades each). Stand within 6 yalms of a Unity Accolades NPC. First time: //domo buy learn prize powder 99 (see cheatsheet).',
+                run = function()
+                    if Buy_Fill_Saved then Buy_Fill_Saved('Prize Powder') end
+                end
+            },
+
+            {
+                label = 'Acheron Shield',
+                cleanup_grp = 'buy',
+                tip = 'Fill your bag with Acheron Shields (2,755 Sparks each). Stand within 6 yalms of a Sparks NPC. First time: //domo buy learn acheron shield 1 (see cheatsheet).',
+                run = function()
+                    if Buy_Fill_Saved then Buy_Fill_Saved('Acheron Shield') end
+                end
+            },
+
+            {
+                label = 'Forbidden Key',
+                cleanup_grp = 'buy',
+                tip = 'Fill your bag with Forbidden Keys (500 Cruor each) from the Cruor Prospector.',
+                run = function()
+                    if Buy_Fill_Saved then Buy_Fill_Saved('Forbidden Key') end
+                end
+            },
+
+            {
+                label = 'Buy Last',
+                cleanup_grp = 'buy',
+                tip = 'Repeat the last //domo buy (e.g. this week\'s best Campaign item: target the NPC, then use this).',
+                run = function()
+                    if Buy_Repeat_Last then Buy_Repeat_Last() end
+                end
+            },
+
+            {
+                label = 'Buy Stop',
+                cleanup_grp = 'buy',
+                tip = 'Cancel the purchase that is running.',
+                run = function()
+                    if Buy_Stop then Buy_Stop() end
+                end,
+                active = function()
+                    return Buy_Is_Running and Buy_Is_Running()
+                end
+            },
+
+            {
+                label = 'Learn Done',
+                cleanup_grp = 'buy',
+                tip = 'Finish //domo buy learn <item> <units> after you bought by hand.',
+                run = function()
+                    if Buy_Learn_Done then Buy_Learn_Done() end
+                end
+            },
+
+        },
+    },
+}

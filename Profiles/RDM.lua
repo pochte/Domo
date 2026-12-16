@@ -11,7 +11,8 @@ JOB_PROFILES.RDM = {
         { name = 'Haste II', interval = 23 },
         { name = 'Temper II', interval = 5 },
         { name = 'Gain-STR', interval = 15 },
-        { name = 'Enfire II', interval = 20 },
+        { name = 'Enaero II', interval = 20 },
+         { name = 'Refresh III', interval = 20 },
     },
     debuffs = {
         'Dia III',
@@ -22,7 +23,7 @@ JOB_PROFILES.RDM = {
         {
             spell = 'Haste II',
             targets = 'ALL_PLAYERS',
-            interval = 10,
+            interval = 12,
             range = 20,
             self = false,
         },
@@ -59,4 +60,15 @@ JOB_PROFILES.RDM = {
         { max_missing = 600, spells = { 'Cure III', 'Cure II' } },
         { max_missing = math.huge, spells = { 'Cure IV', 'Cure III' } },
     },
+}
+
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+    ConvertMode     = "Safe",
 }

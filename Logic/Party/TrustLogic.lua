@@ -278,6 +278,28 @@ local function Update_Trust_Recovery(living)
     trust_recovery_paused = (#missing > 0)
     return missing
 end
+-- True while you, your target lock, or anyone in the party (trusts included) is fighting.
+-- Trust summons and dismissals wait until this is false.
+function Party_In_Combat()
+    local p = windower.ffxi.get_player()
+    if p and p.status == 1 then
+        return true
+    end
+    if combat_locked_target_id then
+        return true
+    end
+    local party = windower.ffxi.get_party()
+    if party then
+        for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+            local m = party[key]
+            if m and m.mob and m.mob.status == 1 then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function Trust_Tick()
     -- Mid party-join the roster is being rebuilt; nothing is resummoned
     -- until the new player is in, synced, and the roster is final.
@@ -299,6 +321,11 @@ function Trust_Tick()
     local missing = Update_Trust_Recovery(living)
     if #missing == 0 then
         trust_recovery_casting = nil
+        return
+    end
+    -- A trust died: finish the fight first. Once it is over the party holds (the
+    -- recovery pause above) and the dead trust is resummoned, then fighting resumes.
+    if Party_In_Combat() then
         return
     end
     if isBusy > 0 or isCasting or pending_cast then
@@ -373,6 +400,9 @@ function Trust_Manual_Tick()
     then
         pending_cast = nil
     end
+    if Party_In_Combat() then
+        return   -- never summon in the middle of a fight
+    end
     local living = {}
     for name in pairs(Get_Living_Trusts()) do
         living[string.lower(name)] = true
@@ -391,6 +421,12 @@ function Trust_Manual_Tick()
         end
     end
     if isBusy > 0 or isCasting or pending_cast then
+        -- Say why nothing is happening (once every 10s) instead of failing silently.
+        if now - (trust_wait_note_at or -99) >= 10 then
+            trust_wait_note_at = now
+            Trust_Say('Trust summon is waiting: ' .. (isCasting and 'a cast is in progress'
+                or (pending_cast and 'the last cast has not finished') or 'Domo is busy') .. '.')
+        end
         return
     end
     if trust_recovery_casting
@@ -398,7 +434,23 @@ function Trust_Manual_Tick()
     then
         return
     end
+    -- Cast in the order they were asked for (not table order).
+    local ordered = {}
     for key, e in pairs(trust_manual_queue) do
+        ordered[#ordered + 1] = { key = key, e = e }
+    end
+    -- Least recently tried first (never tried = first, in request order), so a trust
+    -- that keeps failing cannot block the ones behind it.
+    table.sort(ordered, function(a, b)
+        local ta = trust_resummon_last[a.e.name] or -99
+        local tb = trust_resummon_last[b.e.name] or -99
+        if ta ~= tb then
+            return ta < tb
+        end
+        return (a.e.seq or 0) < (b.e.seq or 0)
+    end)
+    for _, item in ipairs(ordered) do
+        local key, e = item.key, item.e
         local spell = Trust_Spell(e.name)
         if not spell then
             trust_manual_queue[key] = nil
@@ -729,7 +781,8 @@ function Trust_Dismiss(typed)
     windower.send_command('input /retr ' .. m.name)
     Trust_Reply('Trust swap: dismissed ' .. m.name .. '. Party is on hold; say "resume" when ready.')
 end
-function Trust_Summon(typed)
+-- quiet = true: no chat line about the request (Summon NPC prints one summary line).
+function Trust_Summon(typed, quiet)
     if not Is_Party_Leader() then
         local line = string.format('Please summon "%s"', tostring(typed))
         Trust_Say('Not party leader — asking in party: ' .. line)
@@ -773,9 +826,12 @@ function Trust_Summon(typed)
         tracked_trusts[#tracked_trusts + 1] = pname
     end
     trust_resummon_last[pname] = nil
-    trust_manual_queue[Lower(pname)] = { name = pname, at = os.clock() }
+    trust_queue_seq = (trust_queue_seq or 0) + 1
+    trust_manual_queue[Lower(pname)] = { name = pname, at = os.clock(), seq = trust_queue_seq }
     Remember_Trust_Name(pname)
-    Trust_Reply('Trust swap: ' .. (already_tracked and 'retrying ' or 'summoning ') .. pname .. '.')
+    if not quiet then
+        Trust_Reply('Trust swap: ' .. (already_tracked and 'retrying ' or 'summoning ') .. pname .. '.')
+    end
 end
 -- FOLLOWER TRUST REQUEST
 -- Trust magic only works for the party leader (or solo). If a follower

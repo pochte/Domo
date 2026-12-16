@@ -87,5 +87,12 @@ function Nin_Tick_Utsusemi()
     -- Prefer Ni, fall back Ichi
     windower.send_command('input /ma "Utsusemi: Ni" <me>')
     isBusy = math.max(isBusy or 0, 2)
-    return true
+    
+-- [BatchA_UtsuHook]
+local BatchAUtsu = require('Logic/Jobs/BatchAUtsu')
+function NinLogic_BatchA_CastShadows(min_shadows)
+    return BatchAUtsu.try_cast_utsusemi(min_shadows)
+end
+
+return true
 end

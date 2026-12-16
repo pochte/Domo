@@ -426,7 +426,6 @@ function Self_Ability_Gates_Ok(ab, player)
         Self_Ability_Note(ab.name, 'waiting for TP (' .. tp .. '/' .. need_tp .. ')')
         return false
     end
-    Self_Ability_Note(ab.name, 'sending (TP ' .. tp .. ')')
     return true
 end
 -- HASTE SAMBA: DNC main or /DNC. Recast every 90 seconds, no buff-icon checks.
@@ -464,7 +463,6 @@ function Try_Haste_Samba(target)
     end
     haste_samba_last = now
     haste_samba_seen = false
-    Self_Ability_Note('Haste Samba', 'sending (TP ' .. tp .. ')')
     return Cast_Ability('Haste Samba')
 end
 function Cast_Ability(ability_name)
@@ -505,7 +503,14 @@ function Cast_Ability_On(ability_name, target)
         'input /ja "' .. ability_name .. '" ' .. target
     )
     isBusy = Action_Delay
-    return true
+    
+-- [BatchB_RDMConvertHook]
+local BatchBJobs = require('Logic/Jobs/BatchBJobs')
+function JobLogic_BatchB_TryRdmConvert(in_combat, trigger_mpp)
+    return BatchBJobs.try_rdm_convert(in_combat, trigger_mpp)
+end
+
+return true
 end
 -- Follow-up job ability after a debuff SPELL
 -- (e.g. Geo-Poison -> Radial Arcana).

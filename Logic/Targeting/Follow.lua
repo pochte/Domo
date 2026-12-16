@@ -4,8 +4,15 @@
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
 
 -- RANGE
-local MELEE_ENGAGE_RANGE = 3
-local FOLLOW_CAST_RANGE = 20
+-- The numbers come from Settings > Battle Distance (Logic/BattleDistance.lua); a profile's own
+-- engage_distance / range still wins for that profile.
+local function Melee_Range() return (Bd_Combat and Bd_Combat()) or 3 end
+local function Cast_Range() return (Bd_Cast_Max and Bd_Cast_Max()) or 20 end
+local function Pull_Range(rp)
+    local r = rp.range or 20
+    if Bd_Pull then r = math.min(r, Bd_Pull()) end
+    return r
+end
 function Stop_Range(mob)
 local rp = active_profile and active_profile.ranged_pull
 local claim = mob and mob.claim_id
@@ -17,19 +24,19 @@ if rp and mob then
         -- After give-up, close to melee so we do not /attack from 20 yalms
         -- and stare (common NIN hang when /ra does nothing).
         if Pull_Active and Pull_Active(mob.id) then
-            return rp.range or 20
+            return Pull_Range(rp)
         end
-        return rp.engage_distance or MELEE_ENGAGE_RANGE
+        return rp.engage_distance or Melee_Range()
     end
-    return rp.engage_distance or MELEE_ENGAGE_RANGE
+    return rp.engage_distance or Melee_Range()
 end
 if active_profile and active_profile.engage_distance then
 return active_profile.engage_distance
 end
 if active_profile and active_profile.auto_engage == false then
-return FOLLOW_CAST_RANGE
+return Cast_Range()
 end
-return MELEE_ENGAGE_RANGE
+return Melee_Range()
 end
 function Follow_Monitor()
 while Start_Engine do
@@ -114,7 +121,14 @@ local target = windower.ffxi.get_mob_by_target('t')
 local p = windower.ffxi.get_player()
 if not target or not p then return end
 local me = windower.ffxi.get_mob_by_id(p.id)
-if not me or not me.heading then return end
+if not me or not me.heading then 
+-- [BatchD_PullMovementGuard]
+local PullState = require('Logic/Targeting/PullState')
+function Follow_BatchD_IsPullModeControllingMovement()
+    return PullState.is_controlling_movement()
+end
+
+return end
 local desired = HeadingTo(target.x, target.y)
 local d = desired - me.heading
 d = math.atan2(math.sin(d), math.cos(d))

@@ -1,0 +1,4 @@
+state=available
+message=Update available: 1.0 -> ffxiplugin.
+latest=ffxiplugin
+local=1.0

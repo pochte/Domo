@@ -55,4 +55,6 @@ return {
     "chimera blood",
     "demon blood",
     "Kopparnickel Ore",
+    "wamoura cacoon",
+    "Wam. Cocoon",
 }

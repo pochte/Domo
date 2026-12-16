@@ -67,3 +67,13 @@ JOB_PROFILES.WAR = {
     provoke_if_stuck = false,
     stuck_threshold = 10,
 }
+
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+}

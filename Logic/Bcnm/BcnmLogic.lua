@@ -1,7 +1,10 @@
 -- BCNM LOGIC
 -- In BCNM entry zones: when within range of the circle, trade the single
--- BCNM orb in inventory. If more than one orb is present -> refuse and ask
+-- BCNM orb in inventory. If more than one orb is present → refuse and ask
 -- for a manual trade.
+-- The orb is traded with  /item "<orb name>" <t>  (the same command the
+-- Forbidden Key uses on a pyxis): no trade window, no Enter key. If you target
+-- the circle yourself, that target is used; otherwise Domo targets the nearest one.
 
 bcnm_trade = bcnm_trade or false
 
@@ -11,7 +14,7 @@ local IDLE_NEED = 1.5
 local last_try = 0
 local last_multi_msg = 0
 local idle_since = nil
-local traded_ids = {}   -- circle id -> clock (don't re-trade same approach)
+local traded_ids = {}   -- circle id → clock (don't re-trade same approach)
 
 -- Seal/crest orbs used at Burning Circles (and related entry objects).
 local BCNM_ORBS = {
@@ -28,6 +31,8 @@ local BCNM_ORBS = {
     'Deimos Orb',
     'Zelos Orb',
     'Bia Orb',
+    'Microcosmic Orb',
+    'Macrocosmic Orb',
 }
 
 local CIRCLE_NAMES = {
@@ -197,18 +202,42 @@ local function Find_Nearest_Circle()
     return best
 end
 
-function Bcnm_Try_Trade()
-    if not Bcnm_Trade_On() then return false end
-    if not In_Bcnm_Entry_Zone() then return false end
-    if os.clock() - last_try < GAP then return false end
-    if isCasting or (isBusy or 0) > 0 then return false end
-    if not Idle_Long_Enough() then return false end
+-- manual = true: the "Trade Orb Now" button. Works with the auto toggle OFF and
+-- tells you why when it does nothing.
+function Bcnm_Try_Trade(manual)
+    if not manual and not Bcnm_Trade_On() then return false end
+    if not In_Bcnm_Entry_Zone() then
+        if manual then Say('Not in a BCNM entry zone.') end
+        return false
+    end
+    if not manual then
+        if os.clock() - last_try < GAP then return false end
+        if isCasting or (isBusy or 0) > 0 then return false end
+        if not Idle_Long_Enough() then return false end
+    elseif isCasting then
+        return false
+    end
 
-    local circle = Find_Nearest_Circle()
-    if not circle then return false end
+    -- A circle you are already targeting (within range) is used as it is.
+    local circle, targeted = nil, false
+    local cur = windower.ffxi.get_mob_by_target('t')
+    if cur and Is_Circle(cur) then
+        local pl = windower.ffxi.get_player()
+        local me = pl and windower.ffxi.get_mob_by_id(pl.id)
+        local seen = traded_ids[cur.id]
+        if me and Mob_Dist(cur, me) <= OPEN_RANGE and (not seen or (os.clock() - seen) > 30) then
+            circle, targeted = cur, true
+        end
+    end
+    if not circle then circle = Find_Nearest_Circle() end
+    if not circle then
+        if manual then Say('No Burning Circle in range. Target it and try again.') end
+        return false
+    end
 
     local count, orb_name = Scan_Orbs()
     if count == 0 then
+        if manual then Say('No BCNM orb in inventory.') end
         return false
     end
 
@@ -225,7 +254,9 @@ function Bcnm_Try_Trade()
     last_try = os.clock()
     traded_ids[circle.id] = os.clock()
 
-    Target_Mob(circle)
+    if not targeted then
+        Target_Mob(circle)
+    end
 
     coroutine.schedule(function()
         local t = windower.ffxi.get_mob_by_target('t')
@@ -233,13 +264,10 @@ function Bcnm_Try_Trade()
             Target_Mob(circle)
             coroutine.sleep(0.25)
         end
-        -- Trade the single orb to the circle.
-        windower.send_command(string.format('input /tradenpc 1 "%s"', orb_name))
+        -- Trade the single orb to the circle with /item, like the Forbidden Key.
+        windower.send_command(string.format('input /item "%s" <t>', orb_name))
         isBusy = math.max(isBusy or 0, 3)
-        coroutine.schedule(function()
-            windower.send_command('setkey enter down; wait 0.15; setkey enter up')
-        end, 1.0)
-    end, 0.35)
+    end, targeted and 0 or 0.35)
 
     return true
 end

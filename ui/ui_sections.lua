@@ -1,0 +1,131 @@
+-- ui_sections.lua — loads per-tab / per-group section files and builds SECTIONS
+-- Loaded by UI.lua after helpers are placed in UI_H.
+
+local H = UI_H or {}
+local Run = H.Run
+local Trust_Slots = H.Trust_Slots
+local Zone_Group = H.Zone_Group
+local PERSONAL_TRUST_SLOTS = (UI_C and UI_C.PERSONAL_TRUST_SLOTS) or 5
+local PARTY_TRUST_SLOTS = (UI_C and UI_C.PARTY_TRUST_SLOTS) or 16
+local FOOD_SLOTS = (UI_C and UI_C.FOOD_SLOTS) or 20
+local JOB_SETTING_SLOTS = (UI_C and UI_C.JOB_SETTING_SLOTS) or 64
+
+local SEC = windower.addon_path .. 'ui/sections/'
+
+-- Order matters only for load-time side effects; final SECTIONS order is set below.
+dofile(SEC .. 'controls.lua')
+dofile(SEC .. 'trusts.lua')
+dofile(SEC .. 'job.lua')
+dofile(SEC .. 'settings.lua')
+dofile(SEC .. 'utility_cleanup.lua')
+dofile(SEC .. 'utility_pharmacy.lua')
+dofile(SEC .. 'utility_gather.lua')
+dofile(SEC .. 'utility_battle.lua')
+
+local function append(dst, src)
+    for _, item in ipairs(src or {}) do
+        dst[#dst + 1] = item
+    end
+end
+
+-- Build ZONE_GROUPS for any code that still iterates the combined list.
+ZONE_GROUPS = {}
+append(ZONE_GROUPS, UI_ZONE_BATTLE)
+if UI_ZONE_PHARMACY then ZONE_GROUPS[#ZONE_GROUPS + 1] = UI_ZONE_PHARMACY end
+if UI_ZONE_GATHER then ZONE_GROUPS[#ZONE_GROUPS + 1] = UI_ZONE_GATHER end
+
+-- SECTIONS in display order within each tab (tab number is on each section).
+SECTIONS = {}
+append(SECTIONS, UI_SEC_CONTROLS)          -- tab 1: Controls
+
+-- Pharmacy moved into Controls (tab 1)
+if UI_ZONE_PHARMACY then
+    SECTIONS[#SECTIONS + 1] = {
+        tab = 1,
+        title = 'CONTROLS: Pharmacy',
+        buttons = UI_ZONE_PHARMACY,
+    }
+end
+
+append(SECTIONS, UI_SEC_TRUSTS)            -- tab 2: Trusts
+append(SECTIONS, UI_SEC_JOB)               -- tab 3: Job
+
+-- Tab 4: Utility (Cleanup, Gather Modes, Crafting)
+append(SECTIONS, UI_SEC_UTILITY_CLEANUP)
+
+if UI_ZONE_GATHER then
+    SECTIONS[#SECTIONS + 1] = {
+        tab = 4,
+        title = 'UTILITY: Gather Modes',
+        buttons = UI_ZONE_GATHER,
+    }
+end
+
+if UI_SEC_CRAFTING then
+    UI_SEC_CRAFTING.tab = 4
+    UI_SEC_CRAFTING.title = 'UTILITY: Crafting'
+    SECTIONS[#SECTIONS + 1] = UI_SEC_CRAFTING
+end
+
+-- Tab 5: Battle Zones (each [+] group is its own section + Voidwalker)
+for _, grp in ipairs(UI_ZONE_BATTLE or {}) do
+    local title = 'BATTLE ZONES'
+    if grp[1] and grp[1].label then
+        title = 'BATTLE ZONES: ' .. grp[1].label:gsub('^%[%+%]%s*', ''):gsub('^%[%-%]%s*', '')
+    end
+    SECTIONS[#SECTIONS + 1] = {
+        tab = 5,
+        title = title,
+        buttons = grp,
+    }
+end
+
+if UI_SEC_VOIDWALKER then
+    UI_SEC_VOIDWALKER.tab = 5
+    UI_SEC_VOIDWALKER.title = 'BATTLE ZONES: Voidwalker'
+    SECTIONS[#SECTIONS + 1] = UI_SEC_VOIDWALKER
+end
+
+-- Tab 6: Settings (keep Superwarp on Tab 4 Utility)
+for _, sec in ipairs(UI_SEC_SETTINGS or {}) do
+    if sec.title and sec.title:lower():find('superwarp', 1, true) then
+        sec.tab = 4
+        sec.title = 'UTILITY: Superwarp'
+    else
+        sec.tab = 6
+    end
+    SECTIONS[#SECTIONS + 1] = sec
+end
+
+-- Pad dynamic slots (trust dismiss, food, job options)
+for _, sec in ipairs(SECTIONS) do
+    if sec.trusts == 'personal' then
+        for _, slot in ipairs(Trust_Slots(PERSONAL_TRUST_SLOTS, false)) do
+            sec.buttons[#sec.buttons + 1] = slot
+        end
+    elseif sec.trusts == 'party' then
+        for _, slot in ipairs(Trust_Slots(PARTY_TRUST_SLOTS, false)) do
+            sec.buttons[#sec.buttons + 1] = slot
+        end
+    elseif sec.foods then
+        for _ = 1, FOOD_SLOTS do
+            sec.buttons[#sec.buttons + 1] = {
+                label = '',
+                slot = true,
+                food_slot = true,
+                hidden = true,
+                tip = 'Click to select this food. Domo will keep eating it.',
+            }
+        end
+    elseif sec.job_settings then
+        for _ = 1, JOB_SETTING_SLOTS do
+            sec.buttons[#sec.buttons + 1] = {
+                label = '',
+                slot = true,
+                job_slot = true,
+                hidden = true,
+                tip = '',
+            }
+        end
+    end
+end

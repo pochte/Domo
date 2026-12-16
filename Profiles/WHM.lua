@@ -49,3 +49,13 @@ JOB_PROFILES.WHM = {
 		Light = { 'Holy II', 'Holy' },
 	},
 }
+
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+}

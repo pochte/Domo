@@ -79,3 +79,13 @@ JOB_PROFILES.MNK = {
     emergency_cure = false,
     food = 'Red Curry Bun',
 }
+
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+}

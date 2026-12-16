@@ -1,14 +1,22 @@
 -- TODTRACKER
 -- Time-of-death tracker for known NMs (the names in data/KnownPHs.lua, Known_NMs).
 --
---   * When a known NM dies near you, its time of death is saved, whoever killed it
---     (you, your party, or someone else who got the claim).
+--   * When an NM dies near you, its time of death is saved, whoever killed it.
+--     A registered NM (Known_NMs) always counts. An NM that is NOT registered is
+--     recognised by its death line in chat: ordinary monsters die as "the Goblin
+--     Digger", NMs as "Bugbear Strongman" (a proper name, no "the"). English client.
 --   * //domo tod                 list every tracked ToD (the UI "Show ToDs" button)
 --   * //domo tod remove <name>   forget one (a partial name works if it is unique)
 --   * //domo tod add [<name>]    mark an NM as killed right now (no name = your <t>);
 --                                for a kill that happened out of your sight
+--   * //domo tod save [<name>]    the UI "Save ToD" button: saves the time right now.
+--                                No registered NM needed: uses <name>, else your target,
+--                                else "Manual ToD - <zone>".
 --   * //domo tod clear           forget all of them
 --   * An NM you have not killed for 72 hours drops off the list by itself.
+--   * ToDs are kept PER ZONE: an NM that spawns in several zones has one ToD for each,
+--     so killing it in one zone does not overwrite the others.
+--   * //domo tod help           list these commands (UI: NM Hunt > Command Reminder)
 --
 -- Works whenever the addon is loaded; no //domo start and no NM Hunt needed.
 -- Saved in data/known_tod.txt so it survives reloads and relogs.
@@ -17,7 +25,8 @@ TOD_EXPIRE_SECONDS = 72 * 3600
 
 local TOD_FILE = windower.addon_path .. 'data/known_tod.txt'
 
--- [lowercase name] = { name = 'Serra', at = <os.time() of the kill> }
+-- [lowercase name .. '@' .. zone id] = { name = 'Serra', at = <os.time()>, zone = 4 }
+-- (zone is nil for entries saved by an older version, which have no zone.)
 tod_list = tod_list or {}
 
 local function Tod_Trim(s)
@@ -28,26 +37,56 @@ local function Tod_Chat(color, msg)
     windower.add_to_chat(color, '[Domo] ' .. msg)
 end
 
+local function Tod_Current_Zone()
+    local info = windower.ffxi.get_info()
+    return info and info.zone or nil
+end
+
+local function Tod_Zone_Name(zone)
+    if not zone or zone == 0 then
+        return nil
+    end
+    return (res and res.zones and res.zones[zone] and res.zones[zone].en) or ('zone ' .. tostring(zone))
+end
+
+local function Tod_Key(name, zone)
+    return string.lower(name) .. '@' .. tostring(zone or 0)
+end
+
+-- "Serra (Bibiki Bay)"
+local function Tod_Label(e)
+    local z = Tod_Zone_Name(e.zone)
+    if z then
+        return e.name .. ' (' .. z .. ')'
+    end
+    return e.name
+end
+
+local tod_save_warned = false
 local function Tod_Save()
     local ok, f = pcall(io.open, TOD_FILE, 'w')
     if not ok or not f then
+        if not tod_save_warned then
+            tod_save_warned = true
+            Tod_Chat(167, "Couldn't write data/known_tod.txt - ToDs will be lost on reload.")
+        end
         return false
     end
-    f:write('# NM time of death (epoch|name). Entries older than 72h are dropped.\n')
+    f:write('# NM time of death (epoch|name|zone id). Entries older than 72h are dropped.\n')
     for _, e in pairs(tod_list) do
-        f:write(string.format('%d|%s\n', e.at, e.name))
+        f:write(string.format('%d|%s|%d\n', e.at, e.name, e.zone or 0))
     end
     f:close()
     return true
 end
 
--- Drops entries older than TOD_EXPIRE_SECONDS. Returns the removed names.
+-- Drops entries older than TOD_EXPIRE_SECONDS. Returns the removed labels.
 function Tod_Prune()
     local now = os.time()
     local removed = {}
     for key, e in pairs(tod_list) do
         if now - e.at > TOD_EXPIRE_SECONDS then
-            removed[#removed + 1] = e.name
+            removed[#removed + 1] = Tod_Label(e)
             tod_list[key] = nil
         end
     end
@@ -64,9 +103,15 @@ local function Tod_Load()
         for line in f:lines() do
             line = Tod_Trim(line)
             if line ~= '' and line:sub(1, 1) ~= '#' then
-                local at, name = line:match('^(%d+)|(.+)$')
+                local at, name, zone = line:match('^(%d+)|(.-)|(%d+)$')
+                if not at then
+                    at, name = line:match('^(%d+)|(.+)$')   -- older file: no zone
+                    zone = nil
+                end
                 if at and name then
-                    tod_list[string.lower(name)] = { name = name, at = tonumber(at) }
+                    zone = tonumber(zone)
+                    if zone == 0 then zone = nil end
+                    tod_list[Tod_Key(name, zone)] = { name = name, at = tonumber(at), zone = zone }
                 end
             end
         end
@@ -103,16 +148,18 @@ local function Tod_Ago(secs)
     return string.format('%dm ago', m)
 end
 
--- Records (or refreshes) a time of death. Returns true when it was new/updated.
-function Tod_Record(name, when)
+-- Records (or refreshes) a time of death for this NM IN THIS ZONE (or the zone
+-- given). Returns true when it was new/updated.
+function Tod_Record(name, when, zone)
     name = Tod_Trim(name)
     if name == '' then
         return false
     end
     when = when or os.time()
-    local key = string.lower(name)
+    zone = zone or Tod_Current_Zone()
+    local key = Tod_Key(name, zone)
     local old = tod_list[key]
-    tod_list[key] = { name = name, at = when }
+    tod_list[key] = { name = name, at = when, zone = zone }
     Tod_Save()
     -- A kill can raise two death messages; only announce the first one.
     return not (old and math.abs(when - old.at) < 5)
@@ -120,8 +167,8 @@ end
 
 function Tod_List()
     local removed = Tod_Prune()
-    for _, name in ipairs(removed) do
-        Tod_Chat(207, 'ToD expired (72h), removed: ' .. name)
+    for _, label in ipairs(removed) do
+        Tod_Chat(207, 'ToD expired (72h), removed: ' .. label)
     end
     local rows = {}
     for _, e in pairs(tod_list) do
@@ -139,25 +186,36 @@ function Tod_List()
     for _, e in ipairs(rows) do
         Tod_Chat(2, string.format(
             '  %s  -  %s  (%s)',
-            e.name,
+            Tod_Label(e),
             Tod_Ago(now - e.at),
             os.date('%a %d %b %H:%M', e.at)
         ))
     end
 end
 
--- Returns the entry for a typed name: exact match, else a unique partial match.
+-- Finds the entry for what you typed. Every word you type must appear in
+-- "<name> <zone>" (so "serra" or "serra bibiki" both work). Exactly one match
+-- is returned; several matches are returned as a list.
 local function Tod_Find(query)
     local q = string.lower(Tod_Trim(query))
     if q == '' then
         return nil, 'empty'
     end
-    if tod_list[q] then
-        return tod_list[q]
+    local words = {}
+    for w in q:gmatch('%S+') do
+        words[#words + 1] = w
     end
     local hits = {}
-    for key, e in pairs(tod_list) do
-        if key:find(q, 1, true) then
+    for _, e in pairs(tod_list) do
+        local hay = string.lower(Tod_Label(e))
+        local all = true
+        for _, w in ipairs(words) do
+            if not hay:find(w, 1, true) then
+                all = false
+                break
+            end
+        end
+        if all then
             hits[#hits + 1] = e
         end
     end
@@ -173,19 +231,43 @@ end
 local function Tod_Remove(query)
     local e, why, hits = Tod_Find(query)
     if e then
-        tod_list[string.lower(e.name)] = nil
+        tod_list[Tod_Key(e.name, e.zone)] = nil
         Tod_Save()
-        Tod_Chat(3, 'ToD removed: ' .. e.name)
+        Tod_Chat(3, 'ToD removed: ' .. Tod_Label(e))
     elseif why == 'ambiguous' then
         local names = {}
         for _, h in ipairs(hits) do
-            names[#names + 1] = h.name
+            names[#names + 1] = Tod_Label(h)
         end
-        Tod_Chat(167, 'More than one match: ' .. table.concat(names, ', ') .. '. Type more of the name.')
+        table.sort(names)
+        Tod_Chat(167, 'More than one match: ' .. table.concat(names, ', ') .. '. Add the zone, e.g. //domo tod remove serra bibiki.')
     elseif why == 'empty' then
-        Tod_Chat(2, 'Usage: //domo tod remove <NM name>')
+        Tod_Chat(2, 'Usage: //domo tod remove <NM name> [zone]')
     else
         Tod_Chat(167, 'No tracked ToD matches "' .. Tod_Trim(query) .. '". //domo tod shows the list.')
+    end
+end
+
+-- The commands for the NM / ToD part of Domo (UI: NM Hunt > Command Reminder).
+function Nm_Command_Reminder()
+    Tod_Chat(2, 'NM / ToD commands:')
+    local lines = {
+        '//domo nm                          NM Hunt on/off (prints name + ID of every <t>)',
+        '//domo nm ph list [all]            known PHs of this zone (all = every zone)',
+        '//domo nm ph add [<id> [NM Name]]  add a PH: 1st time session, again = saved',
+        '//domo nm ph remove <id>           forget a PH you added',
+        '//domo nm name list                known NM names',
+        '//domo nm name add                 add your <t> as an NM: 1st time session, again = saved',
+        '//domo nm name remove <name>       forget an NM you added',
+        '//domo tod                         show all ToDs (one per NM per zone)',
+        '//domo tod save [<name>]           save the time now (target name, else "Manual ToD - zone")',
+        '//domo tod add [<name>]            same, for a kill you did not see',
+        '//domo tod remove <name> [zone]    forget one (add the zone if the NM has several)',
+        '//domo tod clear                   forget all ToDs',
+        'ToDs drop off by themselves after 72 hours.',
+    }
+    for _, l in ipairs(lines) do
+        Tod_Chat(207, l)
     end
 end
 
@@ -195,6 +277,8 @@ function Tod_Command(args)
     local rest = Tod_Trim(table.concat(args, ' ', 3))
     if not sub or sub == 'list' or sub == 'show' then
         Tod_List()
+    elseif sub == 'help' or sub == 'commands' then
+        Nm_Command_Reminder()
     elseif sub == 'remove' or sub == 'rm' or sub == 'del' or sub == 'delete' then
         Tod_Remove(rest)
     elseif sub == 'clear' then
@@ -205,6 +289,21 @@ function Tod_Command(args)
         tod_list = {}
         Tod_Save()
         Tod_Chat(3, 'All ToDs cleared (' .. n .. ').')
+    elseif sub == 'save' then
+        local name
+        if rest ~= '' then
+            name = Tod_Canonical_Name(rest)
+        else
+            local t = windower.ffxi.get_mob_by_target('t')
+            if t and t.name and t.name ~= '' then
+                name = t.name
+            else
+                name = 'Manual ToD'
+            end
+        end
+        Tod_Record(name)
+        local e = tod_list[Tod_Key(name, Tod_Current_Zone())]
+        Tod_Chat(3, 'ToD saved: ' .. (e and Tod_Label(e) or name) .. ' (' .. os.date('%a %d %b %H:%M') .. ')')
     elseif sub == 'add' or sub == 'mark' or sub == 'set' then
         local name
         if rest ~= '' then
@@ -218,16 +317,61 @@ function Tod_Command(args)
             return
         end
         Tod_Record(name)
-        Tod_Chat(3, 'ToD set to now: ' .. name)
+        local e = tod_list[Tod_Key(name, Tod_Current_Zone())]
+        Tod_Chat(3, 'ToD set to now: ' .. (e and Tod_Label(e) or name))
     else
-        Tod_Chat(2, '//domo tod | tod remove <name> | tod add [<name>] | tod clear')
+        Tod_Chat(2, '//domo tod | tod save [<name>] | tod remove <name> [zone] | tod add [<name>] | tod clear | tod help')
+    end
+end
+
+-- One place that records a known NM's death. Both detection routes below call
+-- it, so a kill seen by both is only recorded and announced once.
+local tod_noted = {}   -- mob id -> os.clock() of the last time it was recorded
+local function Tod_Note_Death(mob_id, name, someone_else)
+    local now = os.clock()
+    if mob_id and tod_noted[mob_id] and now - tod_noted[mob_id] < 120 then
+        return
+    end
+    if mob_id then
+        tod_noted[mob_id] = now
+    end
+    if Tod_Record(name) then
+        local rec = tod_list[Tod_Key(name, Tod_Current_Zone())]
+        Tod_Chat(3, 'ToD recorded: ' .. (rec and Tod_Label(rec) or name)
+            .. (someone_else and ' (someone else killed it)' or '')
+            .. '  (//domo tod to see all)')
+    end
+end
+
+-- Death lines seen in chat WITHOUT "the" in front of the monster: [name] = os.clock().
+-- Ordinary monsters die as "the Goblin Digger", NMs as "Bugbear Strongman".
+local tod_proper = {}
+
+local function Tod_Clean(text)
+    text = tostring(text or '')
+    text = text:gsub('[\30\31].', '')   -- chat colour codes
+    text = text:gsub('[%c]', '')
+    return Tod_Trim(text)
+end
+
+local function Tod_On_Text(original)
+    local text = Tod_Clean(original)
+    local target = text:match('^.+ defeats (.+)%.$') or text:match('^(.+) falls to the ground%.$')
+    if not target then
+        return
+    end
+    target = Tod_Trim(target)
+    if target ~= '' and not target:lower():match('^the ') then
+        tod_proper[target] = os.clock()
     end
 end
 
 -- Kill detection. Message 6 = "<actor> defeats <target>", 20 = "<target> falls to
--- the ground". Every known NM (Known_NMs names) that dies where you can see it
--- is recorded, whoever killed it: the time of death is what matters for the
--- respawn timer, even when someone else took the kill.
+-- the ground". Every NM that dies where you can see it is recorded, whoever
+-- killed it: the time of death is what matters for the respawn timer, even
+-- when someone else took the kill. Registered NMs (Known_NMs) are recorded at
+-- once; any other monster is recorded when its death line in chat shows it is
+-- an NM (see Tod_On_Text).
 local function Tod_On_Action_Message(actor_id, target_id, actor_index, target_index, message_id)
     if message_id ~= 6 and message_id ~= 20 then
         return
@@ -236,16 +380,9 @@ local function Tod_On_Action_Message(actor_id, target_id, actor_index, target_in
     if not mob or not mob.name or mob.name == '' then
         return
     end
-    -- Prefer known NM names from Known_NMs / KnownPHs.nm labels.
-    local known = (Is_Known_NM_Name and Is_Known_NM_Name(mob.name))
-    if not known and Known_PH_Info and target_id then
-        -- If a listed PH dies, still not the NM — only record true NM names.
-        known = false
-    end
-    if not known then
+    if mob.spawn_type and mob.spawn_type ~= 16 then
         return
     end
-    -- spawn_type 16 = mob; some NMs report oddly — do not hard-require it.
     local me = windower.ffxi.get_player()
     local mine = (me and actor_id == me.id)
         or (combat_locked_target_id and combat_locked_target_id == target_id)
@@ -260,10 +397,56 @@ local function Tod_On_Action_Message(actor_id, target_id, actor_index, target_in
             mine = okpet and pet and true or false
         end
     end
-    if Tod_Record(mob.name) then
-        Tod_Chat(3, 'ToD recorded: ' .. mob.name
-            .. (mine and '' or ' (someone else killed it)')
-            .. '  (//domo tod to see all)')
+    if Is_Known_NM_Name and Is_Known_NM_Name(mob.name) then
+        Tod_Note_Death(target_id, mob.name, not mine)
+        return
+    end
+    -- Not registered. Skip your own pets, party members/trusts and unclaimed
+    -- things such as other players' pets, then wait for the chat line.
+    local okpet2, ispet = pcall(Is_Player_Pet, mob)
+    if okpet2 and ispet then
+        return
+    end
+    local okpm, ispm = pcall(Is_Party_Member, target_id)
+    if okpm and ispm then
+        return
+    end
+    if mob.claim_id ~= nil and mob.claim_id == 0 then
+        return
+    end
+    local name = mob.name
+    coroutine.schedule(function()
+        coroutine.sleep(1.5)   -- the chat line and this event can arrive in either order
+        local seen = tod_proper[name]
+        if seen and os.clock() - seen < 10 then
+            Tod_Note_Death(target_id, name, not mine)
+        end
+    end, 0)
+end
+
+-- Second detection route that does not depend on any chat/packet message:
+-- watch the known NMs around you and record the moment one goes from alive to
+-- dead. Only an NM that was seen alive counts, so walking up to an old corpse
+-- records nothing, and an NM that merely leaves your view is ignored.
+local tod_alive = {}   -- mob id -> name, for known NMs seen alive
+function Tod_Poll()
+    if not Known_NMs then
+        return
+    end
+    local array = windower.ffxi.get_mob_array()
+    if not array then
+        return
+    end
+    for _, mob in pairs(array) do
+        if mob and mob.id and mob.name and mob.spawn_type == 16 and Known_NMs[mob.name] then
+            local dead = mob.hpp == 0 or mob.status == 2 or mob.status == 3
+            if not dead then
+                tod_alive[mob.id] = mob.name
+            elseif tod_alive[mob.id] then
+                tod_alive[mob.id] = nil
+                Tod_Note_Death(mob.id, mob.name, false)
+            end
+        end
     end
 end
 
@@ -272,6 +455,12 @@ if not tod_events_registered then
     windower.register_event('action message', function(...)
         pcall(Tod_On_Action_Message, ...)
     end)
+    windower.register_event('incoming text', function(original)
+        pcall(Tod_On_Text, original)
+    end)
+    windower.register_event('zone change', function()
+        tod_alive = {}
+    end)
     -- Keep the file tidy even if you never open the list.
     coroutine.schedule(function()
         while true do
@@ -279,6 +468,12 @@ if not tod_events_registered then
             pcall(Tod_Prune)
         end
     end, 1)
+    coroutine.schedule(function()
+        while true do
+            pcall(Tod_Poll)
+            coroutine.sleep(1)
+        end
+    end, 2)
 end
 
 Tod_Load()

@@ -1,3 +1,4 @@
+
 -- Sneak / Invisible one-shot helpers (Utility buttons + //domo sneak|invis).
 -- Job-aware: check what YOU can do, then fall back.
 --   DNC main/sub  -> Spectral Jig first (sneak + invisible together)
@@ -63,9 +64,30 @@ local function Spell_Known(spell)
     return known and known[spell.id] and true or false
 end
 
+-- Learned is not the same as castable: your CURRENT main/sub job must have the spell.
+local function Spell_Accessible(spell)
+    local player = Player()
+    if not player or not spell then
+        return false
+    end
+    local levels = spell.levels
+    if type(levels) ~= 'table' then
+        return true
+    end
+    local main = player.main_job_id and levels[player.main_job_id]
+    local sub = player.sub_job_id and levels[player.sub_job_id]
+    if main and (player.main_job_level or 0) >= main then
+        return true
+    end
+    if sub and (player.sub_job_level or 0) >= sub then
+        return true
+    end
+    return false
+end
+
 -- Ninjutsu only if main or sub NIN. White magic Sneak/Invisible for anyone who knows them.
 local function Can_Self_Spell(spell_name)
-    if Busy() then
+    if isCasting or pending_cast then
         return false
     end
     if Has_Buff('Silence') or Has_Buff('Mute') then
@@ -77,14 +99,16 @@ local function Can_Self_Spell(spell_name)
         return false
     end
 
-    local spell = res.spells:with('name', spell_name) or res.spells:with('en', spell_name)
-    if not spell or not Spell_Known(spell) then
+    local spell = res.spells:with('en', spell_name) or res.spells:with('name', spell_name)
+    if not spell or not Spell_Known(spell) or not Spell_Accessible(spell) then
         return false
     end
+
     local player = Player()
     if not player then
         return false
     end
+
     local recasts = windower.ffxi.get_spell_recasts()
     if recasts then
         if spell.recast_id and (recasts[spell.recast_id] or 0) > 0 then
@@ -94,18 +118,23 @@ local function Can_Self_Spell(spell_name)
             return false
         end
     end
+
     if (player.vitals and player.vitals.mp or 0) < (spell.mp_cost or 0) then
         return false
     end
+
     return true
 end
 
-local function Cast_Self(spell_name)
+-- FIXED: White magic uses /ma; ninjutsu uses /nin.
+local function Cast_Self(spell_name, target)
     local prefix = '/ma'
+
     if tostring(spell_name):match('^%a+:') then
         prefix = '/nin'
     end
-    windower.send_command('input ' .. prefix .. ' "' .. spell_name .. '" <me>')
+
+    windower.send_command('input ' .. prefix .. ' "' .. spell_name .. '" ' .. (target or '<me>'))
     isBusy = math.max(isBusy or 0, 2)
     last_action_at = os.clock()
     return true
@@ -116,6 +145,7 @@ local function Inventory_Has(item_name)
     if not inv then
         return false
     end
+
     local want = string.lower(item_name)
     for i = 1, (inv.max or 80) do
         local it = inv[i]
@@ -126,6 +156,7 @@ local function Inventory_Has(item_name)
             end
         end
     end
+
     return false
 end
 
@@ -133,6 +164,7 @@ local function Use_Item(item_name)
     if not Inventory_Has(item_name) then
         return false
     end
+
     windower.send_command('input /item "' .. item_name .. '" <me>')
     isBusy = math.max(isBusy or 0, 2)
     last_action_at = os.clock()
@@ -140,18 +172,41 @@ local function Use_Item(item_name)
 end
 
 local function Can_Spectral_Jig()
-    if not Is_Dancer() or Busy() then
+    -- Same soft check as the spells: a leftover isBusy counter must not block the Jig.
+    if not Is_Dancer() or isCasting or pending_cast then
         return false
     end
-    local ability = res.job_abilities:with('name', 'Spectral Jig')
-        or res.job_abilities:with('en', 'Spectral Jig')
+    if Has_Buff('Amnesia') or Has_Buff('Impairment') then
+        return false   -- cannot use job abilities
+    end
+
+    local ability = res.job_abilities:with('en', 'Spectral Jig')
+        or res.job_abilities:with('name', 'Spectral Jig')
+
     if not ability then
         return false
     end
+
+    -- This main/sub job and level must actually have Spectral Jig (a low sub DNC may not).
+    local mine = windower.ffxi.get_abilities()
+    if mine and type(mine.job_abilities) == 'table' then
+        local has = false
+        for _, id in ipairs(mine.job_abilities) do
+            if id == ability.id then
+                has = true
+                break
+            end
+        end
+        if not has then
+            return false
+        end
+    end
+
     local recasts = windower.ffxi.get_ability_recasts()
     if recasts and ability.recast_id and (recasts[ability.recast_id] or 0) > 0 then
         return false
     end
+
     return true
 end
 
@@ -164,16 +219,24 @@ end
 
 local function Gate()
     local now = os.clock()
+
     if now - last_action_at < ACTION_COOLDOWN then
+        Say('Sneak/Invis: wait a moment (cooldown)')
         return false
     end
-    if Busy() then
+
+    -- Soft busy: only block on active cast, not stale isBusy counter alone.
+    if isCasting or pending_cast then
+        Say('Sneak/Invis: busy casting — try again in a second')
         return false
     end
+
     local p = Player()
     if not p or (p.vitals and p.vitals.hp or 0) <= 0 then
+        Say('Sneak/Invis: cannot use while dead')
         return false
     end
+
     return true
 end
 
@@ -181,11 +244,11 @@ end
 local function Try_Spells(list)
     for _, name in ipairs(list) do
         if Can_Self_Spell(name) then
-            Say((name:match('^%a+:') and 'Ninjutsu: ' or 'Spell: ') .. name)
             Cast_Self(name)
             return true
         end
     end
+
     return false
 end
 
@@ -194,31 +257,31 @@ function Domo_Do_Sneak()
     if not Gate() then
         return
     end
+
     if Has_Buff('Sneak') then
         Say('Sneak: already up')
         return
     end
 
-    -- 1) DNC: Spectral Jig (also gives Invisible — best "make me safe")
+    -- Priority: 1) magic spell  2) Spectral Jig  3) ninjutsu  4) item
+    -- 1) White magic Sneak (a real spell always beats the rest, e.g. RDM/NIN)
+    if Try_Spells({ 'Sneak' }) then
+        return
+    end
+
+    -- 2) DNC: Spectral Jig (also gives Invisible)
     if Can_Spectral_Jig() then
-        Say('Sneak: Spectral Jig')
         Use_Spectral_Jig()
         return
     end
 
-    -- 2) NIN: Monomi
+    -- 3) NIN: Monomi
     if Is_Ninja() and Try_Spells({ 'Monomi: Ichi' }) then
-        return
-    end
-
-    -- 3) White magic Sneak (RDM/WHM/etc. if known)
-    if Try_Spells({ 'Sneak' }) then
         return
     end
 
     -- 4) Item
     if Use_Item('Sneak Oil') then
-        Say('Sneak: Sneak Oil')
         return
     end
 
@@ -230,37 +293,54 @@ function Domo_Do_Invisible()
     if not Gate() then
         return
     end
+
     if Has_Buff('Invisible') then
         Say('Invisible: already up')
         return
     end
 
-    -- 1) DNC: Spectral Jig (also gives Sneak)
+    -- Priority: 1) magic spell  2) Spectral Jig  3) ninjutsu  4) item
+    -- 1) White magic Invisible (a real spell always beats the rest, e.g. RDM/NIN)
+    if Try_Spells({ 'Invisible' }) then
+        return
+    end
+
+    -- 2) DNC: Spectral Jig (also gives Sneak)
     if Can_Spectral_Jig() then
-        Say('Invisible: Spectral Jig')
         Use_Spectral_Jig()
         return
     end
 
-    -- 2) NIN: Tonko (Ni then Ichi)
+    -- 3) NIN: Tonko (Ni then Ichi)
     if Is_Ninja() and Try_Spells({ 'Tonko: Ni', 'Tonko: Ichi' }) then
-        return
-    end
-
-    -- 3) White magic Invisible
-    if Try_Spells({ 'Invisible' }) then
         return
     end
 
     -- 4) Item
     if Use_Item('Prism Powder') then
-        Say('Invisible: Prism Powder')
         return
     end
 
     Say('Invisible: nothing available (Spectral Jig / Tonko / Invisible / Prism Powder)')
 end
 
+
+-- Deodorize: casts on the player character you have targeted, otherwise on yourself.
+function Domo_Do_Deodorize()
+    if not Gate() then
+        return
+    end
+    if not Can_Self_Spell('Deodorize') then
+        Say('Deodorize: you cannot cast it right now (not learned for this job, on recast, silenced or no MP)')
+        return
+    end
+    local t = windower.ffxi.get_mob_by_target('t')
+    local target = '<me>'
+    if t and t.is_npc == false and t.valid_target ~= false then
+        target = '<t>'   -- a player character (a party member, or anyone else you targeted)
+    end
+    Cast_Self('Deodorize', target)
+end
 
 ----------------------------------------------------------------------
 -- Auto-cancel Invisible right before NPC / door / chest interact.
@@ -275,6 +355,7 @@ local function Inject_Interact(target_id, target_index)
     if not target_id or not packets then
         return
     end
+
     local fields = {
         ['Target'] = target_id,
         ['Target Index'] = target_index or 0,
@@ -284,7 +365,8 @@ local function Inject_Interact(target_id, target_index)
         ['Z Offset'] = 0,
         ['Y Offset'] = 0,
     }
-    -- Some Windower builds use lowercase keys via packets.new
+
+    -- Some Windower builds use lowercase keys via packets.new.
     local ok, pkt = pcall(packets.new, 'outgoing', 0x01A, fields)
     if ok and pkt then
         pcall(packets.inject, pkt)
@@ -295,29 +377,35 @@ windower.register_event('outgoing chunk', function(id, data, modified, injected,
     if id ~= 0x01A or injected or blocked then
         return
     end
+
     if reinteract_pending then
-        -- allow the delayed re-send through
+        -- Allow the delayed re-send through.
         return
     end
+
     if not packets then
         return
     end
+
     local ok, action = pcall(packets.parse, 'outgoing', data)
     if not ok or not action then
         return
     end
+
     local cat = action.Category or action['Category']
     if cat ~= 0 and cat ~= 0x00 then
-        return -- only NPC/door/chest-style interact, not engage/spell
+        return -- Only NPC/door/chest-style interact, not engage/spell.
     end
+
     if not Has_Buff('Invisible') then
         return
     end
 
     local now = os.clock()
     if now - last_cancel_at < 0.8 then
-        return -- debounce
+        return -- Debounce.
     end
+
     last_cancel_at = now
 
     local tid = action.Target or action['Target']
@@ -326,12 +414,15 @@ windower.register_event('outgoing chunk', function(id, data, modified, injected,
     -- Drop Invisible immediately, block this interact, replay after one short ping.
     windower.send_command('cancel Invisible')
     reinteract_pending = true
+
     coroutine.schedule(function()
-        -- Invisible may take a moment to clear client-side
+        -- Invisible may take a moment to clear client-side.
         Inject_Interact(tid, tindex)
+
         coroutine.schedule(function()
             reinteract_pending = false
         end, 0.4)
     end, 0.3)
-    return true -- block original packet so it does not fire while still invisible
+
+    return true -- Block original packet so it does not fire while still invisible.
 end)

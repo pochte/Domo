@@ -29,3 +29,12 @@ JOB_PROFILES.BRD = {
 	needed_buffs = {},
 	food = 'Red Curry Bun',
 }
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
+}

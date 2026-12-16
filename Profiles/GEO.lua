@@ -13,7 +13,8 @@ JOB_PROFILES.GEO = {
     -- SELF BUFFS & ABILITIES
     -- Indi-Fury is the normal self-centered GEO bubble.
     self_buffs = {
-        { name = 'Indi-Fury', interval = 3 },
+        -- Bolster first (same idea as Blaze of Glory before a Geo spell), then the Indi.
+        { name = 'Indi-Fury', interval = 3, use_ability_before = 'Bolster' },
     },
 
     -- FREE NUKE (//domo freenuke).
@@ -126,4 +127,14 @@ JOB_PROFILES.GEO = {
             spells = { 'Cure IV', 'Cure III' },
         },
     },
+}
+
+-- [BatchC_ProfileSchema]
+PreferredTrusts = {}
+BackupTrusts    = {}
+JobSettingsExtra = {
+    WSMode          = "Party Chain",
+    MagicType       = "Fire",
+    HighTierNuke    = "MB Only",
+    ImpactEnabled   = false,
 }

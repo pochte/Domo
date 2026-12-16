@@ -248,7 +248,7 @@ if Apply_Job_Mode_Default then
     Apply_Job_Mode_Default(job)
 end
 if force and prev and prev ~= job then
-    windower.add_to_chat(2, '[Domo] Job changed: ' .. tostring(prev) .. ' -> ' .. job .. ' (profile reloaded)')
+    windower.add_to_chat(2, '[Domo] Job changed: ' .. tostring(prev) .. ' → ' .. job .. ' (profile reloaded)')
 elseif force then
     windower.add_to_chat(2, '[Domo] Job profile reloaded: ' .. job)
 else
@@ -356,6 +356,10 @@ gather_mining = false,
 gather_logging = false,
 gather_harvesting = false,
 gather_clamming = false,
+gather_fishing = false,
+mirror_clicks = false,
+danger_zones = false,
+pharmacy_ignore_poison = false,
 }
 
 settings = config.load(defaults)
@@ -386,9 +390,25 @@ dofile(windower.addon_path .. 'Logic/FoodLogic.lua')
 dofile(windower.addon_path .. 'Logic/Crafting/CraftLogic.lua')
 dofile(windower.addon_path .. 'Logic/Abyssea/AbysseaLogic.lua')
 dofile(windower.addon_path .. 'Logic/Cleanup/CleanupLogic.lua')
+-- //domo buy <count> <item>: buys from the NPC shop you open. Own file, loaded safely.
+pcall(dofile, windower.addon_path .. 'Logic/BuyLogic.lua')
 dofile(windower.addon_path .. 'Logic/Jobs/PharmacyLogic.lua')
 dofile(windower.addon_path .. 'Logic/Jobs/SneakInvisLogic.lua')
 dofile(windower.addon_path .. 'Logic/Jobs/GatherLogic.lua')
+-- Voidwalker mode (adapted from the VoidWalker addon). Own file, loaded safely.
+pcall(dofile, windower.addon_path .. 'Logic/Jobs/VoidwalkerLogic.lua')
+-- Reraise upkeep + death/Weakness rules (hardcoded). Own file, loaded safely.
+pcall(dofile, windower.addon_path .. 'Logic/Jobs/AfterlifeLogic.lua')
+-- Packet research tool (//domo sniff). Own file, loaded safely.
+pcall(dofile, windower.addon_path .. 'Logic/Sniffer.lua')
+-- Battle Distance (travel/combat/pull/cast radii). Own file, loaded safely.
+pcall(dofile, windower.addon_path .. 'Logic/BattleDistance.lua')
+-- Monsters to keep away from (King Ranperre's Tomb list in data/DangerMobs.lua). Own files, loaded safely.
+pcall(dofile, windower.addon_path .. 'data/DangerMobs.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Targeting/DangerZones.lua')
+-- Multibox click mirroring + reload-on-monitor-change. Own files, loaded safely.
+pcall(dofile, windower.addon_path .. 'Logic/Multibox.lua')
+pcall(dofile, windower.addon_path .. 'Logic/MonitorWatch.lua')
 dofile(windower.addon_path .. 'Logic/Escha/EschaLogic.lua')
 dofile(windower.addon_path .. 'Logic/Bcnm/BcnmLogic.lua')
 dofile(windower.addon_path .. 'Logic/Jobs/JobSettings.lua')
@@ -398,11 +418,13 @@ pcall(dofile, windower.addon_path .. 'data/KnownPHs.lua')
 pcall(dofile, windower.addon_path .. 'Logic/Targeting/UserKnown.lua')
 -- NM time-of-death tracker (//domo tod). Own file, loaded safely.
 pcall(dofile, windower.addon_path .. 'Logic/Targeting/TodTracker.lua')
--- Update Plugin button (Debug tab) / //domo update. Runs update.bat; own file, loaded safely.
-pcall(dofile, windower.addon_path .. 'Logic/Updater.lua')
 if Start_NM_Hunt_Monitor then Start_NM_Hunt_Monitor() end
 dofile(windower.addon_path .. 'Logic/Party/CampLogic.lua')
 dofile(windower.addon_path .. 'Logic/Party/TrustLogic.lua')
+-- Party death / raise / Ferreous Coffin (must load before PartyCommands).
+pcall(dofile, windower.addon_path .. 'Logic/Party/DeathLogic.lua')
+-- Summon NPC (preferred trusts + job rules). Own file, loaded safely.
+pcall(dofile, windower.addon_path .. 'Logic/Party/NpcSummon.lua')
 -- PartyCommands depends on TrustLogic's shared party/status helpers.
 -- Load it after both shared logic modules so its command handlers and
 -- incoming-packet/chat listeners are registered before the addon is used.
@@ -464,7 +486,10 @@ cause = cause .. ' (melee)'
 end
 -- PartyCommands.lua: if anyone else is alive, ask for a rez and keep
 -- running (waiting up to Party_Rez_Timeout()). Otherwise stop as before.
-if Party_Death_Begin and Party_Death_Begin() then
+-- Reraise up (Logic/Jobs/AfterlifeLogic.lua): do not stop, just wait for it.
+if Reraise_Pending and Reraise_Pending() then
+windower.add_to_chat(2, '[Domo] You died with Reraise up -- waiting for it.')
+elseif Party_Death_Begin and Party_Death_Begin() then
 windower.add_to_chat(
 167,
 '[Domo] You died -- killed by ' .. cause .. '. Asking the party for a rez.'
@@ -526,6 +551,41 @@ function Domo_Do_Start(opts)
         if Clear_Combat_Target then
             Clear_Combat_Target()
         end
+        -- No fight target configured: use current <t> if it's a valid mob,
+        -- otherwise lock the closest attackable monster as the fight target.
+        if not settings.target or settings.target == '' then
+            local chosen = nil
+            local cur = windower.ffxi.get_mob_by_target('t')
+            if cur and cur.name and cur.valid_target and type(cur.hpp) == 'number' and cur.hpp > 0 then
+                local ok = true
+                if Is_Legitimate_Target then
+                    ok = Is_Legitimate_Target(cur, nil, {}, false) and true or false
+                elseif Is_Player_Pet and Is_Player_Pet(cur) then
+                    ok = false
+                end
+                if ok then
+                    chosen = cur
+                end
+            end
+            if not chosen and Find_Nearest_Target then
+                local idx = Find_Nearest_Target()
+                if type(idx) == 'number' and idx > 0 then
+                    chosen = windower.ffxi.get_mob_by_index(idx)
+                end
+            end
+            if chosen and chosen.name then
+                settings.target = chosen.name
+                if Select_Target then
+                    pcall(Select_Target, chosen)
+                end
+                windower.add_to_chat(2, '[Domo] Fight target set to closest: ' .. chosen.name)
+                if Domo_Save_Player_Settings then
+                    pcall(Domo_Save_Player_Settings, true)
+                end
+            else
+                windower.add_to_chat(207, '[Domo] No target selected and no nearby mob found — set one with //domo target <name> or target a mob.')
+            end
+        end
         lockon_done = false
         Start_Engine = true
 
@@ -577,6 +637,7 @@ function Domo_Do_Start(opts)
 
         -- Quiet start: no WS/nuke banners (use the UI / //domo show).
         Snapshot_Trusts()
+        if Trust_Preferred_Auto then pcall(Trust_Preferred_Auto) end   -- saved preferred trusts
         coroutine.schedule(Engine, 0)
         coroutine.schedule(SC_Monitor, 0)
         coroutine.schedule(Target_Monitor, 0)
@@ -649,7 +710,9 @@ print('//domo nm on/off          (NM Hunt: name+ID on target; known PHs auto-eng
 print('//domo nm ph list|add|remove     (add current <t> or <id>: once = session, again = saved)')
 print('//domo nm name list|add|remove   (add current <t> name: once = session, again = saved)')
 print('//domo tod                 (NM times of death; //domo tod remove <name> | add [<name>] | clear)')
-print('//domo update              (check GitHub for a newer release; run again to install)')
+print('//domo buy <item> <count|fill>  (target a merchant, or a saved NPC item; buy stop | last | list | learn)')
+print('//domo vw                (Voidwalker mode: vw nav | vw status | vw step <yalms> | vw tier <pattern>)')
+print('//domo npc               (summon preferred trusts; npc save | clear | list | slots <n>)')
 print('//domo target <name>')
 print('//domo fight')
 print('//domo buffs on/off')
@@ -759,12 +822,54 @@ end
 -- Known PH IDs (data/KnownPHs.lua) also get "PH selected! Engaging".
 -- Works while the addon is loaded — does not require //domo start.
 -- NM time-of-death tracker: //domo tod [remove <name> | add [<name>] | clear]
--- Updater: //domo update [check | apply]
-if command == 'update' then
-    if Updater_Command then
-        Updater_Command(args[2])
+-- //domo npc [save | clear | list | slots <n>]: summon preferred trusts
+if command == 'npc' then
+    if Npc_Command then
+        Npc_Command(raw_args)
     else
-        windower.add_to_chat(167, '[Domo] Updater is not loaded (Logic/Updater.lua).')
+        windower.add_to_chat(167, '[Domo] Summon NPC is not loaded (Logic/Party/NpcSummon.lua).')
+    end
+    return
+end
+-- //domo bd: Battle Distance values (also the Settings tab section)
+if command == 'bd' or command == 'distance' then
+    if Bd_Command then Bd_Command(args) end
+    return
+end
+-- //domo danger [on|off|status]: keep away from the monsters listed in data/DangerMobs.lua
+if command == 'danger' then
+    if Danger_Command then Danger_Command(args) end
+    return
+end
+-- //domo mirror [on|off]: send UI clicks to your other game windows; //domo reload: reload Domo
+if command == 'mirror' then
+    if Mirror_Command then Mirror_Command(args) end
+    return
+end
+-- //domo sniff [seconds] [0xID ...]: packet research tool (changes nothing)
+if command == 'sniff' then
+    if Sniffer_Command then
+        Sniffer_Command(raw_args)
+    else
+        windower.add_to_chat(167, '[Domo] Sniffer is not loaded (Logic/Sniffer.lua).')
+    end
+    return
+end
+-- //domo vw [on|off|nav|status]: Voidwalker mode
+if command == 'vw' or command == 'voidwalker' then
+    if Voidwalker_Command then
+        Voidwalker_Command(raw_args)
+    else
+        windower.add_to_chat(167, '[Domo] Voidwalker is not loaded (Logic/Jobs/VoidwalkerLogic.lua).')
+    end
+    return
+end
+-- //domo buy <count> <item name>
+if command == 'buy' then
+    if Buy_Command then
+        Buy_Command(raw_args)
+    else
+        windower.add_to_chat(167, '[Domo] Buy is not loaded (Logic/BuyLogic.lua).')
     end
     return
 end
@@ -778,24 +883,42 @@ if command == 'tod' then
 end
 if command == 'nm' or command == 'showid' or command == 'nmhunt' then
     local sub = args[2]
+    if sub == 'help' or sub == 'commands' then
+        if Nm_Command_Reminder then Nm_Command_Reminder() end
+        return
+    end
     if sub == 'ph' then
         local act = args[3]
         if act == 'list' then
-            windower.add_to_chat(2, '[Domo] Known PHs:')
-            local n = 0
+            -- Shows the PHs of the zone you are in. //domo nm ph list all shows every zone.
+            -- A mob id is 0x1000000 + zone * 4096 + index, so the zone is read from the id.
+            local show_all = (args[4] == 'all')
+            local info_now = windower.ffxi.get_info()
+            local zone_now = info_now and info_now.zone
+            local zone_name = (zone_now and res.zones[zone_now] and res.zones[zone_now].en) or tostring(zone_now)
+            local ids = {}
             if Known_PHs then
-                for id, info in pairs(Known_PHs) do
-                    n = n + 1
-                    windower.add_to_chat(2, string.format(
-                        '  %d  %s  %s',
-                        id,
-                        tostring(info.nm or '?'),
-                        tostring(info.note or '')
-                    ))
+                for id in pairs(Known_PHs) do
+                    if show_all or math.floor((id - 16777216) / 4096) == zone_now then
+                        ids[#ids + 1] = id
+                    end
                 end
             end
-            if n == 0 then
-                windower.add_to_chat(207, '[Domo] (none — edit data/KnownPHs.lua or //domo nm ph add)')
+            table.sort(ids)
+            windower.add_to_chat(2, show_all and '[Domo] Known PHs (all zones):' or ('[Domo] Known PHs in ' .. zone_name .. ':'))
+            for _, id in ipairs(ids) do
+                local info = Known_PHs[id]
+                windower.add_to_chat(2, string.format(
+                    '  %d  %s  %s',
+                    id,
+                    tostring(info.nm or '?'),
+                    tostring(info.note or '')
+                ))
+            end
+            if #ids == 0 then
+                windower.add_to_chat(207, show_all
+                    and '[Domo] (none - edit data/KnownPHs.lua or //domo nm ph add)'
+                    or ('[Domo] No known PHs in ' .. zone_name .. '. //domo nm ph list all shows every zone.'))
             end
             return
         end
@@ -857,7 +980,7 @@ if command == 'nm' or command == 'showid' or command == 'nmhunt' then
         windower.add_to_chat(2, '[Domo] //domo nm ph list | add [<id> [NM Name]] | remove <id>')
         return
     end
-    -- Known NM names -> "NM TARGETED!" when selected (no reliable ID gauge).
+    -- Known NM names → "NM TARGETED!" when selected (no reliable ID gauge).
     if sub == 'name' or sub == 'names' then
         local act = args[3]
         if act == 'list' then
@@ -958,10 +1081,12 @@ if command == 'gather' then
         return
     end
     if kind == 'fishing' or kind == 'fish' then
-        windower.add_to_chat(167, '[Domo] 404. Will to code this not found')
+        if a == 'on' then Gather_Set('fishing', true)
+        elseif a == 'off' then Gather_Set('fishing', false)
+        else Gather_Toggle('fishing') end
         return
     end
-    windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming [on|off]')
+    windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming|fishing [on|off]')
     return
 end
 
@@ -971,6 +1096,20 @@ if command == 'pharmacy' or command == 'pharm' then
         return
     end
     local a = args[2] and string.lower(tostring(args[2])) or ''
+    if a == 'party' then
+        local b = args[3] and string.lower(tostring(args[3])) or ''
+        if Pharmacy_Party_Set then
+            Pharmacy_Party_Set(b == 'on' or (b ~= 'off' and not (Pharmacy_Party_On and Pharmacy_Party_On())))
+        end
+        return
+    end
+    if a == 'poison' then
+        local b = args[3] and string.lower(tostring(args[3])) or ''
+        if Pharmacy_Ignore_Poison_Set then
+            Pharmacy_Ignore_Poison_Set(b == 'on' or (b ~= 'off' and not (Pharmacy_Ignore_Poison and Pharmacy_Ignore_Poison())))
+        end
+        return
+    end
     if a == 'on' or a == '1' or a == 'true' then
         Pharmacy_Set(true)
     elseif a == 'off' or a == '0' or a == 'false' then
@@ -978,6 +1117,10 @@ if command == 'pharmacy' or command == 'pharm' then
     else
         Pharmacy_Toggle()
     end
+    return
+end
+if command == 'deodorize' or command == 'deodorise' then
+    if Domo_Do_Deodorize then Domo_Do_Deodorize() end
     return
 end
 if command == 'sneak' then
@@ -1450,12 +1593,31 @@ end
 -- NOTE: Can_Cast_Spell, Cast_Spell, Cast_Spell_On, Cast_Ability (and the
 -- other cast helpers) live in Logic/JobLogic.lua.
 -- BUFF SYSTEM
+-- True when at least one self buff is due and castable right now (used to let a buff
+-- go before an ordinary nuke, see Combat.lua).
+function Buffs_Due_Now()
+if not settings.buffs_active or not active_profile then return false end
+local now = os.clock()
+for _, buff in ipairs(active_profile.self_buffs or {}) do
+local name = buff.name
+if Job_Override_Name then name = Job_Override_Name(buff.name, current_job) end
+if name then
+local last = self_buff_last_cast[name]
+if (not last or now - last >= (buff.interval or 20) * 60) and Can_Cast_Spell(name) then
+return true
+end
+end
+end
+return false
+end
 function Buff_Tick()
 if not settings.buffs_active or not active_profile then return end
 if pending_cast and os.clock() - pending_cast.sent_at > 10 then
 pending_cast = nil
 end
 if isBusy > 0 or isCasting or pending_cast then return end
+-- A skillchain or magic burst in progress goes first; buffs resume right after it.
+if Combat_Sequence_Active and Combat_Sequence_Active() then return end
 local player = windower.ffxi.get_player()
 if not player then return end
 local now = os.clock()
@@ -1524,14 +1686,26 @@ end
 end
 -- 3. SELF BUFFS
 for _, buff in ipairs(active_profile.self_buffs or {}) do
+-- Settings beat the profile: e.g. the RDM Enspell wheel replaces the profile's Enfire II.
+local buff_name = buff.name
+if Job_Override_Name then buff_name = Job_Override_Name(buff.name, current_job) end
 local interval = (buff.interval or 20) * 60
-local last = self_buff_last_cast[buff.name]
-if not last or now - last >= interval then
-local spell = res.spells:with('name', buff.name)
-if spell and Cast_Spell_On(buff.name, '<me>') then
+local last = self_buff_last_cast[buff_name]
+if buff_name and (not last or now - last >= interval) then
+-- Optional ability first (GEO Bolster before the Indi spell). Skipped while its own
+-- buff is still up; the spell itself follows on the next pass.
+if buff.use_ability_before
+and not (Has_Buff_Named and Has_Buff_Named(buff.use_ability_before))
+and Can_Cast_Ability(buff.use_ability_before)
+then
+Cast_Ability(buff.use_ability_before)
+return
+end
+local spell = res.spells:with('name', buff_name)
+if spell and Cast_Spell_On(buff_name, '<me>') then
 pending_cast = {
 store = self_buff_last_cast,
-key = buff.name,
+key = buff_name,
 spell_id = spell.id,
 sent_at = now,
 }
@@ -1989,6 +2163,23 @@ if not Domo_Utility_Ticks_Started then
             -- and Idle_And_Free() would permanently block further cleanup.
             if not Start_Engine and (isBusy or 0) > 0 then
                 isBusy = isBusy - 1
+            end
+
+            -- WATCHDOG: a cast flag that never clears makes every helper (Sneak,
+            -- Invisible, Pharmacy, Gather, trust summons) silently do nothing.
+            -- Clear a pending cast older than 10s and an isCasting stuck for 20s.
+            if pending_cast and pending_cast.sent_at and os.clock() - pending_cast.sent_at > 10 then
+                pending_cast = nil
+            end
+            if isCasting then
+                cast_stuck_since = cast_stuck_since or os.clock()
+                if os.clock() - cast_stuck_since > 20 then
+                    isCasting = false
+                    cast_stuck_since = nil
+                    windower.add_to_chat(207, '[Domo] A cast flag was stuck; cleared it.')
+                end
+            else
+                cast_stuck_since = nil
             end
 
             if Abyssea_Try_Proc then

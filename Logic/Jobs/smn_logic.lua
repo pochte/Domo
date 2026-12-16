@@ -330,5 +330,12 @@ function SMN_Mewling_Tick(target)
     mewling_state.last_command = os.clock()
     windower.send_command('input /pet "Mewling Lullaby" <t>')
     isBusy = math.max(isBusy or 0, 2)
-    return true
+    
+-- [BatchB_ElementalSiphonHook]
+local BatchBJobs = require('Logic/Jobs/BatchBJobs')
+function SmnLogic_BatchB_TrySiphon(mp_pct)
+    return BatchBJobs.try_smn_elemental_siphon(mp_pct)
+end
+
+return true
 end
