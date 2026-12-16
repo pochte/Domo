@@ -76,6 +76,7 @@ UI_SEC_UTILITY_CLEANUP = {
                   if Cleanup_Queue_Sell_Trash then Cleanup_Queue_Sell_Trash() end
               end },
            
+           
             ------------------------------------------------------------------
             -- TRADE UI
             ------------------------------------------------------------------
@@ -97,7 +98,10 @@ UI_SEC_UTILITY_CLEANUP = {
                 run = function()
                     cleanup_collapsed.trade = not cleanup_collapsed.trade
                     Accordion_Open_Group('trade')
-                  if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
+
+                    if Domo_Save_UI_Pos then
+                        Domo_Save_UI_Pos()
+                    end
 
                     if Cleanup_Invalidate_Height then
                         Cleanup_Invalidate_Height()
@@ -129,11 +133,16 @@ UI_SEC_UTILITY_CLEANUP = {
 
             {
                 label = 'Saved NPC',
+                cleanup_grp = 'trade',
                 tip = 'Auto-trades Crystals/Clusters to Ephemeral Moogle, Seals/Crests to Shami, or Rem Tales 1-5 then 6-10 to Monisette.',
+
                 run = function()
-                    if Cleanup_Trade_Saved_NPC then Cleanup_Trade_Saved_NPC() end
+                    if Cleanup_Trade_Saved_NPC then
+                        Cleanup_Trade_Saved_NPC()
+                    end
                 end,
             },
+
 
             {
                 label = 'Trade Go',
