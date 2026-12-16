@@ -120,6 +120,8 @@
         <drop_crystals_enabled>false</drop_crystals_enabled>
         <escha_chests>false</escha_chests>
         <food_active>false</food_active>
+        <gather_clamming>true</gather_clamming>
+        <gather_mining>true</gather_mining>
         <job_cor_roll1>Chaos</job_cor_roll1>
         <job_cor_roll2>Fighter&apos;s</job_cor_roll2>
         <job_geo_entrust>Indi-Haste</job_geo_entrust>

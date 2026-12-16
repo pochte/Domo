@@ -1,5 +1,5 @@
 # Domo
-
+![Icon Domo](ui/img/intro.png)
 A Windower addon for automating FFXI farming, combat, gathering and party management.
 
 **Domo arigato, Mr. Roboto.**
@@ -39,6 +39,7 @@ See **`cheatsheet.txt`** for a compact command reference.
 - **Sneak / Invisible:** Automatic application using available spells, abilities and items.
 
 ### Utility and gathering
+![ICraft](ui/img/crafting.png)
 - **Abyssea:** Proc mode and Sturdy Pyxis handling by model, with individual chest controls and a session counter.
 - **Escha:** Automatic Emblazoned Reliquary interaction and session counter.
 - **BCNM:** Orb trade assistance.
@@ -138,7 +139,7 @@ Cycle order: **Semi-Auto → Leader → Follower**.
 ---
 
 ## Battle Distance
-
+![Battle Slide ](ui/img/battledistance.png)
 Settings → Battle Distance
 
 Domo uses separate distance values for different parts of its behaviour:
@@ -249,7 +250,7 @@ Gather Mode supports:
 Fishing repeats `/fish` while the character is idle. It does not automate the fishing minigame or interrupt an active bite.
 
 ### Battle Zones and safety
-
+![NM](ui/img/zones.png)
 Domo includes zone-specific behaviour and safety rules.
 
 King Ranperre's Tomb has special Locus avoidance rules: designated dangerous monsters are excluded from targeting, nearby targets are avoided, and Domo backs away when necessary.
@@ -333,11 +334,12 @@ Commands:
 //domo tod remove <name>
 //domo tod clear
 ```
-
-New PH and NM entries can be added during play. The first addition is session-only; adding the same entry again saves it for future sessions.
+### SuperWarp Shortcuts
+![SuperWarp Shortcuts](ui/img/superwarp.png)
+A quick-reference list of commonly visited destinations, powered by SuperWarp. Requires the SuperWarp addon to function.
 
 ### Cleanup: Trash, Sell, Trade and Buy
-
+![BCleanup](ui/img/cleanup.png)
 Cleanup runs while Domo is loaded and does not require `//domo start`.
 
 Features include:
