@@ -1,10 +1,12 @@
 # Domo
-![Icon Domo](ui/img/intro.png)
-A Windower addon for automating FFXI farming, combat, gathering and party management.
+
+![Domo](ui/img/intro.png)
+
+**A Windower addon for automating FFXI farming, combat, gathering and party management.**
 
 **Domo arigato, Mr. Roboto.**
 
-Domo hunts mobs, fights, manages job abilities and spells, maintains buffs, heals and supports the party, manages Trusts, and coordinates multiple characters through party chat.
+Domo automates combat, hunting, job abilities, spells, buffs, healing, Trust management and party coordination. Whether running solo or coordinating multiple characters, Domo handles the busywork so you can focus on playing.
 
 A clickable Domo face icon opens and closes the UI.
 
@@ -15,6 +17,7 @@ See **`cheatsheet.txt`** for a compact command reference.
 ## Features
 
 ### Combat and automation
+
 - **Play modes:** Leader (auto-hunt), Follower (assist), Semi-Auto (you engage; Domo handles combat).
 - **Camp / Free Roam:** Stay near a camp origin or roam within a configurable radius.
 - **Camp puller:** Optional puller role. The puller can roam farther while the rest of the party handles assigned targets.
@@ -28,6 +31,7 @@ See **`cheatsheet.txt`** for a compact command reference.
 - **THF:** Treasure Hunter mode with Feint, Sneak Attack, Trick Attack and weaponskill handling.
 
 ### Party and Trust management
+
 - **Party coordination:** Start, Stop, Hold, Go Home and session statistics.
 - **Leader / Follower:** Characters coordinate through queued, rate-limited party commands.
 - **Trust management:** Summon, dismiss, save preferred Trusts and handle unavailable Trusts.
@@ -39,7 +43,7 @@ See **`cheatsheet.txt`** for a compact command reference.
 - **Sneak / Invisible:** Automatic application using available spells, abilities and items.
 
 ### Utility and gathering
-![ICraft](ui/img/crafting.png)
+
 - **Abyssea:** Proc mode and Sturdy Pyxis handling by model, with individual chest controls and a session counter.
 - **Escha:** Automatic Emblazoned Reliquary interaction and session counter.
 - **BCNM:** Orb trade assistance.
@@ -52,6 +56,7 @@ See **`cheatsheet.txt`** for a compact command reference.
 - **Limbus:** Apollyon and Temenos objective monitoring, with party hold and next-floor notification.
 
 ### Additional systems
+
 - **Session statistics:** Kills, EXP, LP, EP and CP totals, hourly rates and Master Level CP ETA.
 - **Warp / Go Home:** Searches available bags for warp items without moving items from storage.
 - **Multibox:** Mirror Clicks can send UI clicks to other Domo windows.
@@ -74,13 +79,15 @@ See **`cheatsheet.txt`** for a compact command reference.
 
 Alternatively, add `lua load Domo` to your Windower init script.
 
-Keep the folder structure intact. Domo uses separate logic modules, job profiles, UI sections and runtime data.
+**Important:** Keep the folder structure intact. Domo uses separate logic modules, job profiles, UI sections and runtime data.
 
 ---
 
 ## Launcher icon and UI
 
 Click the Domo face icon to show or hide the panel.
+
+![Domo UI](ui/img/intro.png)
 
 | Action | Result |
 |---|---|
@@ -92,7 +99,7 @@ Click the Domo face icon to show or hide the panel.
 | Drag panel body | Move the panel |
 | Mute controls | Toggle BGM / sound effects |
 
-Commands:
+### UI commands
 
 ```text
 //domo ui
@@ -104,7 +111,7 @@ Commands:
 ```
 
 ### UI tabs
-
+![Domo UI Main](ui/img/mainmenu.gif)
 Domo has **five tabs**:
 
 1. **Controls** — Start/Stop, Hold, Session Stats, Go Home, play modes and character automation toggles.
@@ -116,6 +123,8 @@ Domo has **five tabs**:
 **Battle Distance is in Settings (tab 5).** It is not a separate tab.
 
 In-game settings are saved per character. Shared job profiles are not rewritten by UI changes.
+
+<!-- Suggested screenshot: A composite showing all five Domo UI tabs. -->
 
 ---
 
@@ -136,11 +145,15 @@ Cycle order: **Semi-Auto → Leader → Follower**.
 //domo semiauto
 ```
 
+<!-- Suggested screenshot: Leader, Follower and Semi-Auto controls in the Controls tab. -->
+
 ---
 
 ## Battle Distance
-![Battle Slide ](ui/img/battledistance.png)
-Settings → Battle Distance
+
+![Battle Distance](ui/img/battledistance.png)
+
+**Settings → Battle Distance**
 
 Domo uses separate distance values for different parts of its behaviour:
 
@@ -175,6 +188,8 @@ Options depend on the selected job and its profile. Examples include:
 | RUN | Rune selection and defensive buffs |
 
 Job options are profile-dependent and may vary as more settings are added.
+
+<!-- Suggested screenshot: Job tab showing a few expanded job-specific sections. -->
 
 ---
 
@@ -239,6 +254,8 @@ Utility contains Domo's field tools, zone automation and inventory management.
 
 ### Gather Mode
 
+![Gather Mode](ui/img/crafting.png)
+
 Gather Mode supports:
 
 - Mining
@@ -250,7 +267,9 @@ Gather Mode supports:
 Fishing repeats `/fish` while the character is idle. It does not automate the fishing minigame or interrupt an active bite.
 
 ### Battle Zones and safety
-![NM](ui/img/zones.png)
+
+![Battle Zones](ui/img/zones.png)
+
 Domo includes zone-specific behaviour and safety rules.
 
 King Ranperre's Tomb has special Locus avoidance rules: designated dangerous monsters are excluded from targeting, nearby targets are avoided, and Domo backs away when necessary.
@@ -260,6 +279,7 @@ King Ranperre's Tomb has special Locus avoidance rules: designated dangerous mon
 Voidwalker tracks the directional hints generated by `/heal`.
 
 It can:
+
 - Send `/heal` pings while moving.
 - Face the indicated direction.
 - Optionally move towards the target.
@@ -334,15 +354,21 @@ Commands:
 //domo tod remove <name>
 //domo tod clear
 ```
+
 ### SuperWarp Shortcuts
+
 ![SuperWarp Shortcuts](ui/img/superwarp.png)
+
 A quick-reference list of commonly visited destinations, powered by SuperWarp. Requires the SuperWarp addon to function.
 
 ### Cleanup: Trash, Sell, Trade and Buy
-![BCleanup](ui/img/cleanup.png)
+
+![Cleanup](ui/img/cleanup.png)
+
 Cleanup runs while Domo is loaded and does not require `//domo start`.
 
 Features include:
+
 - Automatic trash dropping.
 - Optional crystal and cluster dropping.
 - Manual drop of the configured trash list.
