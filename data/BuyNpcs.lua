@@ -12,8 +12,9 @@
 --
 -- NPCs whose menu is NOT a normal shop (Unity, Sparks, maybe Cruor) need a one-time
 --   //domo buy learn <item> <how many you buy by hand>
--- See cheatsheet.txt. Campaign NPCs are not saved here: their stock changes every
--- week. Target one and use //domo buy <item> fill instead.
+-- See cheatsheet.txt. Generic vendors saved in-game are stored separately in
+-- data/BuySavedNpcs.lua, so weekly Campaign stock can be purchased by targeting
+-- the vendor and using Buy Start / //domo buy <item> fill.
 return {
     items = {
         ['prize powder'] = {

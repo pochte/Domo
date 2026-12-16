@@ -219,36 +219,18 @@ UI_SEC_UTILITY_CLEANUP = {
             },
 
             {
-                label = 'Prize Powder',
+                label = 'Save NPC',
                 cleanup_grp = 'buy',
-                tip = 'Fill your bag with Prize Powder (10 Unity Accolades each). Stand within 6 yalms of a Unity Accolades NPC. First time: //domo buy learn prize powder 99 (see cheatsheet).',
+                tip = 'Save the currently targeted NPC for future Buy Mode purchases. Saved across reloads.',
                 run = function()
-                    if Buy_Fill_Saved then Buy_Fill_Saved('Prize Powder') end
+                    if Buy_Save_Target_NPC then Buy_Save_Target_NPC() end
                 end
             },
 
             {
-                label = 'Acheron Shield',
+                label = 'Buy Start',
                 cleanup_grp = 'buy',
-                tip = 'Fill your bag with Acheron Shields (2,755 Sparks each). Stand within 6 yalms of a Sparks NPC. First time: //domo buy learn acheron shield 1 (see cheatsheet).',
-                run = function()
-                    if Buy_Fill_Saved then Buy_Fill_Saved('Acheron Shield') end
-                end
-            },
-
-            {
-                label = 'Forbidden Key',
-                cleanup_grp = 'buy',
-                tip = 'Fill your bag with Forbidden Keys (500 Cruor each) from the Cruor Prospector.',
-                run = function()
-                    if Buy_Fill_Saved then Buy_Fill_Saved('Forbidden Key') end
-                end
-            },
-
-            {
-                label = 'Buy Last',
-                cleanup_grp = 'buy',
-                tip = 'Repeat the last //domo buy (e.g. this week\'s best Campaign item: target the NPC, then use this).',
+                tip = 'Start or repeat the last purchase. Target a saved vendor first, or let Domo find a saved NPC.',
                 run = function()
                     if Buy_Repeat_Last then Buy_Repeat_Last() end
                 end

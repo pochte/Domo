@@ -184,7 +184,12 @@ local function Active_Buff_Names()
 end
 
 local function Busy()
-    return (isCasting and true) or ((isBusy or 0) > 0) or (pending_cast and true) or false
+    -- isBusy is a combat-engine tick counter. Pharmacy also runs while the
+    -- engine is stopped, so that counter can remain non-zero between idle
+    -- utility ticks and permanently suppress Pharmacy. In idle mode, the real
+    -- cast flags are authoritative; while the engine runs, retain its lock.
+    local engine_busy = Start_Engine and ((isBusy or 0) > 0) or false
+    return (isCasting and true) or engine_busy or (pending_cast and true) or false
 end
 
 local function Inventory_Has(item_name)

@@ -38,10 +38,11 @@ local MAX_COUNT          = 99999
 local POKE_RANGE         = 6      -- yalms
 local WAIT_FIRST         = 6      -- seconds to wait for the NPC to answer
 local LIST_QUIET_SECONDS = 2.5    -- no new shop-list packet for this long = list complete
-local PURCHASE_GAP       = 1.0    -- between two buy packets
+local PURCHASE_GAP       = 0.15   -- fast packet cadence; leave a small server-safe gap
 local STEP_DELAY         = 0.6    -- between menu steps in a learned route
 local CYCLE_WAIT         = 1.8    -- after a learned route, let the server hand over the goods
 local FILL_KEEP_FREE     = 0      -- bag slots Fill leaves empty
+local FINAL_SETTLE       = 0.35   -- let the final purchase update inventory
 
 local bit = require('bit')
 
@@ -51,6 +52,8 @@ buy_last  = nil    -- { name, want, nocap }
 buy_data   = { items = {} }
 buy_routes = {}
 local balances = {}
+local saved_npcs = {}
+local SAVED_NPCS_PATH = windower.addon_path .. 'data/BuySavedNpcs.lua'
 
 local function Say(msg)  windower.add_to_chat(2, '[Domo] ' .. msg) end
 local function Warn(msg) windower.add_to_chat(167, '[Domo] ' .. msg) end
@@ -64,6 +67,10 @@ local function Load_Data()
     local ok, t = pcall(dofile, windower.addon_path .. 'data/BuyNpcs.lua')
     if ok and type(t) == 'table' and type(t.items) == 'table' then
         buy_data = t
+    end
+    if windower.file_exists(SAVED_NPCS_PATH) then
+        local ok3, n = pcall(dofile, SAVED_NPCS_PATH)
+        if ok3 and type(n) == 'table' then saved_npcs = n end
     end
     if windower.file_exists(ROUTES_PATH) then
         local ok2, r = pcall(dofile, ROUTES_PATH)
@@ -94,6 +101,21 @@ local function Save_Routes()
 end
 
 Load_Data()
+
+local function Save_Saved_Npcs()
+    local f = io.open(SAVED_NPCS_PATH, 'w')
+    if not f then
+        Warn('Could not write data/BuySavedNpcs.lua.')
+        return false
+    end
+    f:write('-- NPCs saved with the Buy Mode Save NPC button.\nreturn {\n')
+    for _, name in ipairs(saved_npcs) do
+        f:write(string.format('    %q,\n', name))
+    end
+    f:write('}\n')
+    f:close()
+    return true
+end
 
          
 -- helpers
@@ -209,19 +231,30 @@ end
 
 local function Refresh_Balances()
     pcall(function() packets.inject(packets.new('outgoing', 0x10F)) end)
-    Nap(1.0)
+    Nap(0.3)
 end
 
 -- Which NPC to talk to. Returns npc, nil  or  nil, reason
 local function Pick_NPC(job)
+    -- An explicitly targeted NPC always wins. This is important for Campaign
+    -- vendors whose weekly stock changes and cannot be tied to one item entry.
+    local t = windower.ffxi.get_mob_by_target('t')
+    if Is_Npc(t) then
+        if Dist(t) >= POKE_RANGE then
+            return nil, string.format('%s is too far away. Within %d yalms please.', t.name, POKE_RANGE)
+        end
+        return t
+    end
+
     local names = job.saved and job.saved.npcs
-    if names then
+    local function Find_Named(list)
+        if not list or #list == 0 then return nil, nil, nil, nil end
         local best, best_d, far, far_d
         for i, v in pairs(windower.ffxi.get_mob_array() or {}) do
             local ln = v.name and Lower(v.name)
             local hit = false
             if ln then
-                for _, n in ipairs(names) do
+                for _, n in ipairs(list) do
                     if ln:find(Lower(n), 1, true) then hit = true break end
                 end
             end
@@ -235,22 +268,25 @@ local function Pick_NPC(job)
                 end
             end
         end
-        if best then return best end
-        if far then
-            return nil, string.format('%s is %.0f yalms away. Walk up to within %d yalms.', far.name, far_d, POKE_RANGE)
-        end
+        return best, best_d, far, far_d
+    end
+
+    local best, _, far, far_d = Find_Named(names)
+    if best then return best end
+    if far then
+        return nil, string.format('%s is %.0f yalms away. Walk up to within %d yalms.', far.name, far_d, POKE_RANGE)
+    end
+
+    local generic = Find_Named(saved_npcs)
+    if generic then return generic end
+    if names and #names > 0 then
         return nil, 'No saved NPC for ' .. job.name .. ' here: ' .. table.concat(names, ', ')
     end
-    local t = windower.ffxi.get_mob_by_target('t')
-    if not Is_Npc(t) then
-        return nil, 'Target a merchant first (or buy an item from the saved list: //domo buy list).'
+    if #saved_npcs > 0 then
+        return nil, 'No saved NPC nearby. Target one, or use Buy Mode > Save NPC.'
     end
-    if Dist(t) >= POKE_RANGE then
-        return nil, string.format('%s is too far away. Within %d yalms please.', t.name, POKE_RANGE)
-    end
-    return t
+    return nil, 'Target a merchant first, or save one with Buy Mode > Save NPC.'
 end
-
          
 -- packets in
          
@@ -403,7 +439,7 @@ local function Shop_Purchase(job, npc, slot, price)
         remaining = remaining - chunk
         if remaining > 0 then Nap(PURCHASE_GAP) end
     end
-    Nap(1.0)
+    Nap(FINAL_SETTLE)
     if Cancelled(job) then return end
     Say(string.format('Done. %s: %d -> %d.', job.name, before, Have_Count(job.id)))
 end
@@ -576,6 +612,32 @@ end
          
 function Buy_Is_Running() return buy_job ~= nil end
 
+function Buy_Save_Target_NPC()
+    local npc = windower.ffxi.get_mob_by_target('t')
+    if not Is_Npc(npc) then
+        Warn('Target an NPC first, then press Save NPC.')
+        return false
+    end
+    local name = tostring(npc.name or '')
+    if name == '' then
+        Warn('The targeted NPC has no readable name.')
+        return false
+    end
+    for _, existing in ipairs(saved_npcs) do
+        if Lower(existing) == Lower(name) then
+            Say(name .. ' is already in Saved NPCs.')
+            return true
+        end
+    end
+    saved_npcs[#saved_npcs + 1] = name
+    if Save_Saved_Npcs() then
+        Say('Saved NPC: ' .. name .. '. Target this vendor and use Buy Start, or buy an item with //domo buy.')
+        return true
+    end
+    table.remove(saved_npcs)
+    return false
+end
+
 function Buy_Stop()
     if buy_job then
         buy_job = nil
@@ -616,11 +678,13 @@ end
 
 local function Usage()
     Say('//domo buy <item name> <count|fill>    e.g. //domo buy selbina butter 30')
-    Say('Target a merchant first, or use a saved item (//domo buy list).')
-    Say('stop | last | list | learn <item> <units> | learn done | sniff')
+    Say('Target a merchant or save one with Buy Mode > Save NPC; then use Buy Start to repeat the last item.')
+    Say('start | stop | list | learn <item> <units> | learn done | sniff')
 end
 
 local function List_Saved()
+    Say('Saved NPCs:')
+    for _, name in ipairs(saved_npcs) do Say('  ' .. name) end
     Say('Saved NPC items:')
     for key, e in pairs(buy_data.items) do
         Say(string.format('  %s  (%s %s each)%s', key, tostring(e.cost or '?'), tostring(e.currency or 'gil'),
@@ -643,7 +707,7 @@ function Buy_Command(raw_args)
         Buy_Stop()
         return
     end
-    if sub == 'last' or sub == 'repeat' then
+    if sub == 'start' or sub == 'last' or sub == 'repeat' then
         Buy_Repeat_Last()
         return
     end
