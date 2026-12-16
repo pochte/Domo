@@ -211,6 +211,8 @@ UI_SEC_SETTINGS = {
                   run = function() windower.send_command('sw hp Qufim Island 1') end },
                 { label = 'Norg', tip = 'Superwarp Home Point: Norg #1.',
                   run = function() windower.send_command('sw hp Norg 1') end },
+                { label = 'Rabao', tip = 'Superwarp Home Point: Rabao #1.',
+                  run = function() windower.send_command('sw hp Rabao 1') end },
  { label = 'KRT', tip = "Superwarp Home Point: King Ranperre's Tomb #1.",
                   run = function() windower.send_command("sw hp \"King Ranperre's Tomb\" 1") end },
             }))
