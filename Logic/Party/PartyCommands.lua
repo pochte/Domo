@@ -887,7 +887,7 @@ function Party_Join_Begin(name)
     local run_id = party_join_run_id
 
     coroutine.schedule(function()
-        local ok, err = pcall(Party_Join_Run, name, run_id)
+        local ok, err = Yield_Safe_Pcall(Party_Join_Run, name, run_id)
         if not ok then
             Say('Party join crashed: ' .. tostring(err) .. ' — resuming pulls.')
         end
@@ -1932,6 +1932,7 @@ function Party_Print_Stats()
         Commas(s.cp),
         Commas(math.floor((s.cp or 0) * per_hr + 0.5))
     ))
+
 
     -- PROGRESSION TRACKING
     --

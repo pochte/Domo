@@ -178,9 +178,38 @@ local function Poke(npc)
     }))
 end
 
+-- Lua 5.1 cannot pause (coroutine.sleep) inside a pcall, which is what caused
+-- "attempt to yield across metamethod/C-call boundary". So the buy job runs in
+-- its own coroutine: errors are caught by coroutine.resume, and every pause
+-- inside the job goes through Nap, which hands the wait back to Run_Protected.
+local job_co = nil
+
+local function Nap(seconds)
+    if job_co and coroutine.running() == job_co then
+        coroutine.yield(seconds)
+    else
+        coroutine.sleep(seconds)
+    end
+end
+
+local function Run_Protected(fn, ...)
+    local co = coroutine.create(fn)
+    job_co = co
+
+    local ok, wait = coroutine.resume(co, ...)
+
+    while ok and coroutine.status(co) ~= 'dead' do
+        coroutine.sleep(tonumber(wait) or 0)
+        ok, wait = coroutine.resume(co)
+    end
+
+    job_co = nil
+    return ok, wait   -- on failure: false, error message
+end
+
 local function Refresh_Balances()
     pcall(function() packets.inject(packets.new('outgoing', 0x10F)) end)
-    coroutine.sleep(1.0)
+    Nap(1.0)
 end
 
 -- Which NPC to talk to. Returns npc, nil  or  nil, reason
@@ -372,9 +401,9 @@ local function Shop_Purchase(job, npc, slot, price)
         packet['Shop Slot'] = slot
         packets.inject(packet)
         remaining = remaining - chunk
-        if remaining > 0 then coroutine.sleep(PURCHASE_GAP) end
+        if remaining > 0 then Nap(PURCHASE_GAP) end
     end
-    coroutine.sleep(1.0)
+    Nap(1.0)
     if Cancelled(job) then return end
     Say(string.format('Done. %s: %d -> %d.', job.name, before, Have_Count(job.id)))
 end
@@ -387,7 +416,7 @@ local function Wait_Event(job, npc)
     local t0 = os.clock()
     while not Cancelled(job) and os.clock() - t0 < WAIT_FIRST do
         if job.event_menu then break end
-        coroutine.sleep(0.2)
+        Nap(0.2)
     end
     job.listening = false
     return job.event_menu ~= nil
@@ -407,7 +436,7 @@ local function Send_Route(job, npc)
             ['Zone'] = zone,
             ['Menu ID'] = job.event_menu,
         }))
-        coroutine.sleep(STEP_DELAY)
+        Nap(STEP_DELAY)
     end
     return true
 end
@@ -442,7 +471,7 @@ local function Event_Purchase(job, npc)
         if c > 1 then
             local me = windower.ffxi.get_mob_by_target('me')
             while me and me.status ~= 0 and not Cancelled(job) do
-                coroutine.sleep(0.5)
+                Nap(0.5)
                 me = windower.ffxi.get_mob_by_target('me')
             end
             if not Wait_Event(job, npc) then
@@ -452,7 +481,7 @@ local function Event_Purchase(job, npc)
         end
         local have = Have_Count(job.id)
         if not Send_Route(job, npc) then return end
-        coroutine.sleep(CYCLE_WAIT)
+        Nap(CYCLE_WAIT)
         if Have_Count(job.id) <= have then
             stalls = stalls + 1
             if stalls >= 2 then
@@ -491,7 +520,7 @@ local function Run_Job(job)
     while not Cancelled(job) and os.clock() - t0 < WAIT_FIRST do
         if job.slot or job.event_menu then break end
         if job.last_list and os.clock() - job.last_list > LIST_QUIET_SECONDS then break end
-        coroutine.sleep(0.2)
+        Nap(0.2)
     end
     job.listening = false
     if Cancelled(job) then return end
@@ -535,7 +564,7 @@ function Buy_Start(name, want, nocap)
     buy_job = job
     buy_last = { name = item.en, want = want, nocap = job.nocap }
     coroutine.schedule(function()
-        local ok, err = pcall(Run_Job, job)
+        local ok, err = Run_Protected(Run_Job, job)
         if not ok then Warn('Buy error: ' .. tostring(err)) end
         if buy_job == job then buy_job = nil end
     end, 0)

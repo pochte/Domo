@@ -86,6 +86,8 @@
         <escha_chests>false</escha_chests>
         <food_active>false</food_active>
         <force_leader>true</force_leader>
+        <gather_clamming>true</gather_clamming>
+        <gather_mining>true</gather_mining>
         <job_blm_element>Fire</job_blm_element>
         <job_cor_roll1>Corsair&apos;s</job_cor_roll1>
         <job_cor_roll2>Samurai</job_cor_roll2>
@@ -135,6 +137,9 @@
         <job_whm_barspell>Baraera</job_whm_barspell>
         <job_whm_barspell_status>Barblindra</job_whm_barspell_status>
         <join_all>false</join_all>
+        <pharmacy_ignore_poison>true</pharmacy_ignore_poison>
+        <pharmacy_mode>true</pharmacy_mode>
+        <pharmacy_party>true</pharmacy_party>
         <role_set_by_user>true</role_set_by_user>
         <target>Locus Dire Bat</target>
         <trust_lowmp>false</trust_lowmp>

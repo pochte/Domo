@@ -5,6 +5,38 @@ require('tables')
 config = require('config')
 res = require('resources')
 packets = require('packets')
+
+-- Yield-safe pcall. Lua 5.1 cannot coroutine.sleep inside a plain pcall (it fails
+-- with "attempt to yield across metamethod/C-call boundary"). Use this instead of
+-- pcall for anything that waits. Returns true, ... or false, error like pcall.
+do
+    local protected = setmetatable({}, { __mode = 'k' })
+    local real_sleep = coroutine.sleep
+
+    coroutine.sleep = function(seconds)
+        local co = coroutine.running()
+
+        if co and protected[co] then
+            return coroutine.yield(seconds or 0)
+        end
+
+        return real_sleep(seconds)
+    end
+
+    function Yield_Safe_Pcall(fn, ...)
+        local co = coroutine.create(fn)
+        protected[co] = true
+
+        local res = { coroutine.resume(co, ...) }
+
+        while res[1] and coroutine.status(co) ~= 'dead' do
+            coroutine.sleep(tonumber(res[2]) or 0)
+            res = { coroutine.resume(co) }
+        end
+
+        return unpack(res)
+    end
+end
 -- MODULES & FALLBACK DEFINITIONS
 dofile(windower.addon_path .. 'settings.lua')
 dofile(windower.addon_path .. 'Logic/PlayMode.lua')
@@ -2028,7 +2060,7 @@ function Buff_Monitor()
 while Start_Engine do
 -- FOLLOWER SAFETY: no buffing until the leader has started.
 if not (Follower_Idle and Follower_Idle()) then
-pcall(Buff_Tick)
+Yield_Safe_Pcall(Buff_Tick)
 end
 coroutine.sleep(1)
 end

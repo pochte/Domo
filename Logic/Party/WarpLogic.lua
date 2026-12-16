@@ -514,7 +514,7 @@ function Warp_Home(opts)
         Follower_Gate_Bypass(true)
     end
 
-    local ok, outcome = pcall(function()
+    local ok, outcome = Yield_Safe_Pcall(function()
         local blocked = Wait_Until_Unblocked(cancelled)
 
         if blocked then
