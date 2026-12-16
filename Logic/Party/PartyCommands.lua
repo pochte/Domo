@@ -1933,13 +1933,12 @@ function Party_Print_Stats()
         Commas(math.floor((s.cp or 0) * per_hr + 0.5))
     ))
 
-         -
     -- PROGRESSION TRACKING
     --
     -- Job level 1-98: EXP
     -- Job level 99, before ML unlock: CP
     -- Master Level 0+: EP
-         -
+         
 
     -- NORMAL LEVELING (1-98)
     if job_lvl < 99 then
