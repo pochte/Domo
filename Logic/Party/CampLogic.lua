@@ -71,9 +71,9 @@ local function Leader_Within_Camp()
     return dist ~= math.huge and dist <= origin_radius
 end
 
-----------------------------------------------------------------------
+         
 -- Public API
-----------------------------------------------------------------------
+         
 
 function Is_Camp_Mode()
     return location_mode == 'camp'
@@ -301,12 +301,12 @@ function Camp_Block_Origin_Reanchor()
 end
 
 
-----------------------------------------------------------------------
+         
 -- PULLER ROLE
 -- Leader announces "Name is puller." Assigned by target, else job priority:
 -- COR/RNG > BRD > PLD/RUN/WAR.
 -- Puller may roam up to 30 yalms from camp. Leader stops pulling.
-----------------------------------------------------------------------
+         
 
 camp_puller_name = camp_puller_name or nil
 local PULLER_MAX_YALMS = 30
@@ -401,9 +401,9 @@ function Camp_Leader_Should_Pull()
 end
 
 
-----------------------------------------------------------------------
+         
 -- Puller combat helpers
-----------------------------------------------------------------------
+         
 
 function Camp_Effective_Radius()
     local base = (type(origin_radius) == 'number' and origin_radius) or 20

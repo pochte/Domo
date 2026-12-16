@@ -375,7 +375,7 @@ local function Match_Entry(buff_name)
     return nil
 end
 
--- PARTY MEDIC -------------------------------------------------------------------
+-- PARTY MEDIC         -
 -- Assume everyone in the party got hit by what hit you, and clear them all.
 --  * WHM main with Yagrush equipped: Divine Veil makes the na spell / Erase area-of-effect
 --    every time, so cast on yourself and then on the party leader.

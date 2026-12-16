@@ -342,11 +342,11 @@ function Domo_Do_Deodorize()
     Cast_Self('Deodorize', target)
 end
 
-----------------------------------------------------------------------
+         
 -- Auto-cancel Invisible right before NPC / door / chest interact.
 -- You cannot talk/open while Invisible; cancel one tick early, then
 -- re-send the same 0x01A interact so Enter still "works".
-----------------------------------------------------------------------
+         
 
 local reinteract_pending = false
 local last_cancel_at = 0

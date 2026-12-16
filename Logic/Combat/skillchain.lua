@@ -185,6 +185,16 @@ local function check_props(old, new)
         end
     end
 end
+-- Drops finished skillchains. No per-frame hook: apply_properties schedules
+-- one cleanup for the moment each window runs out.
+local function purge_expired()
+    local now = os.clock()
+    for id, reson in pairs(resonating) do
+        if now > reson.times then
+            resonating[id] = nil
+        end
+    end
+end
 -- CREATE / UPDATE ACTIVE SC 
 local function apply_properties(
     target,
@@ -221,6 +231,7 @@ local function apply_properties(
         interrupted = interrupted and true or false,
         last_actor_id = actor_id,
     }
+    coroutine.schedule(purge_expired, delay + 8 - step + 0.05)
 end
 -- TRUE when another actor has interrupted a chain originally opened by us.
 -- The flag survives our own follow-up WS so partychain can keep improvising
@@ -638,25 +649,4 @@ ActionPacket.open_listener(
         end
     end
 )
--- CLEAN UP EXPIRED SKILLCHAINS 
-local prerender_next = 0
-windower.register_event(
-    'prerender',
-    function()
-        local now =
-            os.clock()
-        if now < prerender_next then
-            return
-        end
-        prerender_next =
-            now + 0.1
-        for id, reson in pairs(
-            resonating
-        ) do
-            if now > reson.times then
-                resonating[id] =
-                    nil
-            end
-        end
-    end
-)
+-- Expired skillchains are cleaned up by purge_expired (scheduled per chain).

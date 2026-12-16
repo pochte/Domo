@@ -190,9 +190,9 @@ local function Summon_Trust_By_Name(name)
     windower.send_command('input /ma "' .. name .. '" <me>')
 end
 
-----------------------------------------------------------------------
+         
 -- Ferreous Coffin fallback (leader only)
-----------------------------------------------------------------------
+         
 
 local function Coffin_Begin(roster)
     if coffin_state then
@@ -409,9 +409,9 @@ local function Coffin_Tick(roster, dead)
     end
 end
 
-----------------------------------------------------------------------
+         
 -- Player raise tick
-----------------------------------------------------------------------
+         
 
 local function Player_Rez_Tick(roster, me, dead)
     local now = os.clock()
@@ -479,9 +479,9 @@ local function Player_Rez_Tick(roster, me, dead)
     Sync_Override()
 end
 
-----------------------------------------------------------------------
+         
 -- Public API
-----------------------------------------------------------------------
+         
 
 function Party_Death_Begin()
     if Opt('rez_enabled', true) == false then

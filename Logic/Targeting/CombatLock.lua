@@ -84,7 +84,7 @@ end
 end
 -- Single 0x028 handler for everything targeting cares about.
 windower.register_event('incoming chunk', function(id, data)
-if id ~= 0x028 then
+if id ~= 0x028 or not Start_Engine then
 return
 end
 local action = packets.parse('incoming', data)

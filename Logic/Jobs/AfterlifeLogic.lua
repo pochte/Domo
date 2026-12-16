@@ -21,7 +21,7 @@ local RERAISE_SPELLS = { 'Reraise IV', 'Reraise III', 'Reraise II', 'Reraise' }
 local MAGE_JOBS = { WHM = true, BLM = true, RDM = true, SCH = true, GEO = true, SMN = true, BLU = true, BRD = true }
 local WAIT_MAX_SECONDS = 1200
 local CAST_RETRY_SECONDS = 6
-local TICK_SECONDS = 0.5
+local TICK_SECONDS = 1.0
 
 weakness_wait_active = false
 

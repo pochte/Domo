@@ -55,9 +55,9 @@ local balances = {}
 local function Say(msg)  windower.add_to_chat(2, '[Domo] ' .. msg) end
 local function Warn(msg) windower.add_to_chat(167, '[Domo] ' .. msg) end
 
-----------------------------------------------------------------------
+         
 -- data files
-----------------------------------------------------------------------
+         
 local ROUTES_PATH = windower.addon_path .. 'data/BuyRoutes.lua'
 
 local function Load_Data()
@@ -95,9 +95,9 @@ end
 
 Load_Data()
 
-----------------------------------------------------------------------
+         
 -- helpers
-----------------------------------------------------------------------
+         
 local function Lower(s) return string.lower(tostring(s or '')) end
 
 local function Clean_Name(name)
@@ -222,9 +222,9 @@ local function Pick_NPC(job)
     return t
 end
 
-----------------------------------------------------------------------
+         
 -- packets in
-----------------------------------------------------------------------
+         
 local function Scan_List(job, data)
     local ok, p = pcall(packets.parse, 'incoming', data)
     if not ok or not p then return nil end
@@ -320,9 +320,9 @@ windower.register_event('zone change', function()
     end
 end)
 
-----------------------------------------------------------------------
+         
 -- running a purchase
-----------------------------------------------------------------------
+         
 local function Cancelled(job) return buy_job ~= job end
 
 -- How many can we pay for? Returns cap (or nil = unknown), and what limited us.
@@ -542,9 +542,9 @@ function Buy_Start(name, want, nocap)
     return true
 end
 
-----------------------------------------------------------------------
+         
 -- buttons / commands
-----------------------------------------------------------------------
+         
 function Buy_Is_Running() return buy_job ~= nil end
 
 function Buy_Stop()

@@ -2182,7 +2182,7 @@ if not Domo_Utility_Ticks_Started then
                 cast_stuck_since = nil
             end
 
-            if Abyssea_Try_Proc then
+            if Abyssea_Try_Proc and (abyssea_mode or 'off') ~= 'off' then
                 local t = windower.ffxi.get_mob_by_target('t')
                 pcall(Abyssea_Try_Proc, t)
             end

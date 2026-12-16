@@ -1441,13 +1441,16 @@ end
 
 local cur_label = {}
 
-local function Layout()
+local function Layout(skip_compute)
     if not built then
         return
     end
 
-    Place_Icon()
-    Compute()
+    -- skip_compute: only positions/scale changed, the geometry is still valid
+    if not skip_compute then
+        Place_Icon()
+        Compute()
+    end
 
     local s = scale
     local H = layout.height
@@ -1631,6 +1634,45 @@ local function Layout()
     T.close:visible(shown)
 end
 
+local Render   -- defined further down (Toggle_Game_Mute needs it)
+
+-- Moves only the hover glow (cheap), instead of re-laying out the whole panel.
+local function Update_Hover()
+    if not built then
+        return
+    end
+
+    local r = hover and layout.buttons[hover]
+
+    if r and shown and not minimized then
+        local bx, by, bw, bh = Screen_Rect(r)
+
+        O.hover:pos(bx - 8 * scale, by - 6 * scale)
+        O.hover:size(bw + 16 * scale, bh + 12 * scale)
+        O.hover:visible(true)
+    else
+        O.hover:visible(false)
+    end
+end
+
+-- The game only knows a text's size after it has drawn it once, so labels are
+-- re-centred one time shortly after anything changed (no permanent loop).
+local settle_pending = false
+
+local function Schedule_Settle()
+    if settle_pending then
+        return
+    end
+
+    settle_pending = true
+    coroutine.schedule(function()
+        settle_pending = false
+        if built and shown and not minimized then
+            pcall(Layout, true)
+        end
+    end, 0.2)
+end
+
 -- Mute/unmute via FFXI chat commands (toggles each time).
 -- /mutebgm = background music, /mutese = sound effects.
 function Toggle_Game_Mute()
@@ -1648,7 +1690,8 @@ end
 -- Panel scale ±1% (saved with position). Mouse wheel still steps by 5%.
 function Bump_UI_Scale(delta)
     scale = math.max(0.55, math.min(2.0, (scale or 1.0) + (delta or 0)))
-    Layout()
+    Layout(true)
+    Schedule_Settle()
     Save_Pos()
     windower.add_to_chat(2, string.format('[Domo] UI scale: %.0f%%', scale * 100))
 end
@@ -1694,14 +1737,45 @@ local function Panel_Title()
     return table.concat(parts, ' ')
 end
 
-local function Render()
+local function Update_Slider(b)
+    if not built or not b or not b.slider_widget or not O.slider_tracks or not O.slider_tracks[b.i] then
+        return
+    end
+    local s = scale
+    local sw = b.slider_widget
+    local val = sw.get()
+    local ratio = math.max(0, math.min(1, (val - sw.min) / math.max(0.001, sw.max - sw.min)))
+
+    T.slider_vals[b.i]:text((math.abs(val * 10 - math.floor(val * 10 + 0.5)) > 0.01) and string.format('%.2f', val) or string.format('%.1f', val))
+    local vw = T.slider_vals[b.i]:extents()
+    T.slider_vals[b.i]:pos((b.x or 0) + (b.w or 0) - (vw or 24) - 6 * s, (b.y or 0) + 3 * s)
+
+    local track_x = b.slider_track_x or ((b.x or 0) + 16 * s)
+    local track_w = b.slider_track_w or math.max(10 * s, (b.w or 0) - 32 * s)
+    local bar_cy = (b.y or 0) + 25 * s
+    local bar_h = 10 * s
+    local fill_w = math.max(2 * s, track_w * ratio)
+    Band(O.slider_fills[b.i], track_x + fill_w / 2, bar_cy, fill_w, bar_h, FILL)
+end
+
+function Render(force_resolve)
     if not built then
         return
     end
 
-    Resolve_Trust_Slots()
-    Resolve_Food_Slots()
-    Resolve_Job_Settings()
+    if not shown and not force_resolve then
+        Place_Icon()
+        return
+    end
+
+    local tab_name = TABS[current_tab] or ''
+    if force_resolve or tab_name == 'Trusts' then
+        Resolve_Trust_Slots()
+    end
+    if force_resolve or tab_name == 'Job' then
+        Resolve_Food_Slots()
+        Resolve_Job_Settings()
+    end
 
     local status, color = Status()
 
@@ -1730,6 +1804,7 @@ local function Render()
     end
 
     Layout()
+    Schedule_Settle()
 end
 
 -- TOOLTIP
@@ -1923,7 +1998,8 @@ local function Press_Button(idx)
         local new_scale = 0.50 + frac * 2.0
         scale = math.floor(new_scale * 100 + 0.5) / 100
         scale = math.max(0.50, math.min(2.50, scale))
-        if Layout then Layout() end
+        Layout(true)
+        Schedule_Settle()
         if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
         windower.add_to_chat(2, string.format('[Domo] UI scale: %.0f%%', scale * 100))
     elseif b.start_stop then
@@ -2047,7 +2123,12 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         if In_Icon(x, y) then
             shown = not shown
             hover, hover_tab = nil, nil
-            Layout()
+            if shown then
+                Render()
+            else
+                Layout()
+                Update_Tooltip()
+            end
             Save_Pos()
             return true
         end
@@ -2063,11 +2144,11 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         if kind == 0 and sw and slider_drag.slider_track_w then
             local frac = math.max(0, math.min(1, (x - slider_drag.slider_track_x) / slider_drag.slider_track_w))
             sw.set(sw.min + frac * (sw.max - sw.min))
-            Render()
+            Update_Slider(slider_drag)
             return true
         elseif kind == 2 then
+            Update_Slider(slider_drag)
             slider_drag = nil
-            Render()
             return true
         end
         return true
@@ -2079,7 +2160,8 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
             local dy = y - resize_drag.start_y
             local delta = (dx + dy) * 0.0015
             scale = math.max(0.55, math.min(2.0, resize_drag.start_scale + delta))
-            Layout()
+            Layout(true)
+            Schedule_Settle()
             return true
         elseif kind == 2 then
             resize_drag = nil
@@ -2102,7 +2184,7 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         if kind == 0 then
             pos.x = math.max(0, x - drag.dx)
             pos.y = math.max(0, y - drag.dy)
-            Layout()
+            Layout(true)
             return true
         elseif kind == 2 then
             drag = nil
@@ -2122,11 +2204,16 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
             local ht = (target == 'tab') and idx or nil
             if hb ~= hover or ht ~= hover_tab then
                 hover, hover_tab = hb, ht
-                Layout()
+                Update_Hover()
+                Update_Tooltip()
+                if (hover or hover_tab) and Schedule_Tip_Wake then
+                    Schedule_Tip_Wake()
+                end
             end
         elseif hover or hover_tab then
             hover, hover_tab = nil, nil
-            Layout()
+            Update_Hover()
+            Update_Tooltip()
         end
         return
     end
@@ -2143,16 +2230,16 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
                 local edge = sb.slider_edge_w or (16 * scale)
                 if x <= (sb.x or 0) + edge then
                     sw.bump(-sw.step)
-                    Render()
+                    Update_Slider(sb)
                 elseif x >= (sb.x or 0) + (sb.w or 0) - edge then
                     sw.bump(sw.step)
-                    Render()
+                    Update_Slider(sb)
                 else
                     slider_drag = sb
                     if sb.slider_track_w and sb.slider_track_w > 0 then
                         local frac = math.max(0, math.min(1, (x - sb.slider_track_x) / sb.slider_track_w))
                         sw.set(sw.min + frac * (sw.max - sw.min))
-                        Render()
+                        Update_Slider(sb)
                     end
                 end
                 return true
@@ -2177,7 +2264,8 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
 
     if kind == 10 and inside then
         scale = math.max(0.55, math.min(2.0, scale + ((delta or 0) > 0 and 0.05 or -0.05)))
-        Layout()
+        Layout(true)
+        Schedule_Settle()
         Save_Pos()
         return true
     end
@@ -2280,25 +2368,126 @@ local function Create()
     T.tip:visible(false)
 
     built = true
-    Render()
+    Render(true)
 end
 
--- Keeps the status and toggle lights current, re-centres labels once the
--- game has measured them, and puts Go Home back after its confirm window.
+-- Event-driven UI: no permanent full-render or tooltip polling loops.
+-- Lightweight status watcher only updates the top status strip when visible.
+local last_status_str = nil
+local last_confirm_armed = false
+local W = { btn_sig = {}, slot_sig = nil, tick = 0 }
+
+-- Cheap check of what the panel is showing right now. Nothing is redrawn
+-- unless something actually changed, so an idle panel costs almost nothing.
+local function Light_Refresh()
+    Set_Text('title', T.title, Panel_Title())
+
+    if minimized or slider_drag then
+        return
+    end
+
+    local armed = os.clock() < confirm_until
+    local changed = false
+
+    for _, b in ipairs(ALL) do
+        if layout.buttons[b.i] then
+            local label = (b.confirm and armed) and 'Sure?' or Current_Label(b)
+            local sig = tostring(label) .. '|' .. (Is_Active(b) and 1 or 0) .. (Is_Gated(b) and 1 or 0)
+
+            if b.slider_widget then
+                sig = sig .. '|' .. tostring(b.slider_widget.get())
+            end
+
+            if W.btn_sig[b.i] ~= sig then
+                W.btn_sig[b.i] = sig
+                changed = true
+            end
+        end
+    end
+
+    -- Trust / food lists: only looked at on the tab that shows them, once a second.
+    if W.tick % 2 == 0 then
+        local tab_name = TABS[current_tab]
+        local sig
+
+        if tab_name == 'Trusts' then
+            sig = 'T' .. table.concat(Trusts_In_Party(), ',')
+                .. '#' .. #((Get_Known_Trusts and Get_Known_Trusts()) or {})
+        elseif tab_name == 'Job' then
+            local parts = {}
+
+            for _, e in ipairs((Scan_Inventory_Foods and Scan_Inventory_Foods()) or {}) do
+                parts[#parts + 1] = e.name .. 'x' .. tostring(e.count)
+            end
+
+            local p = windower.ffxi.get_player()
+            sig = 'J' .. table.concat(parts, ',') .. '#' .. tostring(p and p.main_job)
+                .. '/' .. tostring(p and p.sub_job)
+        end
+
+        if sig and W.slot_sig and sig ~= W.slot_sig then
+            changed = true
+        end
+
+        W.slot_sig = sig
+    end
+
+    if changed then
+        Render()
+    end
+end
+
+local function Watch_Status_Only()
+    if not built or not shown then
+        return
+    end
+
+    W.tick = W.tick + 1
+
+    local status, color = Status()
+
+    if status ~= last_status_str then
+        last_status_str = status
+        Set_Text('status', T.status, status)
+        T.status:color(color[1], color[2], color[3])
+        O.fill:color(color[1], color[2], color[3])
+    end
+
+    local armed = os.clock() < confirm_until
+
+    if armed ~= last_confirm_armed then
+        last_confirm_armed = armed
+        Render()
+    end
+
+    Light_Refresh()
+end
+
 coroutine.schedule(function()
     while true do
-        pcall(Render)
+        if built and shown then
+            pcall(Watch_Status_Only)
+        end
         coroutine.sleep(0.5)
     end
 end, 1)
 
--- The tooltip follows the cursor, so it is refreshed more often.
-coroutine.schedule(function()
-    while true do
-        pcall(Update_Tooltip)
-        coroutine.sleep(0.1)
+-- Tooltip wakes up only while hovering over a button or tab.
+local tip_timer_running = false
+function Schedule_Tip_Wake()
+    if tip_timer_running then
+        return
     end
-end, 1)
+    tip_timer_running = true
+    coroutine.schedule(function()
+        while built and shown and not minimized and (hover or hover_tab) do
+            pcall(Update_Tooltip)
+            coroutine.sleep(0.08)
+        end
+        tip_timer_running = false
+        pcall(Update_Tooltip)
+    end, TIP_DELAY)
+end
 
 windower.register_event('logout', function()
     local was = shown
@@ -2309,7 +2498,7 @@ windower.register_event('logout', function()
 end)
 
 windower.register_event('login', function()
-    pcall(Render)
+    pcall(Render, true)
 end)
 
 windower.register_event('unload', function()
@@ -2377,7 +2566,12 @@ function UI_Command(command, args)
     end
 
     hover, hover_tab = nil, nil
-    Layout()
+    if shown then
+        Render()
+    else
+        Layout()
+        Update_Tooltip()
+    end
     Save_Pos()
     windower.add_to_chat(2, '[Domo] Panel ' .. (shown and 'shown.' or 'hidden.'))
 end

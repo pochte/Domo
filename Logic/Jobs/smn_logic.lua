@@ -260,10 +260,10 @@ function SMN_Tick()
 end
 
 
-----------------------------------------------------------------------
+         
 -- MEWLING MODE (Cait Sith Mewling Lullaby loop)
 -- Does not change Normal mode paths. Enabled via settings.job_smn_mode.
-----------------------------------------------------------------------
+         
 
 local mewling_state = {
     summoning = false,

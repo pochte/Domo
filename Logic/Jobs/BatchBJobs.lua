@@ -8,9 +8,9 @@
 
 local BatchBJobs = {}
 
--- ----------------------------------------------------------------------------
+--   
 -- 1. SMN Elemental Siphon Backup
--- ----------------------------------------------------------------------------
+--   
 local DAY_TO_SPIRIT = {
     [0] = 'Fire Spirit',     -- Firesday
     [1] = 'Earth Spirit',    -- Earthsday
@@ -52,9 +52,9 @@ function BatchBJobs.try_smn_elemental_siphon(mp_threshold_pct)
     return false
 end
 
--- ----------------------------------------------------------------------------
+--   
 -- 2. RDM Convert Toggle ('Idle Only' | 'Safe' | 'Whenever')
--- ----------------------------------------------------------------------------
+--   
 BatchBJobs.rdm_convert_mode = 'Safe' -- 'Idle Only' | 'Safe' | 'Whenever'
 
 function BatchBJobs.cycle_rdm_convert_mode()
@@ -133,9 +133,9 @@ function BatchBJobs.try_rdm_convert(in_combat, trigger_mpp)
     return true
 end
 
--- ----------------------------------------------------------------------------
+--   
 -- 3. COR One-Shot Bolter's Roll (Double-Up ONLY; no Snake Eye / Crooked Cards)
--- ----------------------------------------------------------------------------
+--   
 BatchBJobs.bolters_oneshot_active = false
 BatchBJobs.bolters_current_value  = 0
 

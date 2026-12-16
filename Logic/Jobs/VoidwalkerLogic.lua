@@ -110,7 +110,7 @@ local function Reset_State()
 end
 Reset_State()
 
--- WHEN TO PING ---------------------------------------------------------------
+-- WHEN TO PING        -
 
 -- Returns 'time', seconds   or   'steps', number of steps.
 function Voidwalker_Cadence(remaining)
@@ -131,7 +131,7 @@ local function Remaining(me)
     return math.max(0, state.ping_dist - Dist3(me, state.ping_pos))
 end
 
--- TIER -----------------------------------------------------------------------
+-- TIER          -
 
 local TIER_PATTERNS = { 'tier%s*(%d+)', 'tier%s*([ivx]+)', 'rank%s*(%d+)' }
 
@@ -152,7 +152,7 @@ local function Tier_From_Text(text)
     return nil
 end
 
--- ON-SCREEN BOX ----------------------------------------------------------------
+-- ON-SCREEN BOX        --
 
 local function Box_Show(on)
     if on and not box then
@@ -184,7 +184,7 @@ local function Box_Update(me)
     box.line = line
 end
 
--- STOP / START ---------------------------------------------------------------
+-- STOP / START        -
 
 local function Stop_Running()
     if state.running then
@@ -254,7 +254,7 @@ function Voidwalker_Set(on, reason)
     end
 end
 
--- HINTS ----------------------------------------------------------------------
+-- HINTS          
 
 local function Looks_Like_Player_Chat(text)
     return text:find('^%(') or text:find('^<') or text:find('^>>') or text:find('^[%w_%-]+ : ')
@@ -401,7 +401,7 @@ windower.register_event('zone change', function()
     end
 end)
 
--- MAIN LOOP ------------------------------------------------------------------
+-- MAIN LOOP         
 
 local function Tick(now)
     local me = Me()
@@ -494,7 +494,7 @@ Loop = function(my_token)
     end
 end
 
--- COMMAND --------------------------------------------------------------------
+-- COMMAND         --
 
 function Voidwalker_Command(raw_args)
     local sub = raw_args[2] and string.lower(raw_args[2])

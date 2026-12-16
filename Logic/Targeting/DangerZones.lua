@@ -179,6 +179,10 @@ local function Stop_Walking()
 end
 
 local function Tick()
+    if not Danger_On() and not retreating then
+        warned_this_fight = false
+        return
+    end
     local player = windower.ffxi.get_player()
     local status = player and player.status or 0
     -- A new fight: the warning may fire again.

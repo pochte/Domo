@@ -49,7 +49,7 @@ function BatchCSilenceSlider.fill_width(val, min_v, max_v, bar_width)
     return math.floor(bar_width * ratio + 0.5)
 end
 
--- Formats inline slider readout at the end of the bar: e.g. "Combat Radius: [====|----]  6.5y"
+-- Formats inline slider readout at the end of the bar: e.g. "Combat Radius: [====| ]  6.5y"
 function BatchCSilenceSlider.format_row_label(title, val)
     return string.format('%s: %.1fy', title, val)
 end

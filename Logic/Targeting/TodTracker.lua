@@ -471,7 +471,7 @@ if not tod_events_registered then
     coroutine.schedule(function()
         while true do
             pcall(Tod_Poll)
-            coroutine.sleep(1)
+            coroutine.sleep(3)   -- scans the whole mob array, so keep it slow
         end
     end, 2)
 end

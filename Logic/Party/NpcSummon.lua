@@ -88,7 +88,7 @@ local function Is_Unity_Healer(name)
     return false
 end
 
--- SAVED LIST ---------------------------------------------------------------
+-- SAVED LIST        -
 
 local function Load_Preferred()
     local list = {}
@@ -119,7 +119,7 @@ local function Save_Preferred(list)
     return true
 end
 
--- PARTY --------------------------------------------------------------------
+-- PARTY         --
 
 -- Returns: number of real players, set of their main jobs, list of trust names
 -- that are out now (party-list names).
@@ -146,7 +146,7 @@ local function Read_Party()
     return humans, jobs, trusts
 end
 
--- PLAN ---------------------------------------------------------------------
+-- PLAN         ---
 
 local function Resolve(name)
     name = ALIASES[Lower(name)] or name
@@ -301,7 +301,7 @@ local function Make_Plan_Default()
     return summon, notes, { humans = humans, cap = cap, out = #out_now, target = target }
 end
 
--- COMMANDS -----------------------------------------------------------------
+-- COMMANDS        ---
 
 local function Make_Plan(saved)
     if saved and #saved > 0 then
@@ -378,7 +378,7 @@ function Npc_List()
     end
 end
 
--- DISMISS ALL ---------------------------------------------------------------
+-- DISMISS ALL        -
 
 function Npc_Dismiss_All()
     if Is_Party_Leader and not Is_Party_Leader() then
@@ -403,7 +403,7 @@ function Npc_Dismiss_All()
     return true
 end
 
--- LOW MP SWAP ---------------------------------------------------------------
+-- LOW MP SWAP        -
 -- With this ON, an idle mage trust under 20% MP is dismissed and the same trust
 -- is summoned again (a fresh trust has full MP). Only trusts that really use MP
 -- count: mage jobs below, plus a few named ones. Qultada (a Corsair) never counts.

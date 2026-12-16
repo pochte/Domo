@@ -94,10 +94,10 @@ local function In_Abyssea_Zone()
     return false
 end
 
-----------------------------------------------------------------------
+         
 -- Weapon / WS availability
 -- Skip any WS the player cannot use with current gear.
-----------------------------------------------------------------------
+         
 
 -- Skill IDs for combat weapons (res.skills). Used as fallback map by name.
 local WEAPON_SKILL_NAMES = {

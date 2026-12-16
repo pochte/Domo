@@ -1,4 +1,4 @@
-----------------------------------------------------------------------
+         
 -- DOMO CLEANUP SYSTEM
 --
 -- Sections:
@@ -12,12 +12,12 @@
 --   CHEST LOGIC
 --   TOGGLES & TICK
 --   COMMANDS & EVENTS
-----------------------------------------------------------------------
+         
 
 
-----------------------------------------------------------------------
+         
 -- CLEANUP CORE
-----------------------------------------------------------------------
+         
 
 cleanup_enabled = false
 auto_trash_enabled = false
@@ -119,9 +119,9 @@ local function Has_Item_Named(want)
 end
 
 
-----------------------------------------------------------------------
+         
 -- ITEM LIST FILES
-----------------------------------------------------------------------
+         
 
 local trash_list = {}
 local sell_list = {}
@@ -259,9 +259,9 @@ function Cleanup_Sell_List()
 end
 
 
-----------------------------------------------------------------------
+         
 -- ZONE RESTRICTIONS
-----------------------------------------------------------------------
+         
 
 local CHEST_ZONES = {
     [15] = true, [45] = true, [132] = true,
@@ -305,9 +305,9 @@ function Cleanup_In_City()
 end
 
 
-----------------------------------------------------------------------
+         
 -- TRASH SET HELPER
-----------------------------------------------------------------------
+         
 
 function Cleanup_Drop_Crystals_On()
     return drop_crystals_enabled and true or false
@@ -330,10 +330,10 @@ local function Effective_Trash_Set()
 end
 
 
-----------------------------------------------------------------------
+         
 -- SELL LOGIC
 -- Existing NPC shop packet workflow.
-----------------------------------------------------------------------
+         
 
 local sales_que = {}
 
@@ -447,9 +447,9 @@ windower.register_event('incoming chunk', function(id, data)
 end)
 
 
-----------------------------------------------------------------------
+         
 -- TRADE LOGIC (Exact Ivaar TradeNPC 0x36 packet logic, built natively into Domo)
-----------------------------------------------------------------------
+         
 
 require('pack')
 local bit = require('bit')
@@ -847,7 +847,7 @@ function Cleanup_Trade_Saved_NPC()
 end
 
 
-----------------------------------------------------------------------
+         
 -- TRASH LOGIC
 --
 -- MANUAL DROP:
@@ -866,7 +866,7 @@ end
 -- DROP SAFETY:
 --   One stack at a time, fresh inventory index, verified quantity change.
 --   No keyboard simulation.
-----------------------------------------------------------------------
+         
 
 local DROP_GAP = 1.2
 local DROP_VERIFY_TIMEOUT = 3.0
@@ -1061,9 +1061,9 @@ local function Process_Drop_Job()
     if not drop_job then return false end
     if not Idle_And_Free() then return false end
 
-    --------------------------------------------------------------
+           
     -- VERIFY THE PREVIOUS DROP
-    --------------------------------------------------------------
+           
 
     if drop_pending then
         local pending = drop_pending
@@ -1124,17 +1124,17 @@ local function Process_Drop_Job()
         return false
     end
 
-    --------------------------------------------------------------
+           
     -- WAIT BETWEEN DROP PACKETS
-    --------------------------------------------------------------
+           
 
     if os.clock() - last_drop_try < DROP_GAP then
         return false
     end
 
-    --------------------------------------------------------------
+           
     -- FIND THE NEXT ITEM FROM THE ORIGINAL SNAPSHOT
-    --------------------------------------------------------------
+           
 
     local next_item, changed_id = Find_Next_Snapshot_Item()
 
@@ -1152,9 +1152,9 @@ local function Process_Drop_Job()
         return false
     end
 
-    --------------------------------------------------------------
+           
     -- FINISHED
-    --------------------------------------------------------------
+           
 
     if not next_item then
         local count = drop_job.dropped
@@ -1177,9 +1177,9 @@ local function Process_Drop_Job()
     return true
 end
 
-----------------------------------------------------------------------
+         
 -- MANUAL DROP TRASH
-----------------------------------------------------------------------
+         
 
 function Cleanup_Drop_All_Trash()
     if not Start_Drop_Job(true) then
@@ -1191,11 +1191,11 @@ function Cleanup_Drop_All_Trash()
     return true
 end
 
-----------------------------------------------------------------------
+         
 -- AUTO-TRASH DROP PROCESSOR
 -- Compatibility function for existing callers.
 -- It never starts an unscheduled inventory scan.
-----------------------------------------------------------------------
+         
 
 function Cleanup_Drop_Trash_Once()
     if not auto_trash_enabled then return false end
@@ -1205,12 +1205,12 @@ function Cleanup_Drop_Trash_Once()
 end
 
 
-----------------------------------------------------------------------
+         
 -- CHEST LOGIC (Abyssea)
 -- Near a pyxis in Abyssea + idle + have a Forbidden Key = open it.
 -- Model IDs (0x00E Model1): 965 Blue, 968 Red, 969 Gold, 970 Giant Gold.
 -- Auto-open only for enabled models. Disabled + player Enter → open that one.
-----------------------------------------------------------------------
+         
 
 local CHEST_GAP = 1.2         -- min seconds between attempts
 local CHEST_FORGET = 60       -- don't retry the same chest for this long
@@ -1454,9 +1454,9 @@ function Cleanup_On_Target_Change()
 end
 
 
-----------------------------------------------------------------------
+         
 -- TOGGLES & TICK
-----------------------------------------------------------------------
+         
 
 function Cleanup_Toggle_Enabled()
     cleanup_enabled = not cleanup_enabled
@@ -1522,6 +1522,10 @@ function Cleanup_Toggle_Trade()
 end
 
 function Cleanup_Trade_Enforce_Area(zone_id)
+    if not trade_enabled then
+        return
+    end
+
     local in_city
 
     if zone_id then
@@ -1571,12 +1575,12 @@ function Cleanup_Tick()
 end
 
 
-----------------------------------------------------------------------
+         
 -- COMMANDS
 -- //domo trash
 -- //domo sell
 -- //domo trade
-----------------------------------------------------------------------
+         
 
 local function Cleanup_Parse_Item_Name(args, start_i)
     start_i = start_i or 1
@@ -1738,9 +1742,9 @@ function Cleanup_Command(cmd, args)
 end
 
 
-----------------------------------------------------------------------
+         
 -- EVENTS
-----------------------------------------------------------------------
+         
 
 windower.register_event('load', function()
     Cleanup_Reload_Lists()
