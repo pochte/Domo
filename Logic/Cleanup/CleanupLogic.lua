@@ -1290,68 +1290,130 @@ end
 
 
          
--- CHEST LOGIC (Abyssea)
--- Restored the older, simpler pyxis targeting and Forbidden Key workflow.
--- The newer UI state API is retained so the current ON/OFF/IGNORE controls
--- continue to work without changing their saved settings or labels.
 
-local CHEST_GAP = 1.2         -- min seconds between attempts
-local CHEST_FORGET = 60       -- don't retry the same chest for this long
-local CHEST_OPEN_RANGE = 4    -- yalms
+
+-- CHEST LOGIC (Abyssea)
+-- Uses the older working /target + Forbidden Key workflow.
+-- Model IDs (0x00E Model1): 965 Blue, 968 Red, 969 Gold, 970 Giant Gold.
+-- Auto-open only enabled models. Manual Enter overrides colour settings.
+
+local CHEST_GAP = 2.5
+local CHEST_FORGET = 90
+local CHEST_OPEN_RANGE = 4
+local CHEST_KEY_ATTEMPTS = 3
+local CHEST_KEY_DELAY = 0.4
+
 local last_chest_try = 0
 local chest_tried = {}
 local chest_opening = false
-local chest_model_by_id = {}  -- mob id -> model number from 0x00E
+local chest_model_by_id = {}
+local last_target_chest_id = nil
 
--- Session counter: chests opened since entering Abyssea (reset on zone).
 abyssea_chests_opened = abyssea_chests_opened or 0
 
-local function Chest_On(key, default_on)
-    if not settings then return default_on end
-    local v = settings[key]
-    if v == nil then return default_on end
-    return v and true or false
+local function S()
+    return settings
 end
 
--- Keep the current UI's three-state controls and saved-setting compatibility.
-function Cleanup_Chest_State(key)
-    if not settings then return 'on' end
-    local v = settings[key]
+local function Normalize_Chest_Key(key)
+    local s = S()
+    if not s or not key then return nil end
+
+    local v = s[key]
     if type(v) == 'string' then
-        settings[key] = (v == 'on')
-        settings[key .. '_ignore'] = (v == 'ignore')
-        v = settings[key]
+        s[key] = (v == 'on')
+        s[key .. '_ignore'] = (v == 'ignore')
     end
-    if settings[key .. '_ignore'] then return 'ignore' end
-    if v == false then return 'off' end
+
+    return key
+end
+
+function Cleanup_Chest_State(key)
+    local s = S()
+    if not s or not key then return 'on' end
+
+    Normalize_Chest_Key(key)
+
+    if s[key .. '_ignore'] then return 'ignore' end
+    if s[key] == false then return 'off' end
+
     return 'on'
 end
 
-function Cleanup_Chest_Label(key, name)
-    return name .. ': ' .. string.upper(Cleanup_Chest_State(key))
+local function Chest_On(key, default_on)
+    local s = S()
+    if not s then return default_on end
+
+    Normalize_Chest_Key(key)
+
+    if s[key .. '_ignore'] then return false end
+
+    local v = s[key]
+    if v == nil then return default_on end
+
+    return v and true or false
 end
 
-function Cleanup_Chest_Blue()  return Cleanup_Chest_State('chest_blue') == 'on' end
-function Cleanup_Chest_Red()   return Cleanup_Chest_State('chest_red') == 'on' end
-function Cleanup_Chest_Gold()  return Cleanup_Chest_State('chest_gold') == 'on' end
-function Cleanup_Chest_Giant() return Cleanup_Chest_State('chest_gold_giant') == 'on' end
-function Cleanup_Chest_White() return Chest_On('chest_white', true) end
-function Cleanup_Chest_Temp()  return Chest_On('chest_temp', true) end
+function Cleanup_Chest_Label(key, name)
+    local st = Cleanup_Chest_State(key)
+    local label = tostring(name or key or '')
+
+    if st == 'ignore' then
+        return label .. ': IGN'
+    elseif st == 'off' then
+        return label .. ': OFF'
+    end
+
+    return label .. ': ON'
+end
+
+function Cleanup_Chest_Blue()       return Chest_On('chest_blue', true) end
+function Cleanup_Chest_Red()        return Chest_On('chest_red', true) end
+function Cleanup_Chest_Gold()       return Chest_On('chest_gold', true) end
+function Cleanup_Chest_Giant()      return Chest_On('chest_gold_giant', true) end
+function Cleanup_Chest_White()      return Chest_On('chest_white', true) end
+function Cleanup_Chest_Temp()       return Chest_On('chest_temp', true) end
 function Cleanup_Chest_Skip_Mimic() return Chest_On('chest_skip_mimic', false) end
 
-local CHEST_STATE_NEXT = { on = 'off', off = 'ignore', ignore = 'on' }
+local CHEST_THREE_STATE_KEYS = {
+    chest_blue = true,
+    chest_red = true,
+    chest_gold = true,
+    chest_gold_giant = true,
+}
+
 function Cleanup_Toggle_Chest(key)
-    if not settings then return false end
-    if key == 'chest_skip_mimic' then
-        settings[key] = not (settings[key] and true or false)
-        if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
-        return settings[key]
+    local s = S()
+    if not s or not key then return false end
+
+    Normalize_Chest_Key(key)
+
+    if CHEST_THREE_STATE_KEYS[key] then
+        local cur_state = Cleanup_Chest_State(key)
+        local next_state = (cur_state == 'on') and 'off'
+            or (cur_state == 'off') and 'ignore'
+            or 'on'
+
+        s[key] = (next_state == 'on')
+        s[key .. '_ignore'] = (next_state == 'ignore')
+
+        if Domo_Save_Player_Settings then
+            Domo_Save_Player_Settings(true)
+        end
+
+        return next_state
     end
-    local nxt = CHEST_STATE_NEXT[Cleanup_Chest_State(key)] or 'on'
-    settings[key] = (nxt == 'on')
-    settings[key .. '_ignore'] = (nxt == 'ignore')
-    if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
-    return nxt
+
+    local cur = s[key]
+    if cur == nil then cur = true end
+
+    s[key] = not (cur and true or false)
+
+    if Domo_Save_Player_Settings then
+        Domo_Save_Player_Settings(true)
+    end
+
+    return s[key]
 end
 
 function Cleanup_Chest_Count()
@@ -1365,7 +1427,9 @@ end
 
 local function Is_Chest_Mob(mob)
     if not mob or not mob.name or not mob.id then return false end
+
     local n = Lower(mob.name)
+
     return n:find('pyxis', 1, true)
         or (n:find('sturdy', 1, true) and n:find('chest', 1, true))
         or n:find('casket', 1, true)
@@ -1380,125 +1444,216 @@ local CHEST_MODEL_KEY = {
 
 local function Get_Chest_Model(mob)
     if not mob or not mob.id then return nil end
-    if chest_model_by_id[mob.id] then return chest_model_by_id[mob.id] end
-    if type(mob.model) == 'number' and mob.model > 0 then return mob.model end
+
+    if chest_model_by_id[mob.id] then
+        return chest_model_by_id[mob.id]
+    end
+
+    if type(mob.model) == 'number' and mob.model > 0 then
+        return mob.model
+    end
+
     return nil
 end
 
 local function Chest_Model_Enabled(mob)
     local model = Get_Chest_Model(mob)
     if not model then return true end
+
     local key = CHEST_MODEL_KEY[model]
     if not key then return true end
-    return Cleanup_Chest_State(key) == 'on'
+
+    return Chest_On(key, true)
 end
 
 local function Mob_Dist(mob, me)
     if type(mob.distance) == 'number' and mob.distance >= 0 then
         return math.sqrt(mob.distance)
     end
+
     if not me or type(mob.x) ~= 'number' then return 999 end
+
     local dx = mob.x - me.x
     local dy = (mob.y or 0) - (me.y or 0)
+
     return math.sqrt(dx * dx + dy * dy)
+end
+
+local function Chest_Recently_Tried(id)
+    local t = chest_tried[id]
+    if not t then return false end
+
+    return (os.clock() - t) < CHEST_FORGET
 end
 
 local function Find_Nearest_Chest(max_d)
     local player = windower.ffxi.get_player()
     if not player then return nil end
+
     local me = windower.ffxi.get_mob_by_id(player.id)
     if not me then return nil end
 
     local skip_mimic = Cleanup_Chest_Skip_Mimic()
     local best, best_d = nil, max_d
+
     for _, mob in pairs(windower.ffxi.get_mob_array() or {}) do
         if Is_Chest_Mob(mob)
             and Chest_Model_Enabled(mob)
+            and not Chest_Recently_Tried(mob.id)
             and not (skip_mimic and Lower(mob.name):find('mimic', 1, true)) then
-            local tried = chest_tried[mob.id]
-            if not tried or (os.clock() - tried) >= CHEST_FORGET then
-                local d = Mob_Dist(mob, me)
-                if d < best_d then best, best_d = mob, d end
+
+            local d = Mob_Dist(mob, me)
+
+            if d < best_d then
+                best = mob
+                best_d = d
             end
         end
     end
+
     return best
 end
 
+-- Use the normal Windower target command, as in the older working version.
 local function Target_Mob(mob)
-    local player = windower.ffxi.get_player()
-    if not player or not mob then return false end
-    return pcall(function()
-        packets.inject(packets.new('incoming', 0x058, {
-            ['Player'] = player.id,
-            ['Target'] = mob.id,
-            ['Player Index'] = player.index,
-        }))
-    end)
+    if not mob or not mob.id then return false end
+
+    windower.send_command('input /target ' .. tostring(mob.id))
+    return true
 end
 
+-- Key the currently targeted chest up to three times.
+-- The target is checked before every attempt; never key another target.
 local function Fire_Key(id)
+    if not id or chest_opening then return false end
+
+    if not Has_Item_Named('Forbidden Key') then
+        return false
+    end
+
+    chest_opening = true
     chest_tried[id] = os.clock()
     last_chest_try = os.clock()
+    last_target_chest_id = id
+
     abyssea_chests_opened = (abyssea_chests_opened or 0) + 1
-    windower.send_command('input /item "Forbidden Key" <t>')
-    isBusy = math.max(isBusy or 0, 1)
+
+    local function Attempt_Key(attempt)
+        local target = windower.ffxi.get_mob_by_target('t')
+
+        if not target or target.id ~= id then
+            chest_opening = false
+            return
+        end
+
+        if not In_Chest_Zone() or not Has_Item_Named('Forbidden Key') then
+            chest_opening = false
+            return
+        end
+
+        windower.send_command('input /item "Forbidden Key" <t>')
+        isBusy = math.max(isBusy or 0, 1)
+
+        if attempt < CHEST_KEY_ATTEMPTS then
+            coroutine.schedule(function()
+                Attempt_Key(attempt + 1)
+            end, CHEST_KEY_DELAY)
+        else
+            chest_opening = false
+        end
+    end
+
+    Attempt_Key(1)
+    return true
 end
 
+-- Manually open the current target. force=true ignores colour settings.
 function Cleanup_Open_Target_Chest(force)
     local target = windower.ffxi.get_mob_by_target('t')
+
     if not target or not Is_Chest_Mob(target) then
         if not force then Say('Target a Sturdy Pyxis first.') end
         return false
     end
-    if not force and not Chest_Model_Enabled(target) then return false end
+
+    if not force and not Chest_Model_Enabled(target) then
+        return false
+    end
+
+    if chest_opening then return false end
+
     if not Has_Item_Named('Forbidden Key') then
         Say('No Forbidden Key in inventory.')
         return false
     end
-    Fire_Key(target.id)
-    return true
+
+    return Fire_Key(target.id)
 end
 
+-- Automatically target the nearest enabled pyxis and use the key.
 function Cleanup_Open_Nearby_Chest()
     if not cleanup_enabled or chest_opening then return false end
     if os.clock() - last_chest_try < CHEST_GAP then return false end
     if not In_Chest_Zone() or not Idle_And_Free() then return false end
+    if not Has_Item_Named('Forbidden Key') then return false end
 
     local best = Find_Nearest_Chest(CHEST_OPEN_RANGE)
-    if not best or not Has_Item_Named('Forbidden Key') then return false end
+    if not best then return false end
 
+    -- Mark it before targeting so another tick cannot select it again.
+    chest_tried[best.id] = os.clock()
+    last_target_chest_id = best.id
     chest_opening = true
-    last_chest_try = os.clock()
+
     Target_Mob(best)
 
     coroutine.schedule(function()
-        local t = windower.ffxi.get_mob_by_target('t')
-        if t and t.id == best.id then Fire_Key(best.id) end
-        chest_opening = false
-    end, 0.2)
+        local target = windower.ffxi.get_mob_by_target('t')
+
+        if target and target.id == best.id then
+            -- Release the selection lock; Fire_Key takes over the lock.
+            chest_opening = false
+            Fire_Key(best.id)
+        else
+            chest_opening = false
+        end
+    end, 0.3)
 
     return true
 end
 
-local last_target_chest_id = nil
+-- Sel-style: target an enabled pyxis and Domo opens it.
 function Cleanup_On_Target_Change()
-    if not cleanup_enabled or chest_opening then return end
-    if not In_Chest_Zone() then return end
-    local t = windower.ffxi.get_mob_by_target('t')
-    if not t or not Is_Chest_Mob(t) then
+    if not cleanup_enabled or chest_opening then return false end
+    if not In_Chest_Zone() then return false end
+    if os.clock() - last_chest_try < CHEST_GAP then return false end
+
+    local target = windower.ffxi.get_mob_by_target('t')
+
+    if not target or not Is_Chest_Mob(target) then
         last_target_chest_id = nil
-        return
+        return false
     end
-    if t.id == last_target_chest_id then return end
-    last_target_chest_id = t.id
-    if not Chest_Model_Enabled(t) then return end
-    if not Has_Item_Named('Forbidden Key') then return end
+
+    if target.id == last_target_chest_id then return false end
+
+    if Chest_Recently_Tried(target.id) then
+        last_target_chest_id = target.id
+        return false
+    end
+
+    last_target_chest_id = target.id
+
+    if not Chest_Model_Enabled(target) then return false end
+    if not Has_Item_Named('Forbidden Key') then return false end
+
     local player = windower.ffxi.get_player()
     local me = player and windower.ffxi.get_mob_by_id(player.id)
-    if Mob_Dist(t, me) > CHEST_OPEN_RANGE then return end
-    if not Idle_And_Free() then return end
-    Fire_Key(t.id)
+
+    if Mob_Dist(target, me) > CHEST_OPEN_RANGE then return false end
+    if not Idle_And_Free() then return false end
+
+    return Fire_Key(target.id)
 end
 
 
@@ -1824,6 +1979,8 @@ windower.register_event('load', function()
     last_chest_try = 0
     chest_opening = false
     abyssea_chests_opened = 0
+    last_target_chest_id = nil
+    chest_model_by_id = {}
 end)
 
 windower.register_event('zone change', function(new_id)
