@@ -73,9 +73,9 @@ UI_SEC_UTILITY_CLEANUP = {
               run = function()
                   if Cleanup_Queue_Sell_Trash then Cleanup_Queue_Sell_Trash() end
               end },
-             -
+             ----------------------------
             -- TRADE UI
-             -
+             ----------------------------
             {
                 label = '[+] Trade',
                 tip = 'Click to expand or collapse Trade controls.',
@@ -164,9 +164,9 @@ UI_SEC_UTILITY_CLEANUP = {
                     end
                 end
             },
-             -
+             ----------------------------
             -- BUY UI
-             -
+             ----------------------------
             {
                 label = '[+] Buy',
                 tip = 'Click to expand or collapse Buy controls. Typed version: //domo buy <item> <count|fill>',
@@ -225,3 +225,16 @@ UI_SEC_UTILITY_CLEANUP = {
         },
     },
 }
+-- Mount controls are deliberately the first Utility section.
+table.insert(UI_SEC_UTILITY_CLEANUP, 1, {
+    tab = 4,
+    title = 'UTILITY: Mount',
+    buttons = {
+        { label = 'Set Mount', tip = 'Save the mount you are currently riding as Domo’s selected mount.',
+          run = function() if Mount_Set_Current then Mount_Set_Current() end end },
+        { label = 'Mount / Dismount', tip = 'Toggle your selected mount. Default shortcut: Ctrl+E.',
+          run = function() if Mount_Toggle then Mount_Toggle() end end },
+        { label = 'Set Hotkey', tip = 'Prints the command for changing the mount shortcut. Example: //domo mount hotkey ^r',
+          run = function() if Mount_Hotkey_Help then Mount_Hotkey_Help() end end },
+    },
+})

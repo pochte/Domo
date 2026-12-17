@@ -379,6 +379,8 @@ gather_fishing = false,
 mirror_clicks = false,
 danger_zones = false,
 pharmacy_ignore_poison = false,
+mount_name = '',
+mount_hotkey = '^e',
 }
 settings = config.load(defaults)
 -- Persist character settings after any in-game edit so they become this
@@ -394,6 +396,8 @@ function Domo_Save_Player_Settings(quiet)
     end
     return ok and true or false
 end
+-- Mount selection + Ctrl+E toggle (independent of the main bot engine).
+dofile(windower.addon_path .. 'Logic/MountLogic.lua')
 -- LOAD SHARED LOGIC MODULES
 -- TargetLogic.lua owns ALL targeting: selection, combat lock, origin/pathing,
 -- follow/target monitors, damage tracking, aggro queue, Engagement_Sync.
@@ -741,6 +745,7 @@ print('//domo ui   (show/hide the button panel; //domo ui reset)')
 print('//domo location free|camp   (Free Roam or Camp Mode)')
 print('//domo camp                 (save current position as camp and enable Camp Mode)')
 print('//domo stuck                (emergency regroup on leader; new camp after fight)')
+print('//domo mount set "Mount Name" | hotkey ^e | toggle | status')
 if Party_Command_Help then
 Party_Command_Help()
 end
@@ -753,6 +758,10 @@ return
 end
 if UI_Command and UI_Command(command, args) then
 return
+end
+if command == 'mount' then
+    if Mount_Command then Mount_Command(args) end
+    return
 end
 if command == 'start' then
 -- Group-wide start: any //domo start (or party "start") fully resets and
