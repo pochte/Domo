@@ -177,11 +177,11 @@ Pharmacy is available from Utility and does not require the normal combat loop t
 ## Utility
 Utility contains Domo's field tools, zone automation and inventory management.
 ### Mount controls
-The Mount section is at the top of the Utility tab. Ride the mount you want and click **Set Mount** to save it. **Mount / Dismount** toggles that mount. The default shortcut is **Ctrl+E** (only active while the game chat box is closed). Use **Set Hotkey** for the command syntax, or enter `//domo mount hotkey ^r` to change it.
+The Mount section is at the top of the Utility tab. Ride the mount you want and click **Set Mount** to save it. **Mount / Dismount** toggles that mount. The default shortcut is **Alt+.** (only active while the game chat box is closed). Use **Set Hotkey** for the command syntax, or enter `//domo mount hotkey !.` to change it.
 Commands:
 - `//domo mount set "Mount Name"` — choose a mount directly.
 - `//domo mount toggle` — mount or dismount.
-- `//domo mount hotkey ^e` — set the shortcut (Windower modifier symbols: `^` Ctrl, `!` Alt, `~` Shift).
+- `//domo mount hotkey !.` — set the shortcut (Windower modifier symbols: `^` Ctrl, `!` Alt, `~` Shift).
 - `//domo mount status` — show the selected mount and shortcut.
 ### Gather Mode
 ![Gather Mode](ui/img/crafting.png)

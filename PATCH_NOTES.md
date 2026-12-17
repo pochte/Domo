@@ -1,6 +1,6 @@
 # Domo — Patch Notes
 ## 1.0.0 — Initial release
-- **Mount controls:** Added a Utility section at the top with Set Mount, Mount / Dismount and Set Hotkey. Default shortcut is Ctrl+E; it only triggers while the chat input is closed. The selected mount and shortcut are saved per character.
+- **Mount controls:** Added a Utility section at the top with Set Mount, Mount / Dismount and Set Hotkey. Default shortcut is Alt+.; it only triggers while the chat input is closed. The selected mount and shortcut are saved per character.
 - **Buy rebuilt:** `//domo buy <item> <count|fill>`.
   - Domo interacts with the NPC, reads the shop list and buys the requested item.
   - `fill` calculates available inventory space, including partially filled stacks.

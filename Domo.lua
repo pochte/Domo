@@ -380,7 +380,7 @@ mirror_clicks = false,
 danger_zones = false,
 pharmacy_ignore_poison = false,
 mount_name = '',
-mount_hotkey = '^e',
+mount_hotkey = '!.',
 }
 settings = config.load(defaults)
 -- Persist character settings after any in-game edit so they become this

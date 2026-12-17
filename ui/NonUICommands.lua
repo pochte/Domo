@@ -15,6 +15,15 @@ NonUICommands.LIST = {
     { cmd = '//domo convert idle | safe | whenever',   desc = 'Set RDM Convert safety mode' },
     { cmd = '//domo impact on | off',                  desc = 'Toggle auto-casting Impact whenever recast is up' },
     { cmd = '//domo silence on | off',                 desc = 'Toggle Global Silence Mode (Settings/Display output only)' },
+    { cmd = '//domo trusted add <name>',                desc = 'Add a player to the trusted party-command list' },
+    { cmd = '//domo trusted remove <name>',             desc = 'Remove a player from the trusted party-command list' },
+    { cmd = '//domo trusted list | clear',              desc = 'Show or clear the trusted player list' },
+    { cmd = '//domo trust all',                          desc = 'Allow anyone who knows the join phrase to request an invite' },
+    { cmd = '//domo joinmode list',                      desc = 'Restrict join-phrase invitations to trusted players' },
+    { cmd = '//domo mount set "Mount Name"',            desc = 'Select the mount Domo should use' },
+    { cmd = '//domo mount toggle',                       desc = 'Mount or dismount using the selected mount' },
+    { cmd = '//domo mount hotkey <key>',                 desc = 'Change the mount toggle hotkey (e.g. !.)' },
+    { cmd = '//domo mount status',                       desc = 'Show the selected mount and current hotkey' },
 }
 function NonUICommands.print_all()
     windower.add_to_chat(207, '=== Domo Non-UI Commands ===')

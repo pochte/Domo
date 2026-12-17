@@ -3,7 +3,7 @@
 local packets = require('packets')
 local resources = require('resources')
 settings.mount_name = settings.mount_name or ''
-settings.mount_hotkey = settings.mount_hotkey or '^e'
+settings.mount_hotkey = settings.mount_hotkey or '!.'
 local current_mount_id = nil
 local bound_hotkey = nil
 local function save_settings()
@@ -27,7 +27,7 @@ local function mount_name_from_id(id)
     return mount and (mount.name or mount.en) or nil
 end
 local function bind_hotkey()
-    local key = tostring(settings.mount_hotkey or '^e')
+    local key = tostring(settings.mount_hotkey or '!.')
     local modifiers, base_key = key:match('^([%^!@#~]*)(.+)$')
     if not modifiers then return end
     local windower_key = modifiers .. '%' .. base_key
@@ -67,8 +67,8 @@ function Mount_Toggle()
     return true
 end
 function Mount_Hotkey_Help()
-    windower.add_to_chat(207, '[Domo] Change the mount shortcut with: //domo mount hotkey ^r')
-    windower.add_to_chat(207, '[Domo] Examples: ^e = Ctrl+E, !e = Alt+E, ~e = Shift+E.')
+    windower.add_to_chat(207, '[Domo] Change the mount shortcut with: //domo mount hotkey !.')
+    windower.add_to_chat(207, '[Domo] Examples: !. = Alt+., ^e = Ctrl+E, !e = Alt+E, ~e = Shift+E.')
 end
 function Mount_Command(args)
     local sub = (args and args[2]) or 'toggle'
@@ -102,8 +102,8 @@ function Mount_Command(args)
             return true
         end
         key = key:gsub('%s+', '')
-        if #key > 12 or not key:match('^[%^!@#~]*[%w]+$') then
-            windower.add_to_chat(167, '[Domo] Invalid hotkey. Example: //domo mount hotkey ^r')
+        if #key > 12 or not key:match('^[%^!@#~]*[%w%p]+$') then
+            windower.add_to_chat(167, '[Domo] Invalid hotkey. Example: //domo mount hotkey !.')
             return true
         end
         settings.mount_hotkey = key
@@ -113,7 +113,7 @@ function Mount_Command(args)
         return true
     elseif sub == 'status' then
         windower.add_to_chat(207, '[Domo] Mount: ' .. ((settings.mount_name ~= '' and settings.mount_name) or 'Not set'))
-        windower.add_to_chat(207, '[Domo] Hotkey: ' .. tostring(settings.mount_hotkey or '^e'))
+        windower.add_to_chat(207, '[Domo] Hotkey: ' .. tostring(settings.mount_hotkey or '!.'))
         return true
     end
     windower.add_to_chat(207, '[Domo] Commands: //domo mount set "Mount Name" | hotkey ^e | toggle | status')

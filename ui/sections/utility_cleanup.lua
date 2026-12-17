@@ -232,9 +232,9 @@ table.insert(UI_SEC_UTILITY_CLEANUP, 1, {
     buttons = {
         { label = 'Set Mount', tip = 'Save the mount you are currently riding as Domo’s selected mount.',
           run = function() if Mount_Set_Current then Mount_Set_Current() end end },
-        { label = 'Mount / Dismount', tip = 'Toggle your selected mount. Default shortcut: Ctrl+E.',
+        { label = 'Mount / Dismount', tip = 'Toggle your selected mount. Default shortcut: Alt+.',
           run = function() if Mount_Toggle then Mount_Toggle() end end },
-        { label = 'Set Hotkey', tip = 'Prints the command for changing the mount shortcut. Example: //domo mount hotkey ^r',
+        { label = 'Set Hotkey', tip = 'Prints the command for changing the mount shortcut. Example: //domo mount hotkey !.',
           run = function() if Mount_Hotkey_Help then Mount_Hotkey_Help() end end },
     },
 })
