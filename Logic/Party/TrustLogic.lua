@@ -12,6 +12,17 @@ party_join_active = party_join_active or false
 party_join_resummon_ok = party_join_resummon_ok or false
 local TRUST_PARTY_KEYS = {'p0', 'p1', 'p2', 'p3', 'p4', 'p5'}
 local TRUST_CAST_TIMEOUT = 10
+-- os.clock() measures process CPU time, not elapsed wall time. Trust casts
+-- can sit idle while waiting for a server response, so use os.time() for
+-- the trust-specific pending-cast watchdog.
+local function Trust_Pending_Cast_Expired(cast)
+    if not cast then return false end
+    if cast.trust_sent_at then
+        return os.difftime(os.time(), cast.trust_sent_at) > TRUST_CAST_TIMEOUT
+    end
+    -- Backward compatibility for pending casts created by older code.
+    return cast.sent_at and (os.clock() - cast.sent_at > TRUST_CAST_TIMEOUT) or false
+end
 local TRUST_RETRY_INTERVAL = 3
 local MAX_PARTY_SIZE = 6
 -- Declared up here so the level-sync code below can call it; it is assigned
@@ -116,6 +127,7 @@ end
 -- Stored in data/known_trusts.txt, one name per line.
 local KNOWN_TRUSTS_FILE = windower.addon_path .. 'data/known_trusts.txt'
 known_trusts = known_trusts or {}
+
 local function Load_Known_Trusts()
     local set, list = {}, {}
     local function add(name)
@@ -140,6 +152,7 @@ local function Load_Known_Trusts()
     known_trusts = list
     return list
 end
+
 local function Save_Known_Trusts()
     pcall(function()
         windower.create_dir(windower.addon_path .. 'data')
@@ -152,6 +165,7 @@ local function Save_Known_Trusts()
     f:close()
     return true
 end
+
 function Remember_Trust_Name(name)
     if type(name) ~= 'string' or name == '' then return false end
     local key = string.lower(name)
@@ -164,19 +178,23 @@ function Remember_Trust_Name(name)
     Save_Known_Trusts()
     return true
 end
+
 function Get_Known_Trusts()
     if not known_trusts or #known_trusts == 0 then
         Load_Known_Trusts()
     end
     return known_trusts
 end
+
 function Trust_Spell_Known(spell)
     if not spell or not spell.id then return false end
     local known = windower.ffxi.get_spells()
     return known and known[spell.id] and true or false
 end
+
 -- Load once at file load.
 Load_Known_Trusts()
+
 -- TRUST RECORDER
 function Snapshot_Trusts()
     tracked_trusts = {}
@@ -292,6 +310,7 @@ function Party_In_Combat()
     end
     return false
 end
+
 function Trust_Tick()
     -- Mid party-join the roster is being rebuilt; nothing is resummoned
     -- until the new player is in, synced, and the roster is final.
@@ -303,11 +322,12 @@ function Trust_Tick()
         return
     end
     local now = os.clock()
-    if pending_cast
-        and pending_cast.sent_at
-        and now - pending_cast.sent_at > TRUST_CAST_TIMEOUT
-    then
+    if pending_cast and Trust_Pending_Cast_Expired(pending_cast) then
         pending_cast = nil
+        trust_recovery_casting = nil
+        if not isCasting then
+            windower.add_to_chat(207, '[Domo] Cleared a stale trust-cast lock.')
+        end
     end
     local living = Get_Living_Trusts()
     local missing = Update_Trust_Recovery(living)
@@ -336,7 +356,7 @@ function Trust_Tick()
             if spell and Cast_Spell_On(spell.en, '<me>') then
                 trust_resummon_last[name] = now
                 trust_recovery_casting = { name = name, spell_id = spell.id,sent_at = now, }
-                pending_cast = {store = trust_resummon_last,key = name, spell_id = spell.id, sent_at = now,}
+                pending_cast = {store = trust_resummon_last,key = name, spell_id = spell.id, sent_at = now, trust_sent_at = os.time(),}
                 windower.add_to_chat(2,'[Domo] Resummoning trust: ' .. name)
                 return
             end
@@ -386,11 +406,12 @@ function Trust_Manual_Tick()
         return
     end
     local now = os.clock()
-    if pending_cast
-        and pending_cast.sent_at
-        and now - pending_cast.sent_at > TRUST_CAST_TIMEOUT
-    then
+    if pending_cast and Trust_Pending_Cast_Expired(pending_cast) then
         pending_cast = nil
+        trust_recovery_casting = nil
+        if not isCasting then
+            windower.add_to_chat(207, '[Domo] Cleared a stale trust-cast lock.')
+        end
     end
     if Party_In_Combat() then
         return   -- never summon in the middle of a fight
@@ -451,7 +472,7 @@ function Trust_Manual_Tick()
             if Cast_Spell_On(spell.en, '<me>') then
                 trust_resummon_last[e.name] = now
                 trust_recovery_casting = { name = e.name, spell_id = spell.id, sent_at = now }
-                pending_cast = { store = trust_resummon_last, key = e.name, spell_id = spell.id, sent_at = now }
+                pending_cast = { store = trust_resummon_last, key = e.name, spell_id = spell.id, sent_at = now, trust_sent_at = os.time() }
                 Trust_Say('Summoning trust: ' .. e.name)
                 return
             end
@@ -488,6 +509,7 @@ function Clear_Level_Sync()
     windower.add_to_chat(2, '[Domo] Level sync off (takes ~30s to uncap)')
     Send_Group_Change(me and me.name or '', GROUP_CHANGE_DISABLE_LEVEL_SYNC)
 end
+
 -- Follower- or console-initiated Level Sync with Trust recovery.
 -- Sequence: hold combat -> snapshot trusts -> dismiss -> Set_Level_Sync ->
 -- wait briefly -> restore tracked_trusts and allow Trust_Tick to resummon ->
@@ -509,6 +531,7 @@ function Level_Sync_With_Trust_Recovery(name, requester)
         windower.send_command('input /p sync ' .. name)
         return false
     end
+
     level_sync_busy = true
     coroutine.schedule(function()
         local who = requester and (' (for ' .. requester .. ')') or ''
@@ -516,6 +539,7 @@ function Level_Sync_With_Trust_Recovery(name, requester)
         if party_hold ~= nil then
             party_hold = true
         end
+
         -- Snapshot current trust roster before they vanish on sync.
         local roster = {}
         for i, n in ipairs(tracked_trusts or {}) do
@@ -527,6 +551,7 @@ function Level_Sync_With_Trust_Recovery(name, requester)
                 roster[i] = n
             end
         end
+
         -- Level Sync dismisses trusts; dismiss cleanly first when possible.
         local party = windower.ffxi.get_party()
         local had_trust = false
@@ -543,7 +568,9 @@ function Level_Sync_With_Trust_Recovery(name, requester)
         if had_trust then
             coroutine.sleep(2)
         end
+
         Set_Level_Sync(name)
+
         local synced = false
         for _ = 1, 12 do
             coroutine.sleep(1)
@@ -557,11 +584,13 @@ function Level_Sync_With_Trust_Recovery(name, requester)
         else
             Trust_Say('Level sync may not have taken on ' .. name .. ' — restoring trusts anyway. Use reset if stuck.')
         end
+
         -- Restore the pre-sync trust list so Trust_Tick resummons them.
         tracked_trusts = roster
         trust_resummon_last = {}
         trust_recovery_casting = nil
         party_join_resummon_ok = true
+
         if #roster > 0 then
             Trust_Say('Resummoning trusts: ' .. table.concat(roster, ', '))
             local deadline = os.clock() + 90
@@ -580,6 +609,7 @@ function Level_Sync_With_Trust_Recovery(name, requester)
                 coroutine.sleep(1)
             end
         end
+
         if party_hold ~= nil then
             party_hold = false
         end

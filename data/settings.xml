@@ -13,6 +13,7 @@
         <chest_gold>false</chest_gold>
         <chest_gold_giant>false</chest_gold_giant>
         <chest_gold_giant_ignore>false</chest_gold_giant_ignore>
+        <chest_gold_ignore>true</chest_gold_ignore>
         <chest_red>false</chest_red>
         <cleanup_enabled>true</cleanup_enabled>
         <cure_active>true</cure_active>
@@ -51,6 +52,8 @@
         <join_all>true</join_all>
         <mage_engage>false</mage_engage>
         <mirror_clicks>false</mirror_clicks>
+        <mount_hotkey>^e</mount_hotkey>
+        <mount_name />
         <pharmacy_ignore_poison>false</pharmacy_ignore_poison>
         <pharmacy_mode>false</pharmacy_mode>
         <pharmacy_party>false</pharmacy_party>
@@ -64,6 +67,7 @@
         <target />
         <trust_lowmp>true</trust_lowmp>
         <trusted_players>
+
         </trusted_players>
         <vw_navigate>false</vw_navigate>
         <weaponskill>Expiacion</weaponskill>
@@ -77,6 +81,7 @@
         <bcnm_trade>false</bcnm_trade>
         <chest_blue>true</chest_blue>
         <chest_blue_ignore>false</chest_blue_ignore>
+        <chest_gold_ignore>false</chest_gold_ignore>
         <cleanup_enabled>false</cleanup_enabled>
         <cure_active>false</cure_active>
         <danger_zones>false</danger_zones>
@@ -102,7 +107,9 @@
         <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
         <join_all>false</join_all>
         <mage_engage>true</mage_engage>
+        <pharmacy_ignore_poison>true</pharmacy_ignore_poison>
         <pharmacy_mode>true</pharmacy_mode>
+        <pharmacy_party>true</pharmacy_party>
         <rest_active>false</rest_active>
         <role_set_by_user>true</role_set_by_user>
         <semi_auto>true</semi_auto>
@@ -111,11 +118,11 @@
         <trust_lowmp>false</trust_lowmp>
     </baelfire>
     <ullona>
-        <abyssea_mode>off</abyssea_mode>
         <assist>Antiochus</assist>
         <auto_trash_enabled>false</auto_trash_enabled>
+        <chest_blue>true</chest_blue>
         <chest_blue_ignore>false</chest_blue_ignore>
-        <cleanup_enabled>false</cleanup_enabled>
+        <chest_gold_ignore>false</chest_gold_ignore>
         <danger_zones>false</danger_zones>
         <default_role>follower</default_role>
         <drop_crystals_enabled>false</drop_crystals_enabled>
