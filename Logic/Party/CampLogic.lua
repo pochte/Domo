@@ -10,16 +10,13 @@
 --
 -- Free Roam must retain existing behaviour. Camp Mode must never block an
 -- already-established combat lock.
-
 location_mode = location_mode or 'free'   -- 'free' | 'camp'
 emergency_regroup = emergency_regroup or false
 local emergency_had_combat = false
 local camp_monitor_started = false
-
 local function Say(msg)
     windower.add_to_chat(2, '[Domo] ' .. tostring(msg))
 end
-
 local function Is_Leader_Client()
     -- Leader mode: no assist target configured.
     if not settings or settings.assist == nil or settings.assist == '' then
@@ -27,7 +24,6 @@ local function Is_Leader_Client()
     end
     return false
 end
-
 local function Get_Party_Leader_Mob()
     local party = windower.ffxi.get_party()
     if not party or not party.party1_leader then
@@ -35,7 +31,6 @@ local function Get_Party_Leader_Mob()
     end
     return windower.ffxi.get_mob_by_id(party.party1_leader)
 end
-
 local function Player_At_Camp(radius_mult)
     radius_mult = radius_mult or 1
     local player = windower.ffxi.get_player()
@@ -52,7 +47,6 @@ local function Player_At_Camp(radius_mult)
     local dist = Origin_Distance(mob.x, mob.y, mob.z)
     return dist ~= math.huge and dist <= (origin_radius * radius_mult)
 end
-
 local function Leader_Within_Camp()
     if Is_Leader_Client() then
         return Player_At_Camp(1)
@@ -70,19 +64,13 @@ local function Leader_Within_Camp()
     local dist = Origin_Distance(leader.x, leader.y, leader.z)
     return dist ~= math.huge and dist <= origin_radius
 end
-
-         
 -- Public API
-         
-
 function Is_Camp_Mode()
     return location_mode == 'camp'
 end
-
 function Is_Emergency_Regroup()
     return emergency_regroup and true or false
 end
-
 -- Leader in camp may discover / select targets outside the camp radius so
 -- they can pull. Followers and Free Roam keep the normal origin filter.
 function Camp_Skip_Origin_For_Discovery()
@@ -95,7 +83,6 @@ function Camp_Skip_Origin_For_Discovery()
     end
     return Is_Leader_Client()
 end
-
 -- Gate for NEW engagement. Never blocks an existing combat lock.
 -- Existing fights must be allowed to finish.
 function Camp_Can_Engage()
@@ -118,7 +105,6 @@ function Camp_Can_Engage()
     -- Followers: only when the leader is back inside the camp fight radius.
     return Leader_Within_Camp()
 end
-
 -- Gate for approaching / following a target that is not yet a locked fight.
 -- Does not interrupt movement on an established combat lock.
 function Camp_Can_Approach()
@@ -136,7 +122,6 @@ function Camp_Can_Approach()
     end
     return Leader_Within_Camp()
 end
-
 function Set_Location_Mode(mode)
     mode = string.lower(tostring(mode or ''))
     if mode ~= 'free' and mode ~= 'camp' then
@@ -159,7 +144,6 @@ function Set_Location_Mode(mode)
     end
     return true
 end
-
 function Set_Camp()
     if not Set_Origin then
         Say('Set_Origin unavailable.')
@@ -174,7 +158,6 @@ function Set_Camp()
     end
     return ok
 end
-
 -- //domo stuck — emergency recovery when the leader cannot return to camp.
 function Camp_Regroup()
     if not Start_Engine then
@@ -184,18 +167,15 @@ function Camp_Regroup()
     emergency_regroup = true
     emergency_had_combat = (combat_started and combat_locked_target_id) and true or false
     Say('Emergency regroup — converging on leader. New camp will be set when this fight ends.')
-
     -- Stop pathing to the old camp.
     pathing_to_origin = false
     if windower.ffxi then
         windower.ffxi.run(false)
     end
-
     if Is_Leader_Client() then
         -- Leader stays put; origin will be updated when the fight ends.
         return
     end
-
     -- Followers: walk to the party leader (same pattern as party regroup).
     if Mode_May_Move and not Mode_May_Move() then
         Say('Semi-Auto: walk to the leader; Domo will fight once you are there.')
@@ -204,14 +184,12 @@ function Camp_Regroup()
     if party_follow_override then
         return
     end
-
     local party = windower.ffxi.get_party()
     local me = windower.ffxi.get_player()
     local leader_id = party and party.party1_leader
     if not leader_id or not me or leader_id == me.id then
         return
     end
-
     coroutine.schedule(function()
         local deadline = os.clock() + 45
         while emergency_regroup and Start_Engine and os.clock() < deadline do
@@ -232,7 +210,6 @@ function Camp_Regroup()
         end
     end, 0)
 end
-
 -- Called when TargetLogic releases an established combat lock.
 -- In emergency regroup, adopt the current position as the new camp.
 function Camp_Fight_Complete()
@@ -258,7 +235,6 @@ function Camp_Fight_Complete()
     location_mode = 'camp'
     Say('Emergency regroup complete — new camp set. Resuming Camp Mode.')
 end
-
 function Camp_Monitor()
     while Start_Engine do
         if location_mode == 'camp' then
@@ -285,7 +261,6 @@ function Camp_Monitor()
     end
     camp_monitor_started = false
 end
-
 function Start_Camp_Monitor()
     if camp_monitor_started then
         return
@@ -293,30 +268,22 @@ function Start_Camp_Monitor()
     camp_monitor_started = true
     coroutine.schedule(Camp_Monitor, 0)
 end
-
 -- Guard used by Path_To_Origin so the unreachable auto-reanchor does not
 -- silently overwrite a Camp Mode camp.
 function Camp_Block_Origin_Reanchor()
     return location_mode == 'camp' and not emergency_regroup
 end
-
-
-         
 -- PULLER ROLE
 -- Leader announces "Name is puller." Assigned by target, else job priority:
 -- COR/RNG > BRD > PLD/RUN/WAR.
 -- Puller may roam up to 30 yalms from camp. Leader stops pulling.
-         
-
 camp_puller_name = camp_puller_name or nil
 local PULLER_MAX_YALMS = 30
-
 local PULLER_PRIORITY = {
     COR = 1, RNG = 1,
     BRD = 2,
     PLD = 3, RUN = 3, WAR = 3,
 }
-
 local function Party_Member_Job_Name(m)
     local job = nil
     if Get_Party_Member_Job then job = Get_Party_Member_Job(m) end
@@ -327,12 +294,10 @@ local function Party_Member_Job_Name(m)
     end
     return job and string.upper(tostring(job)) or nil
 end
-
 function Camp_Assign_Puller(explicit_name)
     local me = windower.ffxi.get_player()
     local party = windower.ffxi.get_party()
     if not me or not party then return nil end
-
     if explicit_name and explicit_name ~= '' then
         camp_puller_name = explicit_name
     else
@@ -362,7 +327,6 @@ function Camp_Assign_Puller(explicit_name)
             camp_puller_name = best
         end
     end
-
     if camp_puller_name then
         if Party_Say then
             Party_Say(camp_puller_name .. ' is puller.')
@@ -372,17 +336,14 @@ function Camp_Assign_Puller(explicit_name)
     end
     return camp_puller_name
 end
-
 function Is_Camp_Puller()
     local me = windower.ffxi.get_player()
     if not me or not camp_puller_name then return false end
     return me.name == camp_puller_name
 end
-
 function Camp_Puller_Max_Range()
     return PULLER_MAX_YALMS
 end
-
 -- Leader should not pull when a puller is assigned.
 function Camp_Leader_Should_Pull()
     if not Is_Camp_Mode or not Is_Camp_Mode() then
@@ -399,12 +360,7 @@ function Camp_Leader_Should_Pull()
     end
     return true
 end
-
-
-         
 -- Puller combat helpers
-         
-
 function Camp_Effective_Radius()
     local base = (type(origin_radius) == 'number' and origin_radius) or 20
     if Is_Camp_Puller and Is_Camp_Puller() then
@@ -412,7 +368,6 @@ function Camp_Effective_Radius()
     end
     return base
 end
-
 -- Priority pull on an unclaimed mob. Returns true while pull is in progress.
 local puller_last = 0
 local PULLER_SPELLS = {
@@ -424,7 +379,6 @@ local PULLER_JAS = {
     'Provoke', 'Flash', 'Chi Blast', 'Shield Bash', 'Animated Flourish',
     'Fight', -- BST
 }
-
 function Camp_Puller_Try_Pull(mob, distance)
     if not Is_Camp_Puller or not Is_Camp_Puller() then
         return false
@@ -452,7 +406,6 @@ function Camp_Puller_Try_Pull(mob, distance)
     local player = windower.ffxi.get_player()
     if not player then return false end
     local job = player.main_job
-
     -- 1) RNG / COR: ranged attack
     if job == 'RNG' or job == 'COR' then
         puller_last = os.clock()
@@ -460,7 +413,6 @@ function Camp_Puller_Try_Pull(mob, distance)
         isBusy = math.max(isBusy or 0, 2)
         return true
     end
-
     -- 2) Suitable spell at range
     if Can_Cast_Spell then
         for _, spell in ipairs(PULLER_SPELLS) do
@@ -472,7 +424,6 @@ function Camp_Puller_Try_Pull(mob, distance)
             end
         end
     end
-
     -- 3) Job ability at max practical range
     if Can_Cast_Ability then
         for _, ja in ipairs(PULLER_JAS) do
@@ -484,7 +435,6 @@ function Camp_Puller_Try_Pull(mob, distance)
             end
         end
     end
-
     -- Fall through: melee engage will pull by contact
     return false
 end

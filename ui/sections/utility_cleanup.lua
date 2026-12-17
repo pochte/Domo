@@ -16,8 +16,6 @@ local WS_CYCLE = H.WS_CYCLE
 local SKIN_CYCLE = H.SKIN_CYCLE
 local cleanup_collapsed = H.cleanup_collapsed
 local Accordion_Open_Group = H.Accordion_Open_Group
-
-
 UI_SEC_UTILITY_CLEANUP = {
     {
         tab = 4,
@@ -75,139 +73,111 @@ UI_SEC_UTILITY_CLEANUP = {
               run = function()
                   if Cleanup_Queue_Sell_Trash then Cleanup_Queue_Sell_Trash() end
               end },
-           
-           
-             ----------------------------
+             -
             -- TRADE UI
-             ----------------------------
-
+             -
             {
                 label = '[+] Trade',
                 tip = 'Click to expand or collapse Trade controls.',
                 full_row = true,
                 cleanup_hdr = 'trade',
-
                 dynamic_label = function()
                     return cleanup_collapsed.trade and '[+] Trade' or '[-] Trade'
                 end,
-
                 active = function()
                     return not cleanup_collapsed.trade
                 end,
-
                 run = function()
                     cleanup_collapsed.trade = not cleanup_collapsed.trade
                     Accordion_Open_Group('trade')
-
                     if Domo_Save_UI_Pos then
                         Domo_Save_UI_Pos()
                     end
-
                     if Cleanup_Invalidate_Height then
                         Cleanup_Invalidate_Height()
                     end
                 end
             },
-
             {
                 label = 'Trade: OFF',
                 cleanup_grp = 'trade',
                 tip = 'Master switch for trading. Only enabled in designated cities. Automatically switches OFF when leaving a city.',
-
                 run = function()
                     if Cleanup_Toggle_Trade then
                         Cleanup_Toggle_Trade()
                     end
                 end,
-
                 active = function()
                     return Cleanup_Trade_On and Cleanup_Trade_On()
                 end,
-
                 dynamic_label = function()
                     return (Cleanup_Trade_On and Cleanup_Trade_On())
                         and 'Trade: ON'
                         or 'Trade: OFF'
                 end
             },
-
             {
                 label = 'Saved NPC',
                 cleanup_grp = 'trade',
                 tip = 'Auto-trades Crystals/Clusters to Ephemeral Moogle, Seals/Crests to Shami, or Rem Tales 1-5 then 6-10 to Monisette.',
-
                 run = function()
                     if Cleanup_Trade_Saved_NPC then
                         Cleanup_Trade_Saved_NPC()
                     end
                 end,
             },
-
-
             {
                 label = 'Trade Go',
                 cleanup_grp = 'trade',
                 tip = 'Send the trade queue to the NPC you have targeted, 8 slots at a time, until it is empty. Click again while it runs to stop. Trade must be ON.',
-
                 run = function()
                     if Cleanup_Trade_Toggle then
                         Cleanup_Trade_Toggle()
                     end
                 end,
-
                 active = function()
                     return Cleanup_Trade_Running and Cleanup_Trade_Running()
                 end,
-
                 dynamic_label = function()
                     return (Cleanup_Trade_Running and Cleanup_Trade_Running())
                         and 'Trade Stop'
                         or 'Trade Go'
                 end
             },
-
             {
                 label = 'Trade List',
                 cleanup_grp = 'trade',
                 tip = 'Display all items currently in the trade queue.',
-
                 run = function()
                     if Cleanup_Trade_List_Queue then
                         Cleanup_Trade_List_Queue()
                     end
                 end
             },
-
             {
                 label = 'Trade Clear',
                 cleanup_grp = 'trade',
                 tip = 'Remove every item from the trade queue.',
-
                 run = function()
                     if Cleanup_Trade_Clear then
                         Cleanup_Trade_Clear()
                     end
                 end
             },
-
-             ----------------------------
+             -
             -- BUY UI
-             ----------------------------
-
+             -
             {
                 label = '[+] Buy',
                 tip = 'Click to expand or collapse Buy controls. Typed version: //domo buy <item> <count|fill>',
                 full_row = true,
                 cleanup_hdr = 'buy',
-
                 dynamic_label = function()
                     return cleanup_collapsed.buy and '[+] Buy' or '[-] Buy'
                 end,
-
                 active = function()
                     return not cleanup_collapsed.buy
                 end,
-
                 run = function()
                     cleanup_collapsed.buy = not cleanup_collapsed.buy
                     Accordion_Open_Group('buy')
@@ -217,7 +187,6 @@ UI_SEC_UTILITY_CLEANUP = {
                     end
                 end
             },
-
             {
                 label = 'Save NPC',
                 cleanup_grp = 'buy',
@@ -226,7 +195,6 @@ UI_SEC_UTILITY_CLEANUP = {
                     if Buy_Save_Target_NPC then Buy_Save_Target_NPC() end
                 end
             },
-
             {
                 label = 'Buy Start',
                 cleanup_grp = 'buy',
@@ -235,7 +203,6 @@ UI_SEC_UTILITY_CLEANUP = {
                     if Buy_Repeat_Last then Buy_Repeat_Last() end
                 end
             },
-
             {
                 label = 'Buy Stop',
                 cleanup_grp = 'buy',
@@ -247,7 +214,6 @@ UI_SEC_UTILITY_CLEANUP = {
                     return Buy_Is_Running and Buy_Is_Running()
                 end
             },
-
             {
                 label = 'Learn Done',
                 cleanup_grp = 'buy',
@@ -256,7 +222,6 @@ UI_SEC_UTILITY_CLEANUP = {
                     if Buy_Learn_Done then Buy_Learn_Done() end
                 end
             },
-
         },
     },
 }

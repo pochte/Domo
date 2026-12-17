@@ -16,8 +16,6 @@ local WS_CYCLE = H.WS_CYCLE
 local SKIN_CYCLE = H.SKIN_CYCLE
 local cleanup_collapsed = H.cleanup_collapsed
 local Accordion_Open_Group = H.Accordion_Open_Group
-
-
 UI_ZONE_GATHER = Zone_Group('gather', 'Gather Mode', {
         { label = 'Mining: OFF', tip = 'ON: when targeting a Mining/Excavation Point, auto-use Pickaxe (inventory). No //domo start needed.',
           run = function() Run('gather mining') end,

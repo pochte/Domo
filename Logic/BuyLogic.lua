@@ -33,7 +33,6 @@
 --   After that, //domo buy prize powder fill repeats that purchase over and over,
 --   up to the bag / currency limit. Buy the biggest batch the menu allows, so it
 --   needs fewer repeats. Saved in data/BuyRoutes.lua. EXPERIMENTAL: not tested in-game.
-
 local MAX_COUNT          = 99999
 local POKE_RANGE         = 6      -- yalms
 local WAIT_FIRST         = 6      -- seconds to wait for the NPC to answer
@@ -43,9 +42,7 @@ local STEP_DELAY         = 0.6    -- between menu steps in a learned route
 local CYCLE_WAIT         = 1.8    -- after a learned route, let the server hand over the goods
 local FILL_KEEP_FREE     = 0      -- bag slots Fill leaves empty
 local FINAL_SETTLE       = 0.35   -- let the final purchase update inventory
-
 local bit = require('bit')
-
 buy_job   = nil    -- the running purchase
 buy_learn = nil    -- { key, name, units, steps }
 buy_last  = nil    -- { name, want, nocap }
@@ -54,15 +51,10 @@ buy_routes = {}
 local balances = {}
 local saved_npcs = {}
 local SAVED_NPCS_PATH = windower.addon_path .. 'data/BuySavedNpcs.lua'
-
 local function Say(msg)  windower.add_to_chat(2, '[Domo] ' .. msg) end
 local function Warn(msg) windower.add_to_chat(167, '[Domo] ' .. msg) end
-
-         
 -- data files
-         
 local ROUTES_PATH = windower.addon_path .. 'data/BuyRoutes.lua'
-
 local function Load_Data()
     local ok, t = pcall(dofile, windower.addon_path .. 'data/BuyNpcs.lua')
     if ok and type(t) == 'table' and type(t.items) == 'table' then
@@ -79,7 +71,6 @@ local function Load_Data()
         end
     end
 end
-
 local function Save_Routes()
     local f = io.open(ROUTES_PATH, 'w')
     if not f then
@@ -99,9 +90,7 @@ local function Save_Routes()
     f:close()
     return true
 end
-
 Load_Data()
-
 local function Save_Saved_Npcs()
     local f = io.open(SAVED_NPCS_PATH, 'w')
     if not f then
@@ -116,12 +105,8 @@ local function Save_Saved_Npcs()
     f:close()
     return true
 end
-
-         
 -- helpers
-         
 local function Lower(s) return string.lower(tostring(s or '')) end
-
 local function Clean_Name(name)
     name = tostring(name or '')
     if windower.convert_auto_trans then
@@ -130,7 +115,6 @@ local function Clean_Name(name)
     name = name:gsub('^%s*"?(.-)"?%s*$', '%1')
     return name
 end
-
 local function Find_Item(name)
     local want = Lower(Clean_Name(name))
     for id, it in pairs(res.items) do
@@ -140,11 +124,9 @@ local function Find_Item(name)
     end
     return nil
 end
-
 local function Stack_Of(item)
     return math.max(1, item.stack or item.stack_size or 1)
 end
-
 -- Room for more of this item: free slots x stack, plus space in part-full stacks.
 local function Capacity(item_id, stack)
     local items = windower.ffxi.get_items()
@@ -163,7 +145,6 @@ local function Capacity(item_id, stack)
     end
     return cap, free
 end
-
 local function Have_Count(item_id)
     local items = windower.ffxi.get_items()
     local inv = items and items.inventory
@@ -175,21 +156,17 @@ local function Have_Count(item_id)
     end
     return n
 end
-
 local function Gil()
     local items = windower.ffxi.get_items()
     return items and items.gil or 0
 end
-
 local function Dist(m)
     return type(m.distance) == 'number' and math.sqrt(m.distance) or 999
 end
-
 local function Is_Npc(m)
     return m and m.id and m.index and m.valid_target and m.is_npc
         and bit.band(m.spawn_type or 0, 0xDF) == 2
 end
-
 local function Poke(npc)
     packets.inject(packets.new('outgoing', 0x01A, {
         ['Target'] = npc.id,
@@ -199,13 +176,11 @@ local function Poke(npc)
         ['_unknown1'] = 0,
     }))
 end
-
 -- Lua 5.1 cannot pause (coroutine.sleep) inside a pcall, which is what caused
 -- "attempt to yield across metamethod/C-call boundary". So the buy job runs in
 -- its own coroutine: errors are caught by coroutine.resume, and every pause
 -- inside the job goes through Nap, which hands the wait back to Run_Protected.
 local job_co = nil
-
 local function Nap(seconds)
     if job_co and coroutine.running() == job_co then
         coroutine.yield(seconds)
@@ -213,27 +188,21 @@ local function Nap(seconds)
         coroutine.sleep(seconds)
     end
 end
-
 local function Run_Protected(fn, ...)
     local co = coroutine.create(fn)
     job_co = co
-
     local ok, wait = coroutine.resume(co, ...)
-
     while ok and coroutine.status(co) ~= 'dead' do
         coroutine.sleep(tonumber(wait) or 0)
         ok, wait = coroutine.resume(co)
     end
-
     job_co = nil
     return ok, wait   -- on failure: false, error message
 end
-
 local function Refresh_Balances()
     pcall(function() packets.inject(packets.new('outgoing', 0x10F)) end)
     Nap(0.3)
 end
-
 -- Which NPC to talk to. Returns npc, nil  or  nil, reason
 local function Pick_NPC(job)
     -- An explicitly targeted NPC always wins. This is important for Campaign
@@ -245,7 +214,6 @@ local function Pick_NPC(job)
         end
         return t
     end
-
     local names = job.saved and job.saved.npcs
     local function Find_Named(list)
         if not list or #list == 0 then return nil, nil, nil, nil end
@@ -270,13 +238,11 @@ local function Pick_NPC(job)
         end
         return best, best_d, far, far_d
     end
-
     local best, _, far, far_d = Find_Named(names)
     if best then return best end
     if far then
         return nil, string.format('%s is %.0f yalms away. Walk up to within %d yalms.', far.name, far_d, POKE_RANGE)
     end
-
     local generic = Find_Named(saved_npcs)
     if generic then return generic end
     if names and #names > 0 then
@@ -287,9 +253,7 @@ local function Pick_NPC(job)
     end
     return nil, 'Target a merchant first, or save one with Buy Mode > Save NPC.'
 end
-         
 -- packets in
-         
 local function Scan_List(job, data)
     local ok, p = pcall(packets.parse, 'incoming', data)
     if not ok or not p then return nil end
@@ -302,9 +266,7 @@ local function Scan_List(job, data)
     end
     return nil
 end
-
 local function U16(data, off) return data:byte(off + 1) + data:byte(off + 2) * 256 end
-
 local function Read_Event(id, data)
     local ok, p = pcall(packets.parse, 'incoming', data)
     local menu, zone
@@ -320,7 +282,6 @@ local function Read_Event(id, data)
     end
     return menu, zone
 end
-
 windower.register_event('incoming chunk', function(id, data)
     -- currency balances (Cruor, Sparks, Unity Accolades)
     if id == 0x113 then
@@ -336,18 +297,15 @@ windower.register_event('incoming chunk', function(id, data)
         if ok and p and p['Sparks Total'] then balances['Sparks of Eminence'] = p['Sparks Total'] end
         return
     end
-
     if buy_sniff_until and os.clock() < buy_sniff_until then
         if id ~= 0x00D and id ~= 0x00E and id ~= 0x037 and id ~= 0x0DF and id ~= 0x063 and id ~= 0x01B then
             buy_sniff_seen[id] = (buy_sniff_seen[id] or 0) + 1
         end
     end
-
     local job = buy_job
     if not job or not job.block_until or os.clock() > job.block_until then
         return
     end
-
     if id == 0x03C and job.listening then
         local slot, price = Scan_List(job, data)
         if slot then
@@ -363,7 +321,6 @@ windower.register_event('incoming chunk', function(id, data)
         return true      -- Domo answers the menu itself
     end
 end)
-
 -- learn mode: record the menu choices you make by hand
 windower.register_event('outgoing chunk', function(id, data, modified, injected)
     if id ~= 0x05B or injected or not buy_learn then return end
@@ -377,19 +334,14 @@ windower.register_event('outgoing chunk', function(id, data, modified, injected)
         u2   = p['_unknown2'] or 0,
     }
 end)
-
 windower.register_event('zone change', function()
     if buy_job then
         buy_job = nil
         Say('Zoned. Buying cancelled.')
     end
 end)
-
-         
 -- running a purchase
-         
 local function Cancelled(job) return buy_job ~= job end
-
 -- How many can we pay for? Returns cap (or nil = unknown), and what limited us.
 local function Afford(job, unit_price)
     local cur = job.saved and job.saved.currency or 'gil'
@@ -402,7 +354,6 @@ local function Afford(job, unit_price)
     if not bal then return nil end
     return math.floor(bal / unit_price), cur
 end
-
 local function Shop_Purchase(job, npc, slot, price)
     local cap = Capacity(job.id, job.stack)
     local count = job.want == 'fill' and cap or job.want
@@ -443,7 +394,6 @@ local function Shop_Purchase(job, npc, slot, price)
     if Cancelled(job) then return end
     Say(string.format('Done. %s: %d -> %d.', job.name, before, Have_Count(job.id)))
 end
-
 local function Wait_Event(job, npc)
     job.event_menu = nil
     job.listening = true
@@ -457,7 +407,6 @@ local function Wait_Event(job, npc)
     job.listening = false
     return job.event_menu ~= nil
 end
-
 local function Send_Route(job, npc)
     local zone = job.event_zone or (windower.ffxi.get_info() or {}).zone or 0
     for _, s in ipairs(job.route.steps) do
@@ -476,7 +425,6 @@ local function Send_Route(job, npc)
     end
     return true
 end
-
 local function Event_Purchase(job, npc)
     local units = job.route.units
     local cap = Capacity(job.id, job.stack)
@@ -531,7 +479,6 @@ local function Event_Purchase(job, npc)
     if Cancelled(job) then return end
     Say(string.format('Done. %s: %d -> %d.', job.name, before, Have_Count(job.id)))
 end
-
 local function Run_Job(job)
     local me = windower.ffxi.get_mob_by_target('me')
     if me and me.status ~= 0 then
@@ -547,7 +494,6 @@ local function Run_Job(job)
         Refresh_Balances()
         if Cancelled(job) then return end
     end
-
     job.slot, job.price, job.last_list, job.event_menu = nil, nil, nil, nil
     job.listening = true
     job.block_until = os.clock() + WAIT_FIRST + LIST_QUIET_SECONDS
@@ -560,7 +506,6 @@ local function Run_Job(job)
     end
     job.listening = false
     if Cancelled(job) then return end
-
     if job.slot then
         Shop_Purchase(job, npc, job.slot, job.price)
     elseif job.event_menu then
@@ -575,7 +520,6 @@ local function Run_Job(job)
         Warn(npc.name .. ' did not open a normal shop. Special NPCs: //domo buy learn ' .. job.name .. ' <units>')
     end
 end
-
 function Buy_Start(name, want, nocap)
     if buy_job then
         Warn('Already buying ' .. buy_job.name .. '. //domo buy stop cancels.')
@@ -606,12 +550,8 @@ function Buy_Start(name, want, nocap)
     end, 0)
     return true
 end
-
-         
 -- buttons / commands
-         
 function Buy_Is_Running() return buy_job ~= nil end
-
 function Buy_Save_Target_NPC()
     local npc = windower.ffxi.get_mob_by_target('t')
     if not Is_Npc(npc) then
@@ -637,7 +577,6 @@ function Buy_Save_Target_NPC()
     table.remove(saved_npcs)
     return false
 end
-
 function Buy_Stop()
     if buy_job then
         buy_job = nil
@@ -646,11 +585,9 @@ function Buy_Stop()
         Say('Nothing is being bought.')
     end
 end
-
 function Buy_Fill_Saved(item_name)
     return Buy_Start(item_name, 'fill', false)
 end
-
 function Buy_Repeat_Last()
     if not buy_last then
         Say('Nothing to repeat yet. //domo buy <item> fill')
@@ -658,7 +595,6 @@ function Buy_Repeat_Last()
     end
     return Buy_Start(buy_last.name, buy_last.want, buy_last.nocap)
 end
-
 function Buy_Learn_Done()
     local l = buy_learn
     if not l then
@@ -675,13 +611,11 @@ function Buy_Learn_Done()
         Say(string.format('Learned %s: %d menu steps, %d per purchase. Try //domo buy %s fill', l.name, #l.steps, l.units, l.name))
     end
 end
-
 local function Usage()
     Say('//domo buy <item name> <count|fill>    e.g. //domo buy selbina butter 30')
     Say('Target a merchant or save one with Buy Mode > Save NPC; then use Buy Start to repeat the last item.')
     Say('start | stop | list | learn <item> <units> | learn done | sniff')
 end
-
 local function List_Saved()
     Say('Saved NPCs:')
     for _, name in ipairs(saved_npcs) do Say('  ' .. name) end
@@ -696,7 +630,6 @@ local function List_Saved()
         end
     end
 end
-
 function Buy_Command(raw_args)
     local sub = raw_args[2] and Lower(raw_args[2])
     if not sub or sub == 'help' then
@@ -753,7 +686,6 @@ function Buy_Command(raw_args)
         Say(string.format('Learning %s. Open the NPC and buy exactly %d by hand, then //domo buy learn done.', item.en, buy_learn.units))
         return
     end
-
     -- //domo buy <item> <count|fill>   or   //domo buy <count|fill> <item>
     local toks = {}
     for i = 2, #raw_args do toks[#toks + 1] = raw_args[i] end

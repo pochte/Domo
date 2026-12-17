@@ -2,17 +2,14 @@
 -- Never sing and fight at the same time.
 -- Idle: finish required songs before engaging.
 -- Fighting: finish the current mob before refreshing songs.
-
 local song_wait_started = nil
 local SONG_WAIT_MAX = 45
-
 local function Selected_Songs()
     if Job_BRD_Songs then
         return Job_BRD_Songs() or {}
     end
     return {}
 end
-
 -- Map song names to possible buffactive keys (game shortens some).
 local SONG_BUFF_ALIASES = {
     ['Honor March'] = { 'Honor March', 'March' },
@@ -36,7 +33,6 @@ local SONG_BUFF_ALIASES = {
     ['Foe Sirvente'] = { 'Foe Sirvente', 'Sirvente' },
     ["Adventurer's Dirge"] = { "Adventurer's Dirge", 'Dirge' },
 }
-
 local function Has_Song_Buff(song)
     if not buffactive then return false end
     if buffactive[song] then return true end
@@ -51,7 +47,6 @@ local function Has_Song_Buff(song)
     if base ~= song and buffactive[base] then return true end
     return false
 end
-
 function BRD_Songs_Ready()
     local p = windower.ffxi.get_player()
     if not p or p.main_job ~= 'BRD' then
@@ -81,7 +76,6 @@ function BRD_Songs_Ready()
     end
     return false
 end
-
 function BRD_May_Engage()
     local p = windower.ffxi.get_player()
     if not p or p.main_job ~= 'BRD' then
@@ -92,7 +86,6 @@ function BRD_May_Engage()
     end
     return BRD_Songs_Ready()
 end
-
 function BRD_May_Sing()
     local p = windower.ffxi.get_player()
     if not p or p.main_job ~= 'BRD' then

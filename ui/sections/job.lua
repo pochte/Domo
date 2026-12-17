@@ -16,25 +16,20 @@ local WS_CYCLE = H.WS_CYCLE
 local SKIN_CYCLE = H.SKIN_CYCLE
 local cleanup_collapsed = H.cleanup_collapsed
 local Accordion_Open_Group = H.Accordion_Open_Group
-
-
 UI_SEC_JOB = {
     {
         tab = 3,
         title = 'FOOD: auto-eat',
         buttons = {
             { label = 'Food', On_Off('food', function()
-                
 -- [Hotfix_TwilightImpactJobs]
 TWILIGHT_IMPACT_JOBS = {
     WHM = true, BLM = true, RDM = true, DRK = true,
     SMN = true, SCH = true, GEO = true,
 }
-
 function JobUI_CanEquipTwilightCloak(main_job)
     return TWILIGHT_IMPACT_JOBS[(main_job or ''):upper()] == true
 end
-
 return settings and settings.food_active ~= false
             end), tip = 'Turn automatic food use on or off. Selection is kept.' },
             { label = 'Refresh List', cmd = 'food list', tip = 'Re-scan inventory for food items.' },

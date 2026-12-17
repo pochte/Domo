@@ -1,13 +1,10 @@
-
 JOB_PROFILES.DRK = {
     auto_engage = true,
     debuffs_engaged_only = true,
     debuff_hold_hpp = 50,
-
     use_weaponskills = true,
     weaponskills = {
         min_tp = 1000,
-
         rotations = {
             {
                 name = 'Prime Great Sword',
@@ -50,29 +47,21 @@ JOB_PROFILES.DRK = {
             },
         },
     },
-
     self_buffs = {},
-
     debuffs = {},
-
     party_buffs = {},
-
     self_abilities = {
         { name = 'Last Resort', interval = 5 },
         { name = 'Hasso', interval = 5 },
         { name = 'Meditate', interval = 5 },
     },
-
     dispel = nil,
-
     magic_burst = false,
     burst_spells = {},
-
     emergency_cure = false,
     emergency_cure_threshold = 25,
     cure_tiers = {},
 }
-
 -- [BatchC_ProfileSchema]
 PreferredTrusts = {}
 BackupTrusts    = {}

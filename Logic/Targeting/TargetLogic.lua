@@ -29,7 +29,6 @@
 --   Targeting.lua      Targeting()
 -- Everything is global (as before), so load order does not matter except
 -- that State.lua comes first.
-
 dofile(windower.addon_path .. 'Logic/Targeting/State.lua')
 dofile(windower.addon_path .. 'Logic/Targeting/Core.lua')
 dofile(windower.addon_path .. 'Logic/Targeting/Origin.lua')

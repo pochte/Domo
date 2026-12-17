@@ -1,7 +1,6 @@
 -- TARGETORIGIN
 -- The hunting origin: Set_Origin and Path_To_Origin (walking back to it).
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
-
 function Set_Origin()
 local player = windower.ffxi.get_player()
 if not player then

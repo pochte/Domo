@@ -2,12 +2,10 @@
 -- Master-side only for now: H2H weaponskills + common sub-job buffs.
 -- Automaton control (Activate / Deploy / Maneuvers / Repair) lives in
 -- Logic/Jobs/pup_logic.lua — currently a stub until pet logic is designed.
-
 JOB_PROFILES.PUP = {
     auto_engage = true,
     debuffs_engaged_only = true,
     debuff_hold_hpp = 50,
-
     use_weaponskills = true,
     weaponskills = {
         min_tp = 1000,
@@ -39,7 +37,6 @@ JOB_PROFILES.PUP = {
             },
         },
     },
-
     -- Legacy chain (chainmode): Shijin -> Smite -> Smite
     ws_sc_starter = { 'Shijin Spiral', 1000 },
     ws_sc_closers = { 'Victory Smite' },
@@ -48,11 +45,9 @@ JOB_PROFILES.PUP = {
         { 'Victory Smite', 1000 },
         { 'Victory Smite', 1000 },
     },
-
     self_buffs = {},
     debuffs = {},
     party_buffs = {},
-
     -- Master-side only. Pet JAs (Activate, Deploy, Maneuvers, Repair, …)
     -- are reserved for pup_logic.lua.
     needed_buffs = {
@@ -64,7 +59,6 @@ JOB_PROFILES.PUP = {
         'Meditate',
         'Last Resort',
     },
-
     -- Optional master-only abilities (not pet). Left empty by default.
     self_abilities = {
         -- 'Overdrive',      -- 2hr — usually manual
@@ -73,19 +67,15 @@ JOB_PROFILES.PUP = {
         -- 'Role Reversal',  -- merit
         -- 'Ventriloquy',    -- merit
     },
-
     magic_burst = false,
     burst_spells = {},
     emergency_cure = false,
     emergency_cure_threshold = 25,
     cure_tiers = {},
-
     food = 'Red Curry Bun',
-
     -- Hook for Logic/Jobs/pup_logic.lua (automaton — not implemented yet)
     pup_logic = true,
 }
-
 -- [BatchC_ProfileSchema]
 PreferredTrusts = {}
 BackupTrusts    = {}

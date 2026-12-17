@@ -2,29 +2,24 @@
 -- Chi Blast modes: off | pull | fight
 --   pull  — use Chi Blast as a ranged open / pull only
 --   fight — during combat, only at high Boost and not mid-skillchain
-
 mnk_boost_charges = mnk_boost_charges or 0
 local last_chi = 0
 local CHI_GAP = 4.0
 local BOOST_MAX = 3  -- treat this many Boosts as "max" before Chi Blast in fight mode
-
 function Is_Mnk_Job()
     local p = windower.ffxi.get_player()
     return p and (p.main_job == 'MNK' or p.sub_job == 'MNK')
 end
-
 function Is_Mnk_Main()
     local p = windower.ffxi.get_player()
     return p and p.main_job == 'MNK'
 end
-
 -- off | pull | fight
 function Mnk_Chi_Mode()
     local v = settings and settings.job_mnk_chi_mode
     if v == 'fight' or v == 'pull' or v == 'off' then return v end
     return 'pull'  -- default: pull-only is safer
 end
-
 function Mnk_Cycle_Chi_Mode()
     local order = { 'off', 'pull', 'fight' }
     local cur = Mnk_Chi_Mode()
@@ -39,7 +34,6 @@ function Mnk_Cycle_Chi_Mode()
     end
     return n
 end
-
 function Mnk_Chi_Label()
     local m = Mnk_Chi_Mode()
     if m == 'fight' then return 'Chi Blast: FIGHT'
@@ -47,7 +41,6 @@ function Mnk_Chi_Label()
     end
     return 'Chi Blast: OFF'
 end
-
 local function Mid_Skillchain()
     local t = windower.ffxi.get_mob_by_target('t')
     if not t then return false end
@@ -61,12 +54,10 @@ local function Mid_Skillchain()
     end
     return false
 end
-
 local function Has_Boost()
     if not buffactive then return false end
     return buffactive['Boost'] or buffactive[45] or false
 end
-
 -- Track Boost uses (category 6 JA)
 windower.register_event('action', function(act)
     if not Is_Mnk_Job() then return end
@@ -82,7 +73,6 @@ windower.register_event('action', function(act)
         mnk_boost_charges = 0
     end
 end)
-
 function Mnk_Can_Chi_Blast_Fight()
     if Mnk_Chi_Mode() ~= 'fight' then return false end
     if not Is_Mnk_Job() then return false end
@@ -94,11 +84,9 @@ function Mnk_Can_Chi_Blast_Fight()
     end
     return true
 end
-
 function Mnk_Can_Chi_Blast_Pull()
     return Mnk_Chi_Mode() == 'pull' or Mnk_Chi_Mode() == 'fight'
 end
-
 function Mnk_Try_Chi_Blast()
     if not Is_Mnk_Job() then return false end
     if isCasting or (isBusy or 0) > 0 then return false end
@@ -109,7 +97,6 @@ function Mnk_Try_Chi_Blast()
     mnk_boost_charges = 0
     return true
 end
-
 -- Prefer Boost when below fight Chi threshold and engaged
 function Mnk_Try_Boost()
     if not Is_Mnk_Job() then return false end
@@ -125,7 +112,6 @@ function Mnk_Try_Boost()
     isBusy = math.max(isBusy or 0, 1.5)
     return true
 end
-
 function Mnk_Tick()
     if not Is_Mnk_Job() or not Is_Mnk_Main() then
         -- sub MNK: still allow Chi if mode set, but keep light

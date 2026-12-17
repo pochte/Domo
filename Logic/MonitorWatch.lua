@@ -5,12 +5,10 @@
 -- see, nothing happens: reload with  //lua reload domo  (the Settings tab has a button).
 --
 --   //domo reload      (Domo's existing reload; saves settings and restarts if it was running)
-
 local CHECK_SECONDS = 2
 local MIN_GAP_SECONDS = 30      -- never reload more often than this
 local last_reload = -999
 local last_signature = nil
-
 local function Signature()
     local ok, s = pcall(windower.get_windower_settings)
     if not ok or type(s) ~= 'table' then
@@ -30,14 +28,12 @@ local function Signature()
     table.sort(keys)
     return table.concat(keys, ';')
 end
-
 function Domo_Reload(reason)
     last_reload = os.clock()
     windower.add_to_chat(2, '[Domo] Reloading Domo' .. (reason and (' (' .. reason .. ')') or '') .. ' ...')
     -- Use Domo's own reload (saves your settings, restarts if it was running).
     windower.send_command((((_addon and _addon.name) or 'Domo')) .. ' reload')
 end
-
 local function Tick()
     local sig = Signature()
     if not sig then
@@ -52,7 +48,6 @@ local function Tick()
     end
     last_signature = sig
 end
-
 coroutine.schedule(function()
     while true do
         coroutine.sleep(CHECK_SECONDS)

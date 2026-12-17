@@ -3,7 +3,6 @@
 -- the aggro queue, Combat_Stall_Monitor, Engagement_Sync and the lock
 -- hand-off / recovery helpers (file-local functions).
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
-
 -- CLEAR COMBAT STATE
 function Clear_Combat_Target()
 Debug.State('CLEARING COMBAT STATE')
@@ -20,7 +19,6 @@ if Camp_Fight_Complete then
 Camp_Fight_Complete()
 end
 end
-
 local function Resolve_Attack_Name(param)
 if not param or param == 0 then
 return nil

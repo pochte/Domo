@@ -8,18 +8,14 @@
 --
 -- Typical use: run it, then do the thing by hand (trade a key to a chest, open the
 -- menu, take an item), and paste the output into the chat with Claude.
-
 local NOISE = {
     [0x00D] = true, [0x00E] = true, [0x037] = true, [0x0DF] = true, [0x063] = true,
     [0x01B] = true, [0x015] = true, [0x017] = true, [0x0B5] = true, [0x0B6] = true,
 }
-
 local sniff = nil   -- { until = os.clock(), inc = {}, out = {}, dumps = {}, dump_ids = {}, dumped = 0 }
-
 local function Say(msg)
     windower.add_to_chat(8, '[Domo] ' .. msg)
 end
-
 local function Hex(data, max)
     local bytes = {}
     for i = 1, math.min(#data, max) do
@@ -27,7 +23,6 @@ local function Hex(data, max)
     end
     return table.concat(bytes, ' ') .. (#data > max and ' ...' or '')
 end
-
 local function Record(dir, id, data)
     if not sniff or os.clock() > sniff.stop_at then
         return
@@ -41,15 +36,12 @@ local function Record(dir, id, data)
         sniff.dumps[#sniff.dumps + 1] = string.format('%s 0x%03X (%d bytes): %s', dir == 'inc' and 'IN ' or 'OUT', id, #data, Hex(data, 48))
     end
 end
-
 windower.register_event('incoming chunk', function(id, data)
     Record('inc', id, data)
 end)
-
 windower.register_event('outgoing chunk', function(id, data)
     Record('out', id, data)
 end)
-
 local function List(t)
     local ids = {}
     for id, n in pairs(t) do
@@ -62,7 +54,6 @@ local function List(t)
     end
     return #parts > 0 and table.concat(parts, ', ') or '(none)'
 end
-
 function Sniffer_Command(raw_args)
     local seconds = tonumber(raw_args[2]) or 20
     seconds = math.max(3, math.min(60, seconds))

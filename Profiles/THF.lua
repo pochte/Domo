@@ -21,7 +21,6 @@ needed_buffs = {
 	ws_sc_closers = {
 		"Rudra's Storm",
 	},
-
 	ws_sc_chain = {
 		{ "Rudra's Storm", 1000 },
 		{ 'Evisceration', 1000 },
@@ -36,7 +35,6 @@ needed_buffs = {
 	},
 	food = 'Soy Ramen',
 }
-
 -- [BatchC_ProfileSchema]
 PreferredTrusts = {}
 BackupTrusts    = {}

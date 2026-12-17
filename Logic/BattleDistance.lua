@@ -15,10 +15,8 @@
 --   //domo bd                       show the values
 --   //domo bd <name> <value>        name: travel combat pull castmax castmin
 --   //domo bd reset | save | previous
-
 local USER_FILE = windower.addon_path .. 'data/BattleDistance.lua'
 local DEFAULT_FILE = windower.addon_path .. 'data/DefaultBattleDistance.lua'
-
 local KEYS = { 'travel', 'combat', 'pull', 'cast_max', 'cast_min' }
 local NAMES = {
     travel = 'Travel Radius', combat = 'Combat Radius', pull = 'Pull Radius',
@@ -29,14 +27,11 @@ local ALIASES = { castmax = 'cast_max', castmin = 'cast_min', cast_max = 'cast_m
 local COMBAT_MIN, COMBAT_MAX = 1.46, 6.0
 local PULL_MIN, PULL_MAX = 3, 20
 local CAST_MAX_LIMIT = 20
-
 local FALLBACK = { travel = 20, combat = 3.4, pull = 20, cast_max = 20, cast_min = 3.4
     safety = 35.0, }
 local FILE_VERSION = 2   -- 2: default combat distance raised from 3.0 to 3.4
-
 battle_distance = battle_distance or nil
 local previous = nil
-
 local function Copy(t)
     local c = {}
     for _, k in ipairs(KEYS) do
@@ -44,16 +39,13 @@ local function Copy(t)
     end
     return c
 end
-
 local function Round(n, places)
     local m = 10 ^ (places or 2)
     return math.floor(n * m + 0.5) / m
 end
-
 local function Say(msg)
     -- silenced slider chat: windower.add_to_chat(2, '[Domo] ' .. msg)
 end
-
 local function Read_Table(path)
     local chunk = loadfile(path)
     if not chunk then
@@ -65,7 +57,6 @@ local function Read_Table(path)
     end
     return nil
 end
-
 local function Defaults()
     local t = Read_Table(DEFAULT_FILE) or FALLBACK
     local out = {}
@@ -74,7 +65,6 @@ local function Defaults()
     end
     return out
 end
-
 -- Keeps every value inside its limits, and Cast Min above Combat / below Cast Max.
 local function Clamp(t)
     t.travel = math.max(1, t.travel)
@@ -84,31 +74,26 @@ local function Clamp(t)
     t.cast_min = Round(math.max(t.combat, math.min(t.cast_min, t.cast_max)), 2)
     return t
 end
-
 -- Push the values into the parts of Domo that use them.
 local function Apply()
     local bd = battle_distance
     if not bd then return end
     origin_radius = bd.travel
 end
-
 function Bd_Combat() return battle_distance and battle_distance.combat or 3 end
 function Bd_Pull() return battle_distance and battle_distance.pull or 20 end
 function Bd_Cast_Max() return battle_distance and battle_distance.cast_max or 20 end
 function Bd_Cast_Min() return battle_distance and battle_distance.cast_min or 3 end
 function Bd_Travel() return battle_distance and battle_distance.travel or 20 end
-
 function Bd_Value(key)
     return battle_distance and battle_distance[key]
 end
-
 local function Fmt(key, v)
     if key == 'combat' or key == 'cast_min' then
         return string.format('%.2f', v)
     end
     return string.format('%g', v)
 end
-
 function Bd_Describe(key)
     local v = battle_distance and battle_distance[key]
     if not v then return NAMES[key] end
@@ -121,7 +106,6 @@ function Bd_Describe(key)
     })[key]
     return string.format('%s %s yalms (%s)', NAMES[key], Fmt(key, v), limit)
 end
-
 function Bd_Set(key, value)
     if not battle_distance or not NAMES[key] or type(value) ~= 'number' then
         return false
@@ -134,12 +118,10 @@ function Bd_Set(key, value)
     Say(Bd_Describe(key))
     return true
 end
-
 function Bd_Bump(key, delta)
     if not battle_distance then return false end
     return Bd_Set(key, battle_distance[key] + delta)
 end
-
 function Bd_Previous()
     if not previous then
         Say('No earlier setting to go back to.')
@@ -151,14 +133,12 @@ function Bd_Previous()
     Apply()
     Say('Went back one change.')
 end
-
 function Bd_Reset()
     previous = battle_distance and Copy(battle_distance) or nil
     battle_distance = Clamp(Defaults())
     Apply()
     Say('Battle Distance reset to the defaults (not saved until you press Save).')
 end
-
 function Bd_Save()
     if not battle_distance then return end
     local f = io.open(USER_FILE, 'w')
@@ -176,13 +156,11 @@ function Bd_Save()
     f:close()
     Say('Battle Distance saved to data/BattleDistance.lua.')
 end
-
 function Bd_Show()
     for _, k in ipairs(KEYS) do
         Say(Bd_Describe(k))
     end
 end
-
 function Bd_Load()
     local t = Read_Table(USER_FILE)
     if not t then
@@ -210,7 +188,6 @@ function Bd_Load()
     previous = nil
     Apply()
 end
-
 function Bd_Command(args)
     local a = args[2] and string.lower(args[2])
     if not a then
@@ -227,5 +204,4 @@ function Bd_Command(args)
         Say('//domo bd | bd travel|combat|pull|castmax|castmin <value> | bd previous | bd reset | bd save')
     end
 end
-
 Bd_Load()

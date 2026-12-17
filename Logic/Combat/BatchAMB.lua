@@ -1,9 +1,7 @@
 -- ============================================================================
 -- BATCH A: End-of-Chain Magic Burst & Caster Controls
 -- ============================================================================
-
 local BatchAMB = {}
-
 BatchAMB.state = {
     magic_type         = 'Fire',
     high_tier_nuke     = 'MB Only',
@@ -15,9 +13,7 @@ BatchAMB.state = {
     chain_settled      = false,
     CHAIN_SETTLE_DELAY = 1.6,
 }
-
 local ELEMENTS = { 'Fire', 'Blizzard', 'Aero', 'Stone', 'Thunder', 'Water' }
-
 local SC_TO_ELEMENTS = {
     Liquefaction  = { 'Fire' },
     Induration    = { 'Blizzard' },
@@ -34,7 +30,6 @@ local SC_TO_ELEMENTS = {
     Light         = { 'Fire', 'Thunder', 'Aero', 'Light' },
     Darkness      = { 'Blizzard', 'Stone', 'Water', 'Dark' },
 }
-
 function BatchAMB.cycle_magic_type()
     local cur = BatchAMB.state.magic_type
     for i, el in ipairs(ELEMENTS) do
@@ -46,7 +41,6 @@ function BatchAMB.cycle_magic_type()
     BatchAMB.state.magic_type = 'Fire'
     return 'Fire'
 end
-
 function BatchAMB.toggle_high_tier_nuke()
     if BatchAMB.state.high_tier_nuke == 'MB Only' then
         BatchAMB.state.high_tier_nuke = 'Free Nuke'
@@ -55,12 +49,10 @@ function BatchAMB.toggle_high_tier_nuke()
     end
     return BatchAMB.state.high_tier_nuke
 end
-
 function BatchAMB.toggle_impact()
     BatchAMB.state.impact_enabled = not BatchAMB.state.impact_enabled
     return BatchAMB.state.impact_enabled
 end
-
 function BatchAMB.on_skillchain_detected(sc_name)
     local now = os.clock()
     if not BatchAMB.state.sc_active or (now - BatchAMB.state.sc_last_time) > 8.0 then
@@ -73,14 +65,12 @@ function BatchAMB.on_skillchain_detected(sc_name)
     BatchAMB.state.sc_element    = sc_name
     BatchAMB.state.chain_settled = false
 end
-
 function BatchAMB.clear_skillchain()
     BatchAMB.state.sc_active     = false
     BatchAMB.state.sc_step_count = 0
     BatchAMB.state.sc_element    = nil
     BatchAMB.state.chain_settled = false
 end
-
 function BatchAMB.is_end_of_chain_ready()
     if not BatchAMB.state.sc_active or not BatchAMB.state.sc_element then
         return false
@@ -96,7 +86,6 @@ function BatchAMB.is_end_of_chain_ready()
     BatchAMB.state.chain_settled = true
     return true
 end
-
 function BatchAMB.resolve_burst_element()
     local sc = BatchAMB.state.sc_element
     local valid = sc and SC_TO_ELEMENTS[sc] or nil
@@ -110,14 +99,12 @@ function BatchAMB.resolve_burst_element()
     end
     return valid[1]
 end
-
 function BatchAMB.can_cast_nuke(is_burst_window)
     if BatchAMB.state.high_tier_nuke == 'MB Only' then
         return is_burst_window and BatchAMB.is_end_of_chain_ready()
     end
     return true
 end
-
 function BatchAMB.try_cast_impact(target)
     if not BatchAMB.state.impact_enabled or not target or not target.valid_target then
         return false
@@ -132,5 +119,4 @@ function BatchAMB.try_cast_impact(target)
     end
     return false
 end
-
 return BatchAMB

@@ -4,7 +4,6 @@
 -- reads last_damage_*), RestLogic.lua and the Camp/Follower modules all read
 -- it.
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
-
 -- TARGET STATE
 managed_target_id = managed_target_id or nil
 pending_target_id = pending_target_id or nil
@@ -26,7 +25,6 @@ combat_started = combat_started or false
 engage_failsafe_since = engage_failsafe_since or nil
 engage_failsafe_id = engage_failsafe_id or nil
 ENGAGE_FAILSAFE_SEC = 5
-
 -- COMBAT DAMAGE WATCH
 last_party_damage_to_target = nil
 damage_watch_target_id = nil

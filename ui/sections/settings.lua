@@ -4,13 +4,10 @@ local Run = H.Run
 local On_Off = H.On_Off
 local With_Target = H.With_Target
 local SKIN_CYCLE = H.SKIN_CYCLE
-
 local ok_sl, BatchCSilenceSlider = pcall(require, 'ui/BatchCSilenceSlider')
 if not ok_sl then BatchCSilenceSlider = nil end
-
 local ok_nu, NonUICommands = pcall(require, 'ui/NonUICommands')
 if not ok_nu then NonUICommands = nil end
-
 local function Bd_Val(key, fallback)
     if Bd_Get then
         local v = Bd_Get(key)
@@ -21,7 +18,6 @@ local function Bd_Val(key, fallback)
     end
     return fallback
 end
-
 local function Bd_Set_Val(key, val, min_v, max_v, step)
     local snapped = math.floor((val / step) + 0.5) * step
     snapped = tonumber(string.format('%.2f', math.max(min_v, math.min(max_v, snapped))))
@@ -32,7 +28,6 @@ local function Bd_Set_Val(key, val, min_v, max_v, step)
         Bd_Bump(key, snapped - cur)
     end
 end
-
 local function Make_Graphical_Slider(key, label_name, min_v, max_v, step, default_v)
     return {
         label = label_name,
@@ -55,7 +50,6 @@ local function Make_Graphical_Slider(key, label_name, min_v, max_v, step, defaul
         end,
     }
 end
-
 UI_SEC_CRAFTING = {
     tab = 4,
     title = 'UTILITY: Crafting',
@@ -66,7 +60,6 @@ UI_SEC_CRAFTING = {
           run = function() if Craft_Start_Toggle then Craft_Start_Toggle() end end },
     },
 }
-
 UI_SEC_SETTINGS = {
     {
         tab = 6,
@@ -142,9 +135,9 @@ UI_SEC_SETTINGS = {
                   return (Join_All_On and Join_All_On()) and 'Join: ALL PLAYERS' or 'Join: Trusted List'
               end },
             { label = 'Allowed Players', cmd = 'trust list', tip = 'Show who may use party-chat commands.' },
-            { label = 'Add to Trusted', tip = 'Let the targeted player use party-chat commands.',
+            { label = 'Add to Trusted', tip = 'Add the targeted player, or use //domo trusted add <name> without targeting.',
               run = With_Target('Add to Trusted', function(name) Run('trust add ' .. name) end) },
-            { label = 'Remove Trusted', tip = 'Remove them; an empty list allows everyone.',
+            { label = 'Remove Trusted', tip = 'Remove the targeted player, or use //domo trusted remove <name>.',
               run = With_Target('Remove Trusted', function(name) Run('trust remove ' .. name) end) },
         },
     },
@@ -167,7 +160,6 @@ UI_SEC_SETTINGS = {
             local function add_all(list)
                 for _, item in ipairs(list) do out[#out + 1] = item end
             end
-
             -- 1. Sortie [+] (kept intact)
             add_all((UI_H and UI_H.Zone_Group or Zone_Group)('sw_sortie', 'Sortie', {
                 { label = 'Basement Blitzer', tip = 'Superwarp Sortie: Basement Blitzer.',
@@ -183,7 +175,6 @@ UI_SEC_SETTINGS = {
                 { label = 'Sortie D', tip = 'Superwarp Sortie: Sector D.',
                   run = function() windower.send_command('sw so d') end },
             }))
-
             -- 2. Common Visit [+]
             add_all((UI_H and UI_H.Zone_Group or Zone_Group)('sw_common', 'Common Visit', {
                 { label = 'Mhaura', tip = 'Superwarp Home Point: Mhaura #1 (Ambuscade / Odyssey hub).',
@@ -216,7 +207,6 @@ UI_SEC_SETTINGS = {
  { label = 'KRT', tip = "Superwarp Home Point: King Ranperre's Tomb #1.",
                   run = function() windower.send_command("sw hp \"King Ranperre's Tomb\" 1") end },
             }))
-
             -- 3. Rem Tale Farm [+] (Macrocosmic Orb SKCNM battlefields + hover drop tooltips)
             add_all((UI_H and UI_H.Zone_Group or Zone_Group)('sw_remtale', 'Rem Tale Farm', {
                 { label = 'Sacrificial Chamber',
@@ -248,7 +238,6 @@ UI_SEC_SETTINGS = {
                     end,
                 },
             }))
-
             return out
         end)()
     },

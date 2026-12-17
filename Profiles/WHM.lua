@@ -1,11 +1,9 @@
-
 -- WHM JOB PROFILE
 -- White Mage primary healing and support.
 JOB_PROFILES.WHM = {
 	-- ENGAGE
 	auto_engage = false,
 	use_weaponskills = false,
-
 	-- BUFFS
 	haste_active = false,
 	self_buffs = {
@@ -18,7 +16,6 @@ JOB_PROFILES.WHM = {
 		{ name = 'Reraise IV', fallback = 'Reraise III', interval = 60 },
 		{ name = 'Aurorastorm', interval = 3.2 },
 	},
-
 	-- Soft top-up: cast Regen when someone is missing HP but not enough for a cure.
 	-- min_hpp / max_hpp are inclusive. interval is minutes between regens on the same person.
 	regen = {
@@ -29,7 +26,6 @@ JOB_PROFILES.WHM = {
 		range = 20,
 		self = true,
 	},
-
 	-- AUTOMATIC CURING
 	cure_bot_active = true,
 	cure_tiers = {
@@ -39,9 +35,7 @@ JOB_PROFILES.WHM = {
 		{ max_missing = 1700, spells = { 'Cure V', 'Cure IV' } },
 		{ max_missing = math.huge, spells = { 'Cure VI', 'Cure V' } },
 	},
-
 	job_abilities = {},
-
 	-- MAGIC BURST
 	-- Holy and Holy II burst Light, Radiance, Fusion and Transfixion.
 	magic_burst = true,
@@ -49,7 +43,6 @@ JOB_PROFILES.WHM = {
 		Light = { 'Holy II', 'Holy' },
 	},
 }
-
 -- [BatchC_ProfileSchema]
 PreferredTrusts = {}
 BackupTrusts    = {}

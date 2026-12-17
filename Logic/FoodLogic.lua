@@ -3,7 +3,6 @@
 -- Profile food remains the default when nothing is selected.
 -- settings.food_active  - on/off toggle (default true)
 -- settings.selected_food - remembered pick from inventory ('' = profile default)
-
 -- Only true food (gives the Food buff). Never medicines, echo drops,
 -- antidotes, oils, ninjutsu tools, or other usable consumables.
 -- Windower res.items.category for real food is "Foods".
@@ -18,7 +17,6 @@ local function Item_Is_Food(item)
     end
     return false
 end
-
 -- Scan inventory (bag 0) for food. Returns { { name=, count=, id= }, ... }.
 function Scan_Inventory_Foods()
     local found = {}
@@ -53,21 +51,18 @@ function Scan_Inventory_Foods()
     end)
     return list
 end
-
 function Food_Active()
     if settings and settings.food_active == false then
         return false
     end
     return true
 end
-
 function Get_Selected_Food()
     if settings and type(settings.selected_food) == 'string' and settings.selected_food ~= '' then
         return settings.selected_food
     end
     return nil
 end
-
 function Set_Selected_Food(name)
     if not settings then
         return false
@@ -79,7 +74,6 @@ function Set_Selected_Food(name)
     settings.selected_food = name
     return true
 end
-
 -- True when the named food is in inventory (bag 0).
 function Has_Food_Available(food_name)
     if not food_name or food_name == '' then
@@ -101,7 +95,6 @@ function Has_Food_Available(food_name)
     end
     return false
 end
-
 -- Combat pick: selection if available, else profile default. Never blocks.
 function Get_Food()
     if not Food_Active() then

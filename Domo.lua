@@ -5,35 +5,27 @@ require('tables')
 config = require('config')
 res = require('resources')
 packets = require('packets')
-
 -- Yield-safe pcall. Lua 5.1 cannot coroutine.sleep inside a plain pcall (it fails
 -- with "attempt to yield across metamethod/C-call boundary"). Use this instead of
 -- pcall for anything that waits. Returns true, ... or false, error like pcall.
 do
     local protected = setmetatable({}, { __mode = 'k' })
     local real_sleep = coroutine.sleep
-
     coroutine.sleep = function(seconds)
         local co = coroutine.running()
-
         if co and protected[co] then
             return coroutine.yield(seconds or 0)
         end
-
         return real_sleep(seconds)
     end
-
     function Yield_Safe_Pcall(fn, ...)
         local co = coroutine.create(fn)
         protected[co] = true
-
         local res = { coroutine.resume(co, ...) }
-
         while res[1] and coroutine.status(co) ~= 'dead' do
             coroutine.sleep(tonumber(res[2]) or 0)
             res = { coroutine.resume(co) }
         end
-
         return unpack(res)
     end
 end
@@ -126,7 +118,7 @@ only_unclaimed = true,
 -- ADDON
 _addon.name = 'Domo'
 _addon.author = 'Ulli'
-_addon.version = '1.0'
+_addon.version = '1.0.0'
 _addon.commands = {'Domo'}
 -- GLOBAL STATE
 Start_Engine = false
@@ -287,11 +279,9 @@ else
     windower.add_to_chat(2, '[Domo] Main job: ' .. job)
 end
 end
-
 function Reload_Job_Profile()
     Update_Job_Profile(true)
 end
-
 -- Melee default = Leader (autotarget). Mage default = Follower (wait for a leader).
 -- Only applied until the player explicitly picks a mode in the UI / commands.
 function Apply_Job_Mode_Default(job)
@@ -320,14 +310,11 @@ function Apply_Job_Mode_Default(job)
         settings.default_role = 'leader'
     end
 end
-
 -- Food helpers live in Logic/FoodLogic.lua (loaded after settings).
-
 -- Session-scoped list of tools/items that ran out (reported on stop).
 session_depleted = session_depleted or {}
 food_exhausted_notified = food_exhausted_notified or false
 stop_notified = stop_notified or false
-
 -- One-shot stop report: tools/items that ran out + final EXP.
 -- Safe to call from //domo stop, party "stop", or Go Home zone-out.
 function Domo_Notify_Stop()
@@ -393,9 +380,7 @@ mirror_clicks = false,
 danger_zones = false,
 pharmacy_ignore_poison = false,
 }
-
 settings = config.load(defaults)
-
 -- Persist character settings after any in-game edit so they become this
 -- player's defaults on the next load (settings.xml for the character).
 function Domo_Save_Player_Settings(quiet)
@@ -409,7 +394,6 @@ function Domo_Save_Player_Settings(quiet)
     end
     return ok and true or false
 end
-
 -- LOAD SHARED LOGIC MODULES
 -- TargetLogic.lua owns ALL targeting: selection, combat lock, origin/pathing,
 -- follow/target monitors, damage tracking, aggro queue, Engagement_Sync.
@@ -548,7 +532,6 @@ end
 end
 -- NOTE: Engagement_Sync() is defined once, in TargetLogic.lua.
 -- It is only scheduled from here (see //domo start).
-
 -- Full start / group-wide restart. Always clears state so a second Start
 -- is a clean slate for the whole party (no "why is nothing happening?").
 -- opts.from_party: true when triggered by party chat (do not re-broadcast).
@@ -563,7 +546,6 @@ function Domo_Do_Start(opts)
         )
         return
     end
-
     -- Always run inside a coroutine so a mid-run restart can yield while
     -- existing monitors notice Start_Engine = false and exit.
     coroutine.schedule(function()
@@ -574,11 +556,9 @@ function Domo_Do_Start(opts)
             windower.ffxi.run(false)
             coroutine.sleep(0.5)
         end
-
         windower.add_to_chat(2, was_running
             and '....Restarting Domo Helper (group reset)....'
             or '....Starting Domo Helper....')
-
         Set_Origin()
         if Clear_Combat_Target then
             Clear_Combat_Target()
@@ -620,11 +600,9 @@ function Domo_Do_Start(opts)
         end
         lockon_done = false
         Start_Engine = true
-
         if Party_Start then
             Party_Start()
         end
-
         self_buff_last_cast = {}
         self_ability_last_cast = {}
         haste_last_cast = {}
@@ -651,7 +629,6 @@ function Domo_Do_Start(opts)
         death_reported = false
         is_resting = false
         rest_monitor_started = false
-
         if settings.force_leader then
             settings.assist = ''
             settings.semi_auto = false
@@ -661,12 +638,10 @@ function Domo_Do_Start(opts)
             settings.force_leader = true
             windower.add_to_chat(207, '[Domo] No mode selected -- defaulting to leader.')
         end
-
         Update_Job_Profile()
         if Start_Rest_Monitor then
             Start_Rest_Monitor()
         end
-
         -- Quiet start: no WS/nuke banners (use the UI / //domo show).
         Snapshot_Trusts()
         if Trust_Preferred_Auto then pcall(Trust_Preferred_Auto) end   -- saved preferred trusts
@@ -687,7 +662,6 @@ function Domo_Do_Start(opts)
         if Party_Monitor then
             coroutine.schedule(Party_Monitor, 0)
         end
-
         -- Leader mode: claim leadership in party chat so other Domo clients
         -- switch to follower and assist this character. Semi-Auto stays put.
         -- from_party starts still announce if THIS client is the leader mode
@@ -711,7 +685,6 @@ function Domo_Do_Start(opts)
         end
     end, 0)
 end
-
 -- OUTGOING PACKETS
 windower.register_event('outgoing chunk', function(id, data)
 if id ~= 0x015 then return end
@@ -759,6 +732,9 @@ print('//domo openmode    (opener + closers only)')
 print('//domo retrust')
 print('//domo join <name>   (same as them telling you the phrase)')
 print('//domo join cancel')
+print('//domo trusted add <name> | remove <name> | list')
+print('//domo trust all   (anyone who knows the phrase may request an invite)')
+print('//domo joinmode list   (trusted-list phrase invites)')
 print('//domo sync <name>   (level sync to that party member)')
 print('//domo sync off')
 print('//domo ui   (show/hide the button panel; //domo ui reset)')
@@ -1083,8 +1059,6 @@ if command == 'nm' or command == 'showid' or command == 'nmhunt' then
     Domo_Save_Player_Settings(true)
     return
 end
-
-
 if command == 'gather' then
     local kind = args[2] and string.lower(tostring(args[2])) or ''
     local a = args[3] and string.lower(tostring(args[3])) or ''
@@ -1121,7 +1095,6 @@ if command == 'gather' then
     windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming|fishing [on|off]')
     return
 end
-
 if command == 'pharmacy' or command == 'pharm' then
     if not Pharmacy_Toggle and not Pharmacy_Set then
         windower.add_to_chat(167, '[Domo] Pharmacy not loaded (Logic/Jobs/PharmacyLogic.lua missing?)')
@@ -1337,24 +1310,19 @@ end
 if command == 'follower' then
     -- Preserve the actual player-name capitalization.
     local name = raw_args[2] and tostring(raw_args[2]) or nil
-
     if name == '' then
         name = nil
     end
-
     -- "<t>" (or "t") means the current target.
     local target_only = false
-
     if name and (string.lower(name) == '<t>' or string.lower(name) == 't') then
         name = nil
         target_only = true
     end
-
     -- No name supplied: party leader -> whoever invited you -> your target.
     if not name then
         local how
         name, how = Resolve_Follow_Name(target_only)
-
         if not name then
             if how == 'self' then
                 windower.add_to_chat(167, '[Domo] You are the party leader, so there is nobody to follow. Use //domo leader.')
@@ -1368,13 +1336,10 @@ if command == 'follower' then
                     'Target the leader and try again, or //domo follower <name>.'
                 )
             end
-
             return
         end
-
         windower.add_to_chat(2, '[Domo] Following ' .. name .. ' (' .. how .. ').')
     end
-
     settings.assist = name
     settings.semi_auto = false
     settings.autotarget = false
@@ -1382,11 +1347,9 @@ if command == 'follower' then
     settings.role_set_by_user = true
     settings.default_role = 'follower'
     Domo_Save_Player_Settings(true)
-
     -- Clear stale leader-mode targeting, but never disturb
     -- an established fight.
     local player = windower.ffxi.get_player()
-
     if not combat_locked_target_id
         and (not player or player.status ~= 1)
     then
@@ -1398,10 +1361,8 @@ if command == 'follower' then
         combat_lock_time = nil
         combat_started = false
     end
-
     -- Quiet: Follower mode is shown on the UI Role button.
     windower.send_command('input /assist ' .. name)
-
     if active_profile
         and active_profile.auto_engage == false
     then
@@ -1409,7 +1370,6 @@ if command == 'follower' then
             'wait 0.4; input /attack off'
         )
     end
-
     return
 end
 -- Grabs whatever mob is on <t> and locks Domo onto that exact name,
@@ -2170,7 +2130,6 @@ return buffs
 end
 -- INIT
 Update_Job_Profile()
-
 -- Craft automation tick (no-op unless Start Craft is on).
 if not Craft_Tick_Started and Craft_Tick then
     Craft_Tick_Started = true
@@ -2181,8 +2140,6 @@ if not Craft_Tick_Started and Craft_Tick then
         end
     end, 2)
 end
-
-
 -- Abyssea + Cleanup / Escha / job utility ticks.
 -- These run whenever Domo is loaded — they do NOT require //domo start.
 -- That way Chests, Auto-Trash, Escha reliquaries, etc. work while idle.
@@ -2196,7 +2153,6 @@ if not Domo_Utility_Ticks_Started then
             if not Start_Engine and (isBusy or 0) > 0 then
                 isBusy = isBusy - 1
             end
-
             -- WATCHDOG: a cast flag that never clears makes every helper (Sneak,
             -- Invisible, Pharmacy, Gather, trust summons) silently do nothing.
             -- Clear a pending cast older than 10s and an isCasting stuck for 20s.
@@ -2213,7 +2169,6 @@ if not Domo_Utility_Ticks_Started then
             else
                 cast_stuck_since = nil
             end
-
             if Abyssea_Try_Proc and (abyssea_mode or 'off') ~= 'off' then
                 local t = windower.ffxi.get_mob_by_target('t')
                 pcall(Abyssea_Try_Proc, t)

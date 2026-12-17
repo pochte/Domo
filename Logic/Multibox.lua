@@ -12,15 +12,11 @@
 --  * Windows on other computers are not reached by "send"; the party-chat buttons
 --    (Start/Stop and the party phrases) already cover those.
 --  * Never mirrored: join mode, phrase changes, saved NM/PH/trust lists (personal).
-
 local NEVER = { 'party ', 'joinmode', 'phrase', 'setphrase', 'mirror', 'npc save', 'npc clear', 'nm name add', 'nm ph add', 'sniff' }
-
 local send_loaded = false
-
 function Mirror_On()
     return settings and settings.mirror_clicks and true or false
 end
-
 function Mirror_Should_Send(cmdline)
     if not Mirror_On() then
         return false
@@ -33,7 +29,6 @@ function Mirror_Should_Send(cmdline)
     end
     return true
 end
-
 -- Called by the UI after it has run a command here.
 function Mirror_Send(cmdline)
     if not Mirror_Should_Send(cmdline) then
@@ -45,7 +40,6 @@ function Mirror_Send(cmdline)
     end
     windower.send_command('send @others domo ' .. cmdline)
 end
-
 function Mirror_Set(on)
     if not settings then
         return
@@ -60,7 +54,6 @@ function Mirror_Set(on)
         windower.add_to_chat(2, '[Domo] Multibox mirror OFF.')
     end
 end
-
 function Mirror_Command(args)
     local a = args[2] and string.lower(args[2])
     if a == 'on' then Mirror_Set(true)

@@ -2,7 +2,6 @@
 -- Movement and facing: Stop_Range, Follow_Monitor (walking to the committed
 -- target), HeadingTo, TurnToTarget.
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
-
 -- RANGE
 -- The numbers come from Settings > Battle Distance (Logic/BattleDistance.lua); a profile's own
 -- engage_distance / range still wins for that profile.
@@ -106,7 +105,6 @@ end
 coroutine.sleep(0.2)
 end
 end
-
 -- Heading (radians) from the player to a world position.
 function HeadingTo(x, y)
 local player = windower.ffxi.get_mob_by_id(windower.ffxi.get_player().id)
@@ -127,7 +125,6 @@ local PullState = require('Logic/Targeting/PullState')
 function Follow_BatchD_IsPullModeControllingMovement()
     return PullState.is_controlling_movement()
 end
-
 return end
 local desired = HeadingTo(target.x, target.y)
 local d = desired - me.heading

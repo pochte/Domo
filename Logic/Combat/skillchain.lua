@@ -1,4 +1,3 @@
-
 -- Skillchain detection for Domo
 -- Logic ported from SkillChains by Ivaar
 require('actions')
@@ -172,7 +171,6 @@ local function check_props(old, new)
                 if result then
                     return unpack(result)
                 end
-
                 -- FIX: Compare the skillchain levels, not a number
                 -- against the entire sc_info table.
                 local second_data = sc_info[second]
@@ -535,13 +533,11 @@ function sc_rank_ws(target_id, prefer)
         end
         return a.name < b.name
     end)
-    
 -- [BatchB_WSModeHook]
 local BatchAWSMode = require('Logic/Combat/BatchAWSMode')
 function Skillchain_BatchB_CanUseWS(tp, is_leader, has_closer)
     return BatchAWSMode.can_use_ws(tp, is_leader, has_closer)
 end
-
 return result
 end
 -- ACTION PACKET HANDLER 

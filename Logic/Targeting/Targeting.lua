@@ -2,7 +2,6 @@
 -- Targeting(): the main loop that decides, every tick, whether to follow,
 -- assist, pull or choose a new target (Leader, Follower and Semi-Auto).
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
-
 -- MAIN TARGETING LOOP
 function Targeting()
 while Start_Engine do
@@ -70,11 +69,9 @@ windower.ffxi.follow(0)
 -- and pending leader-mode selections.
 elseif settings.assist ~= '' and not (settings.force_leader) then
     local target
-
     -- Already committed: stay with this enemy.
     if managed_target_id then
         target = windower.ffxi.get_mob_by_id(managed_target_id)
-
         if not target
             or not target.valid_target
             or type(target.hpp) ~= 'number'
@@ -84,7 +81,6 @@ elseif settings.assist ~= '' and not (settings.force_leader) then
             or target.id == player.id
         then
             Debug.Target('FOLLOWER TARGET LOST - RELEASING', target)
-
             managed_target_id = nil
             engage_sent_target_id = nil
             pending_target_id = nil
@@ -95,10 +91,8 @@ elseif settings.assist ~= '' and not (settings.force_leader) then
     else
         -- No committed target: inspect the leader's current target.
         windower.send_command('input /assist ' .. settings.assist)
-
         target = windower.ffxi.get_mob_by_target('t')
         Debug.Target('ASSIST TARGET', target)
-
         local valid =
             target
             and target.id ~= player.id
@@ -107,11 +101,9 @@ elseif settings.assist ~= '' and not (settings.force_leader) then
             and target.valid_target
             and type(target.hpp) == 'number'
             and target.hpp > 0
-
         if valid and target.hpp <= 99 then
             managed_target_id = target.id
             engage_sent_target_id = nil
-
             Debug.Target('FOLLOWER COMMITTED TO LEADER TARGET', target)
         else
             -- Untouched target: wait without approaching or attacking.
@@ -119,20 +111,17 @@ elseif settings.assist ~= '' and not (settings.force_leader) then
             target = nil
         end
     end
-
     -- Only approach or engage the committed enemy.
     if target and managed_target_id == target.id then
         local distance = type(target.distance) == 'number'
             and math.sqrt(target.distance)
             or nil
-
         if distance and distance <= Stop_Range(target) then
             Engage_Target(target)
         else
             windower.ffxi.follow(target.index)
         end
     end
-
     if not lockon_done
         and active_profile
         and active_profile.auto_engage ~= false
@@ -140,14 +129,11 @@ elseif settings.assist ~= '' and not (settings.force_leader) then
         windower.send_command('input /lockon')
         lockon_done = true
     end
-
 elseif pending_target_id then
     local expected_id = pending_target_id
     local confirmed = Confirm_Target({ id = expected_id })
-
     if confirmed then
         local mob = windower.ffxi.get_mob_by_id(expected_id)
-
         if not mob
             or not mob.valid_target
             or type(mob.hpp) ~= 'number'
@@ -161,11 +147,8 @@ elseif pending_target_id then
             local distance = type(mob.distance) == 'number'
                 and math.sqrt(mob.distance)
                 or nil
-
             local stop_range = Stop_Range(mob)
-
             Debug.Target('CONFIRMED TARGET WAITING FOR RANGE', mob)
-
             if distance and distance > stop_range then
                 Debug.Target('CONFIRMED TARGET OUT OF RANGE - FOLLOWING', mob)
                 windower.ffxi.follow(mob.index)
@@ -176,7 +159,6 @@ elseif pending_target_id then
             end
         end
     end
-
 -- EXISTING MANAGED TARGET
 elseif managed_target_id then
 local target = windower.ffxi.get_mob_by_target('t')

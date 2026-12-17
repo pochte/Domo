@@ -8,7 +8,6 @@
 --
 -- Add more: edit this file, or //domo nm ph add [<id>] [NM Name] / //domo nm name add
 -- Actual NM entity IDs are NOT listed as PHs (would mis-label as PH); use Known_NMs by name.
-
 Known_PHs = Known_PHs or {
     -- Ah Puch
     [17428808] = { nm = 'Ah Puch', note = 'Temple of Uggalepih (H-8) Tonberry Cutter PH (0x148)' },

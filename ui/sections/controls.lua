@@ -16,8 +16,6 @@ local WS_CYCLE = H.WS_CYCLE
 local SKIN_CYCLE = H.SKIN_CYCLE
 local cleanup_collapsed = H.cleanup_collapsed
 local Accordion_Open_Group = H.Accordion_Open_Group
-
-
 UI_SEC_CONTROLS = {
     {
         tab = 1,
@@ -86,14 +84,11 @@ UI_SEC_CONTROLS = {
               run = function() Run('danger') end,
               active = function() return Danger_On and Danger_On() end,
               dynamic_label = function()
-                  
 -- [BatchA_SetLeaderTargetHook]
 local PartyCommands = require('Logic/Party/PartyCommands')
 function Controls_BatchA_SetLeaderToTarget()
     return PartyCommands.set_leader_to_target()
 end
-
-
 -- [BatchD_PullModeUIHook]
 local PullState = require('Logic/Targeting/PullState')
 function Controls_BatchD_TogglePullMode()
@@ -103,7 +98,6 @@ function Controls_BatchD_GetPullModeLabel()
     return 'Pull Mode: ' .. (PullState.is_enabled() and 'ON' or 'OFF')
 end
 Controls_BatchD_PullTooltip = 'Pull method is selected automatically from main job and subjob.'
-
 return (Danger_On and Danger_On()) and 'Danger Mode: ON' or 'Danger Mode: OFF'
               end },
         },

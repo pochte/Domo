@@ -6,9 +6,7 @@
 --   RETURN_TO_CAMP -> WAIT_FOR_MOB -> POSITION_FOR_COMBAT -> ENGAGE
 --   (plus PULL_FAILED for safe recovery without blind retries)
 -- ============================================================================
-
 local PullState = {}
-
 PullState.STATES = {
     IDLE                = 'IDLE',
     SELECT_TARGET       = 'SELECT_TARGET',
@@ -20,7 +18,6 @@ PullState.STATES = {
     ENGAGE              = 'ENGAGE',
     PULL_FAILED         = 'PULL_FAILED',
 }
-
 PullState.data = {
     enabled          = false,
     state            = 'IDLE',
@@ -34,11 +31,9 @@ PullState.data = {
     MAX_RETRIES      = 1,
     ARRIVAL_RADIUS   = 5.0,   -- Non-negotiable: mob <= 5 yalms from camp origin
 }
-
 function PullState.is_enabled()
     return PullState.data.enabled == true
 end
-
 function PullState.set_enabled(val)
     PullState.data.enabled = (val == true)
     if not PullState.data.enabled then
@@ -46,20 +41,16 @@ function PullState.set_enabled(val)
     end
     return PullState.data.enabled
 end
-
 function PullState.toggle()
     return PullState.set_enabled(not PullState.data.enabled)
 end
-
 function PullState.get_state()
     return PullState.data.state
 end
-
 function PullState.transition(new_state)
     PullState.data.state = new_state
     PullState.data.state_entered_at = os.clock()
 end
-
 function PullState.reset()
     PullState.data.state            = PullState.STATES.IDLE
     PullState.data.target_id        = nil
@@ -69,7 +60,6 @@ function PullState.reset()
     PullState.data.pull_sent_at     = 0
     PullState.data.retry_count      = 0
 end
-
 -- Locks the saved camp origin for the duration of the active pull cycle
 function PullState.record_camp_origin(x, y, z, zone_id)
     if PullState.data.state ~= PullState.STATES.IDLE and PullState.data.camp_origin then
@@ -84,7 +74,6 @@ function PullState.record_camp_origin(x, y, z, zone_id)
     }
     return PullState.data.camp_origin
 end
-
 -- Returns true when movement controller must yield exclusively to Pull Mode
 function PullState.is_controlling_movement()
     if not PullState.data.enabled then return false end
@@ -94,5 +83,4 @@ function PullState.is_controlling_movement()
         or s == PullState.STATES.WAIT_FOR_MOB
         or s == PullState.STATES.POSITION_FOR_COMBAT
 end
-
 return PullState

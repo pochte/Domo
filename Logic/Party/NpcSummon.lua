@@ -24,7 +24,6 @@
 --     Unity trust already heals), then Joachim, Qultada, Ulmia,
 --   and last the other Unity trusts (only if nothing else fits).
 --   Only trusts you have learned are used. ("Kuro-Muro" in notes = Koru-Moru.)
-
 local PREFERRED_FILE = windower.addon_path .. 'data/preferred_trusts.txt'
 -- Most trusts Domo will ask for (//domo npc slots <n>; a new character may only have 3).
 local function Max_Trusts()
@@ -34,14 +33,12 @@ local function Max_Trusts()
     end
     return 5
 end
-
 local UNITY = {
     'Aldo', 'Apururu', 'Ayame', 'Flaviria', 'Invincible Shield', 'Jakoh Wahcondalo',
     'Maat', 'Naja Salaheem', 'Pieuje', 'Sylvie', 'Yoran-Oran',
 }
 -- Unity trusts that heal / support, in the order they are tried after Sylvie.
 local UNITY_HEALERS = { 'Apururu', 'Pieuje', 'Yoran-Oran' }
-
 -- Jobs of the trusts Domo is sure about. Unlisted trusts are never swapped out
 -- because of a job. Add lines like  ['Name'] = 'JOB'  as needed.
 local TRUST_JOBS = {
@@ -50,23 +47,17 @@ local TRUST_JOBS = {
     ['Joachim'] = 'BRD', ['Ulmia'] = 'BRD', ['Qultada'] = 'COR',
     ['Maat'] = 'MNK', ['Ayame'] = 'SAM',
 }
-
 local ALIASES = { ['kuro-muro'] = 'Koru-Moru' }
-
 local PARTY_KEYS = { 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }
-
 local function Say(msg)
     windower.add_to_chat(2, '[Domo] ' .. msg)
 end
-
 local function Note(msg)
     windower.add_to_chat(207, '[Domo] ' .. msg)
 end
-
 local function Lower(s)
     return string.lower(tostring(s or ''))
 end
-
 local function Is_Unity(name)
     for _, n in ipairs(UNITY) do
         if Lower(n) == Lower(name) then
@@ -75,7 +66,6 @@ local function Is_Unity(name)
     end
     return false
 end
-
 local function Is_Unity_Healer(name)
     if Lower(name) == 'sylvie' then
         return true
@@ -87,9 +77,7 @@ local function Is_Unity_Healer(name)
     end
     return false
 end
-
 -- SAVED LIST        -
-
 local function Load_Preferred()
     local list = {}
     local f = io.open(PREFERRED_FILE, 'r')
@@ -104,7 +92,6 @@ local function Load_Preferred()
     end
     return list
 end
-
 local function Save_Preferred(list)
     local f = io.open(PREFERRED_FILE, 'w')
     if not f then
@@ -118,9 +105,7 @@ local function Save_Preferred(list)
     f:close()
     return true
 end
-
 -- PARTY         --
-
 -- Returns: number of real players, set of their main jobs, list of trust names
 -- that are out now (party-list names).
 local function Read_Party()
@@ -145,9 +130,7 @@ local function Read_Party()
     end
     return humans, jobs, trusts
 end
-
 -- PLAN         ---
-
 local function Resolve(name)
     name = ALIASES[Lower(name)] or name
     local spell = Find_Trust_Spell and Find_Trust_Spell(name)
@@ -158,7 +141,6 @@ local function Resolve(name)
     local short = party_name
     return { spell = spell, name = short }
 end
-
 local function Default_Sequence(jobs)
     local seq = { 'Cornelia' }
     local used = { sylvie = true }
@@ -180,7 +162,6 @@ local function Default_Sequence(jobs)
     end
     return seq
 end
-
 -- Your saved trusts: taken as they are. Only unlearned ones are skipped.
 local function Plan_Saved(saved)
     local humans, _, out_now = Read_Party()
@@ -209,14 +190,12 @@ local function Plan_Saved(saved)
     end
     return summon, notes, { humans = humans, cap = cap, out = #out_now, target = cap }
 end
-
 -- The default list (nothing saved). Returns: trusts to summon (in order), notes
 -- (why things were skipped), summary.
 local function Make_Plan_Default()
     local humans, jobs, out_now = Read_Party()
     local cap = math.min(Max_Trusts(), 6 - humans)
     local target = cap
-
     local out_set = {}
     local have_unity, healer_covered = false, false
     for _, n in ipairs(out_now) do
@@ -224,10 +203,8 @@ local function Make_Plan_Default()
         if Is_Unity(n) then have_unity = true end
         if Is_Unity_Healer(n) then healer_covered = true end
     end
-
     local chosen, chosen_set, notes = {}, {}, {}
     local healer_job_here = jobs.RDM or jobs.SCH or jobs.WHM or jobs.GEO
-
     local function Consider(name)
         local r = Resolve(name)
         if not r then
@@ -272,7 +249,6 @@ local function Make_Plan_Default()
         end
         return true
     end
-
     -- Trusts already out count as chosen so rules see them (and are not re-summoned).
     for _, n in ipairs(out_now) do
         local r = Resolve(n)
@@ -281,17 +257,14 @@ local function Make_Plan_Default()
             chosen_set[Lower(r.name)] = true
         end
     end
-
     local want_total = target
     local function Full()
         return #chosen >= want_total
     end
-
     for _, n in ipairs(Default_Sequence(jobs)) do
         if Full() then break end
         Consider(n)
     end
-
     local summon = {}
     for _, r in ipairs(chosen) do
         if not out_set[Lower(r.name)] then
@@ -300,16 +273,13 @@ local function Make_Plan_Default()
     end
     return summon, notes, { humans = humans, cap = cap, out = #out_now, target = target }
 end
-
 -- COMMANDS        ---
-
 local function Make_Plan(saved)
     if saved and #saved > 0 then
         return Plan_Saved(saved)
     end
     return Make_Plan_Default()
 end
-
 local function Run_Summon(quiet)
     if Is_Party_Leader and not Is_Party_Leader() then
         if not quiet then
@@ -340,7 +310,6 @@ local function Run_Summon(quiet)
     end
     return true
 end
-
 function Npc_Save()
     local _, _, out_now = Read_Party()
     if #out_now == 0 then
@@ -354,12 +323,10 @@ function Npc_Save()
     end
     return false
 end
-
 function Npc_Clear()
     Save_Preferred({})
     Say('Preferred trusts cleared. Summon NPC now uses the default list.')
 end
-
 function Npc_List()
     local saved = Load_Preferred()
     if #saved > 0 then
@@ -377,9 +344,7 @@ function Npc_List()
         Note(n)
     end
 end
-
 -- DISMISS ALL        -
-
 function Npc_Dismiss_All()
     if Is_Party_Leader and not Is_Party_Leader() then
         Say('Only the party leader can dismiss trusts.')
@@ -402,12 +367,10 @@ function Npc_Dismiss_All()
     end, 0)
     return true
 end
-
 -- LOW MP SWAP        -
 -- With this ON, an idle mage trust under 20% MP is dismissed and the same trust
 -- is summoned again (a fresh trust has full MP). Only trusts that really use MP
 -- count: mage jobs below, plus a few named ones. Qultada (a Corsair) never counts.
-
 local LOW_MP_PERCENT = 20
 local MAGE_JOBS = { WHM = true, BLM = true, RDM = true, SCH = true, GEO = true, SMN = true, BLU = true }
 local MAGE_EXTRA = {
@@ -416,7 +379,6 @@ local MAGE_EXTRA = {
     ['ferreous coffin'] = true, ['ygnas'] = true,
 }
 local NOT_MAGE = { ['qultada'] = true }
-
 function Is_Mage_Trust(name)
     local key = Lower(name)
     if NOT_MAGE[key] then
@@ -429,11 +391,9 @@ function Is_Mage_Trust(name)
     end
     return MAGE_EXTRA[key] and true or false
 end
-
 function Npc_LowMp_On()
     return settings and settings.trust_lowmp and true or false
 end
-
 function Npc_LowMp_Set(on)
     if not settings then
         return
@@ -448,9 +408,7 @@ function Npc_LowMp_Set(on)
         Say('Low MP swap OFF.')
     end
 end
-
 local lowmp_last = {}   -- trust name -> os.clock() of its last swap
-
 local function Swap_Trust(name)
     local r = Resolve(name)
     Say(name .. ' is low on MP: dismissing and summoning again.')
@@ -468,7 +426,6 @@ local function Swap_Trust(name)
         end, 0)
     end
 end
-
 local function LowMp_Tick()
     if not Npc_LowMp_On() then
         return
@@ -507,14 +464,12 @@ local function LowMp_Tick()
         end
     end
 end
-
 coroutine.schedule(function()
     while true do
         coroutine.sleep(2)
         pcall(LowMp_Tick)
     end
 end, 6)
-
 function Npc_Command(raw_args)
     local sub = raw_args[2] and Lower(raw_args[2])
     if not sub or sub == 'summon' or sub == 'go' then
@@ -549,7 +504,6 @@ function Npc_Command(raw_args)
         Say('//domo npc | npc save | npc clear | npc list | npc slots <1-5> | npc dismiss | npc lowmp [on|off]')
     end
 end
-
 -- Called when Domo starts: bring out saved preferred trusts (only if you saved some).
 function Trust_Preferred_Auto()
     if #Load_Preferred() == 0 then

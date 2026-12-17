@@ -14,7 +14,6 @@
 --          - follower, mage job ..... resumes normal logic right away
 --          - follower, melee job .... hangs back (no engaging) until Weakness is gone
 --      * capped at 20 minutes so a stuck buff can never freeze Domo for good.
-
 local BUFF_WEAKNESS = 1
 local BUFF_RERAISE = 113
 local RERAISE_SPELLS = { 'Reraise IV', 'Reraise III', 'Reraise II', 'Reraise' }
@@ -22,20 +21,16 @@ local MAGE_JOBS = { WHM = true, BLM = true, RDM = true, SCH = true, GEO = true, 
 local WAIT_MAX_SECONDS = 1200
 local CAST_RETRY_SECONDS = 6
 local TICK_SECONDS = 1.0
-
 weakness_wait_active = false
-
 local was_dead = false
 local had_reraise = false
 local last_trusts = {}           -- trust names seen while alive
 local weakness_since = nil
 local last_cast_try = -99
 local cast_fail_streak = 0
-
 local function Say(msg)
     windower.add_to_chat(2, '[Domo] ' .. msg)
 end
-
 local function Has_Buff(player, id)
     if not player or type(player.buffs) ~= 'table' then
         return false
@@ -47,7 +42,6 @@ local function Has_Buff(player, id)
     end
     return false
 end
-
 -- Learned is not enough: this job (main or sub, at this level) must have the spell.
 local function Spell_Accessible(player, spell)
     local levels = spell and spell.levels
@@ -64,7 +58,6 @@ local function Spell_Accessible(player, spell)
     end
     return false
 end
-
 local function Pick_Reraise(player)
     local known = windower.ffxi.get_spells() or {}
     local recasts = windower.ffxi.get_spell_recasts() or {}
@@ -80,11 +73,9 @@ local function Pick_Reraise(player)
     end
     return nil
 end
-
 local function Domo_Busy()
     return (isCasting and true) or ((isBusy or 0) > 0) or (pending_cast and true) or false
 end
-
 local function Reraise_Upkeep(player, now)
     if not Start_Engine or Has_Buff(player, BUFF_RERAISE) then
         cast_fail_streak = 0
@@ -109,7 +100,6 @@ local function Reraise_Upkeep(player, now)
         cast_fail_streak = cast_fail_streak + 1
     end
 end
-
 -- Trusts that are out right now (names as the party list shows them).
 local function Trusts_Out()
     local names = {}
@@ -124,15 +114,12 @@ local function Trusts_Out()
     end
     return names
 end
-
 local function Is_Follower()
     return Is_Party_Leader and not Is_Party_Leader()
 end
-
 local function Is_Mage(player)
     return MAGE_JOBS[player.main_job or ''] and true or false
 end
-
 -- Used by Targeting_Paused(): true while Domo should not start fights because of Weakness.
 function Weakness_Pause_Active()
     if not weakness_wait_active then
@@ -144,12 +131,10 @@ function Weakness_Pause_Active()
     end
     return true
 end
-
 -- Death_Monitor asks this so a death with Reraise up does not stop Domo.
 function Reraise_Pending()
     return was_dead and had_reraise
 end
-
 local function On_Revive(player, now)
     local weak = Has_Buff(player, BUFF_WEAKNESS)
     if not weak then
@@ -171,7 +156,6 @@ local function On_Revive(player, now)
         Say('Raised with Weakness: waiting for it to wear off.')
     end
 end
-
 local function Tick()
     local player = windower.ffxi.get_player()
     if not player or not player.vitals then
@@ -183,7 +167,6 @@ local function Tick()
         was_dead = true
         return
     end
-
     -- Alive.
     if was_dead then
         was_dead = false
@@ -191,7 +174,6 @@ local function Tick()
     end
     had_reraise = Has_Buff(player, BUFF_RERAISE)
     last_trusts = Trusts_Out()
-
     if weakness_wait_active then
         if not Has_Buff(player, BUFF_WEAKNESS) then
             weakness_wait_active = false
@@ -203,15 +185,12 @@ local function Tick()
             Say('Weakness is still on after 20 minutes. Carrying on anyway.')
         end
     end
-
     Reraise_Upkeep(player, now)
 end
-
 windower.register_event('zone change', function()
     -- Trusts are dismissed on zoning, so do not "resummon" a stale list.
     last_trusts = {}
 end)
-
 coroutine.schedule(function()
     while true do
         pcall(Tick)

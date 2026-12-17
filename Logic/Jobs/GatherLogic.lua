@@ -3,13 +3,11 @@
 -- Fishing is only a /fish repeater: it sends /fish when you are idle and does
 -- nothing while you are fishing. It does NOT play the fishing mini-game.
 -- Does NOT require //domo start.
-
 local last_use_at = 0
 local USE_COOLDOWN = 4.0
 local CLAM_COOLDOWN = 5.0
 local FISH_COOLDOWN = 3.0
 local last_fish_at = 0
-
 -- Point names (English client). Expand as needed.
 local POINTS = {
     mining = {
@@ -26,7 +24,6 @@ local POINTS = {
         'Clamming Point',
     },
 }
-
 -- Prefer first tool found in inventory.
 local TOOLS = {
     mining = {
@@ -46,20 +43,16 @@ local TOOLS = {
         'Clamming Kit',
     },
 }
-
 -- Bibiki Bay (main clamming zone)
 local CLAMMING_ZONES = {
     [4] = true, -- Bibiki Bay
 }
-
 local function Say(msg)
     windower.add_to_chat(2, '[Domo] ' .. msg)
 end
-
 local function Lower(s)
     return string.lower(tostring(s or ''))
 end
-
 local function Inventory_Has(item_name)
     local inv = windower.ffxi.get_items(0)
     if not inv then
@@ -77,7 +70,6 @@ local function Inventory_Has(item_name)
     end
     return false
 end
-
 local function Find_Tool(kind)
     for _, name in ipairs(TOOLS[kind] or {}) do
         if Inventory_Has(name) then
@@ -86,7 +78,6 @@ local function Find_Tool(kind)
     end
     return nil
 end
-
 local function Match_Kind(target_name)
     if not target_name or target_name == '' then
         return nil
@@ -101,12 +92,10 @@ local function Match_Kind(target_name)
     end
     return nil
 end
-
 local function In_Clamming_Zone()
     local info = windower.ffxi.get_info()
     return info and info.zone and CLAMMING_ZONES[info.zone] and true or false
 end
-
 local function Mode_On(kind)
     if not settings then
         return false
@@ -128,12 +117,10 @@ local function Mode_On(kind)
     end
     return false
 end
-
 function Gather_Any_On()
     return Mode_On('mining') or Mode_On('logging') or Mode_On('harvesting')
         or Mode_On('clamming') or Mode_On('fishing')
 end
-
 function Gather_Set(kind, on)
     if not settings then
         return
@@ -156,11 +143,9 @@ function Gather_Set(kind, on)
     end
     Say('Gather ' .. kind .. ': ' .. (on and 'ON' or 'OFF'))
 end
-
 function Gather_Toggle(kind)
     Gather_Set(kind, not Mode_On(kind))
 end
-
 local function Soft_Warn(kind, msg, now)
     local key = 'warn_' .. kind
     Gather_Tick._warn = Gather_Tick._warn or {}
@@ -169,7 +154,6 @@ local function Soft_Warn(kind, msg, now)
         Say(msg)
     end
 end
-
 function Gather_Tick()
     if not Gather_Any_On() then
         return
@@ -182,7 +166,6 @@ function Gather_Tick()
     if not player or (player.vitals and player.vitals.hp or 0) <= 0 then
         return
     end
-
     -- Fishing: repeat /fish when idle. Any other status (fishing, resting, event,
     -- engaged...) means do nothing, so a fish on the line is never interrupted.
     if Mode_On('fishing') and now - last_fish_at >= FISH_COOLDOWN
@@ -191,7 +174,6 @@ function Gather_Tick()
         windower.send_command('input /fish')
         return
     end
-
     -- Clamming: Bibiki Bay + Clamming Kit. Use on <me> (stand on a dig spot).
     -- Also fires if you target something whose name looks like a clamming point.
     if Mode_On('clamming') and now - last_use_at >= CLAM_COOLDOWN then
@@ -210,11 +192,9 @@ function Gather_Tick()
             end
         end
     end
-
     if now - last_use_at < USE_COOLDOWN then
         return
     end
-
     local t = windower.ffxi.get_mob_by_target('t')
     if not t or not t.name then
         return
@@ -223,13 +203,11 @@ function Gather_Tick()
     if not kind or kind == 'clamming' or not Mode_On(kind) then
         return
     end
-
     local tool = Find_Tool(kind)
     if not tool then
         Soft_Warn(kind, 'Gather ' .. kind .. ': no tool in inventory', now)
         return
     end
-
     windower.send_command('input /item "' .. tool .. '" <t>')
     isBusy = math.max(isBusy or 0, 2)
     last_use_at = now

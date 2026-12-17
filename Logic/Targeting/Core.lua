@@ -3,7 +3,6 @@
 -- predicates, claim checks, the unattackable list. No decisions are made
 -- here.
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
-
 -- TARGETING PAUSE
 -- True while TrustLogic.lua is recovering dead trusts, or while a player
 -- is being brought into the party (party_join_active). Blocks new target
@@ -38,7 +37,6 @@ return math.sqrt(
 (y - origin_y)^2
 )
 end
-
 -- UNATTACKABLE TRACKING
 unattackable_until = {}
 function Is_Unattackable(id)
@@ -110,7 +108,6 @@ else
     unattackable_until[target.id] = os.clock() + 20
 end
 end)
-
 function Is_Targetable_Monster(name)
 if not name then
 return false
@@ -127,7 +124,6 @@ end
 end
 return false
 end
-
 -- PARTY / TRUST HELPERS
 function Is_Party_Member(actor_id)
 if not actor_id then
@@ -178,7 +174,6 @@ end
 end
 return ids
 end
-
 -- PLAYER PET / LUOPAN FILTER
 --
 -- Windower exposes a player's active pet through pet_index on that
@@ -284,7 +279,6 @@ end
 -- Being on the autotarget whitelist does not override claim rules.
 return false
 end
-
 -- NM / show-ID helper: "Goblin" or "Goblin [1847392]" when show_mob_id is on.
 function Format_Mob_Name(mob)
     if not mob or not mob.name then
@@ -295,7 +289,6 @@ function Format_Mob_Name(mob)
     end
     return mob.name
 end
-
 -- NM Hunt (addon-loaded; does NOT need //domo start).
 -- Known PH (ID)  → "PH selected! Engaging the PH of …" + run-in /attack
 -- Known NM (name) → "NM TARGETED!" + run-in /attack
@@ -312,14 +305,12 @@ local nm_chase = {
     start_dist = nil,
     start_hpp = nil,
 }
-
 local function NM_Hunt_In_City()
     if Cleanup_In_City then
         return Cleanup_In_City() and true or false
     end
     return false
 end
-
 local function NM_Hunt_Is_Player(mob)
     if not mob or not mob.id then
         return false
@@ -346,14 +337,12 @@ local function NM_Hunt_Is_Player(mob)
     end
     return false
 end
-
 local function NM_Hunt_Dist(mob)
     if mob and type(mob.distance) == 'number' and mob.distance >= 0 then
         return math.sqrt(mob.distance)
     end
     return 99
 end
-
 local function NM_Hunt_Should_Chase(mob)
     if not mob or not mob.id then
         return false
@@ -366,20 +355,17 @@ local function NM_Hunt_Should_Chase(mob)
     end
     return false
 end
-
 local function NM_Hunt_Clear_Chase()
     nm_chase.id = nil
     nm_chase.start = nil
     nm_chase.start_dist = nil
     nm_chase.start_hpp = nil
 end
-
 local function NM_Hunt_Stop_Follow()
     pcall(function()
         windower.ffxi.follow(0)
     end)
 end
-
 local function NM_Hunt_Begin_Chase(mob)
     if not mob or not mob.id then
         return
@@ -389,7 +375,6 @@ local function NM_Hunt_Begin_Chase(mob)
     nm_chase.start_dist = NM_Hunt_Dist(mob)
     nm_chase.start_hpp = (type(mob.hpp) == 'number' and mob.hpp) or 100
 end
-
 local function NM_Hunt_Check_Stuck(mob)
     if not nm_chase.id or not nm_chase.start or not mob or mob.id ~= nm_chase.id then
         return
@@ -407,13 +392,11 @@ local function NM_Hunt_Check_Stuck(mob)
         NM_Hunt_Clear_Chase()
     end
 end
-
 function NM_Hunt_Announce_Current()
     -- Force a re-eval of current <t> (used when toggling NM Hunt ON).
     nm_hunt_last_id = nil
     nm_hunt_special_announced = nil
 end
-
 -- Direct engage. Does not use Engage_Target() so Semi-Auto still works.
 -- kind: 'ph' | 'nm'
 function NM_Hunt_Engage(mob, kind)
@@ -435,7 +418,6 @@ function NM_Hunt_Engage(mob, kind)
         return false
     end
     nm_hunt_engage_id = mob.id
-
     -- One special line per id (avoids double "NM TARGETED!")
     if nm_hunt_special_announced ~= mob.id then
         nm_hunt_special_announced = mob.id
@@ -456,7 +438,6 @@ function NM_Hunt_Engage(mob, kind)
             ))
         end
     end
-
     if Select_Target_By_Id then
         Select_Target_By_Id(mob)
     end
@@ -465,14 +446,12 @@ function NM_Hunt_Engage(mob, kind)
     end
     windower.send_command('input /attack on')
     windower.send_command('input /lockon')
-
     combat_locked_target_id = mob.id
     managed_target_id = mob.id
     engage_sent_target_id = mob.id
     NM_Hunt_Begin_Chase(mob)
     return true
 end
-
 function NM_Hunt_Handle_Special(mob)
     if not mob or not mob.id then
         return
@@ -485,11 +464,9 @@ function NM_Hunt_Handle_Special(mob)
         NM_Hunt_Engage(mob, 'nm')
     end
 end
-
 function NM_Hunt_Engage_PH(mob)
     return NM_Hunt_Engage(mob, 'ph')
 end
-
 local function NM_Hunt_Tick()
     if not settings or not settings.show_mob_id then
         nm_hunt_last_id = nil
@@ -498,16 +475,13 @@ local function NM_Hunt_Tick()
         NM_Hunt_Clear_Chase()
         return
     end
-
     -- Cities: no NM hunt spam (and no auto-engage).
     if NM_Hunt_In_City() then
         nm_hunt_last_id = nil
         return
     end
-
     local t = windower.ffxi.get_mob_by_target('t')
     local id = t and t.id or nil
-
     if id == nm_hunt_last_id then
         if id and t and NM_Hunt_Should_Chase(t) then
             local player = windower.ffxi.get_player()
@@ -524,7 +498,6 @@ local function NM_Hunt_Tick()
         end
         return
     end
-
     nm_hunt_last_id = id
     if id ~= nm_hunt_engage_id then
         nm_hunt_engage_id = nil
@@ -534,7 +507,6 @@ local function NM_Hunt_Tick()
     if not t or not t.name or not t.id then
         return
     end
-
     -- Player easter egg (outside cities — cities already returned).
     if NM_Hunt_Is_Player(t) then
         local player = windower.ffxi.get_player()
@@ -548,11 +520,9 @@ local function NM_Hunt_Tick()
         ))
         return
     end
-
     windower.add_to_chat(2, string.format('[Domo] Targeting: %s, ID: %d', t.name, t.id))
     NM_Hunt_Handle_Special(t)
 end
-
 function Start_NM_Hunt_Monitor()
     if nm_hunt_started then
         return

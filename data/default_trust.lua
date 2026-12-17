@@ -11,14 +11,11 @@
 --      and active Unity Leader is NOT a healer Unity, summon Cherukiki (or Kupipi)
 --   6. Fallback pool to fill open slots: Joachim -> Ulmia -> Qultada
 -- ============================================================================
-
 local DefaultTrust = {}
-
 DefaultTrust.ALWAYS_CORE = {
     'Cornelia',
     'Monberaux',
 }
-
 DefaultTrust.UNITY_LEADERS = {
     'Sylvie (UC)',
     'Apururu (UC)',
@@ -31,22 +28,18 @@ DefaultTrust.UNITY_LEADERS = {
     'Flaviria (UC)',
     'Ayame (UC)',
 }
-
 DefaultTrust.HEALER_UNITY_LEADERS = {
     ['apururu (uc)']    = true,
     ['yoran-oran (uc)'] = true,
     ['pieuje (uc)']     = true,
 }
-
 DefaultTrust.HEALER_FALLBACKS = {
     'Cherukiki',
     'Kupipi',
 }
-
 DefaultTrust.FALLBACK_POOL = {
     'Joachim',
     'Ulmia',
     'Qultada',
 }
-
 return DefaultTrust

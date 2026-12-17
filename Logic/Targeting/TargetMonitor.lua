@@ -2,7 +2,6 @@
 -- Target_Monitor(): keeps the committed target valid, releases the lock when
 -- combat ends, re-engages when it is safe.
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
-
 -- TARGET MONITOR
 function Target_Monitor()
 while Start_Engine do

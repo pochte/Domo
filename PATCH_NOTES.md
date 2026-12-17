@@ -1,7 +1,5 @@
 # Domo — Patch Notes
-
-## 1.2 — Buy rebuilt, Trade Go/Stop merged
-
+## 1.0.0 — Initial release
 - **Buy rebuilt:** `//domo buy <item> <count|fill>`.
   - Domo interacts with the NPC, reads the shop list and buys the requested item.
   - `fill` calculates available inventory space, including partially filled stacks.
@@ -13,10 +11,9 @@
 - **Learn mode:** Allows special NPC menus to be recorded for later buying. Experimental.
 - **Buy UI:** Added a Buy group under Utility → Cleanup, including saved items, Buy Last, Buy Stop and Learn Done.
 - **Trade UI:** Trade Go and Trade Stop now share one button. The button changes while a trade is running.
+- **Sell queues:** Inventory selling runs in batches of 32 slots with a 0.5-second pause between batches, then reports total gil earned once at completion.
 - Removed the separate Trade Target button. `//domo trade target` remains available.
-
-## 1.1 — DeathLogic, level sync, Sneak/Invisible, fishing and targeting
-
+### Party, job and automation systems
 - **Death / Raise coordination:** Added `Logic/Party/DeathLogic.lua`.
   - Party automation pauses appropriately on death.
   - Players coordinate raise attempts using the strongest available raise spell.
@@ -30,9 +27,7 @@
 - **Sneak / Invisible:** Improved spell lookup, casting reliability and feedback when busy or on cooldown.
 - **Fishing:** Added the Gather Mode fishing repeater. Repeats `/fish` only while idle; does not play the fishing minigame or interrupt a bite.
 - **Start without a target:** Starting Domo or receiving a party start command now selects the current valid target or the closest attackable mob.
-
-## 1.0 — Pharmacy, Battle Distance, Safety and Utility expansion
-
+### Pharmacy, Battle Distance, safety and utility
 - **Battle Distance:** Added separate Travel, Combat, Pull, Cast Max and Cast Min settings.
   - Combat distance can be adjusted in the UI.
   - Previous values, reset and save controls included.
@@ -61,11 +56,8 @@
 - **BCNM:** Added additional orb support, including Microcosmic and Macrocosmic orbs.
 - **Pharmacy:** Dancers prioritise Healing Waltz; spells are only selected when the current jobs can cast them.
 - **Trusts and Level Sync:** Trust summoning works while Domo is stopped; Level Sync recovery improved.
-
 ## Previous updates
-
 ### NM Hunt, Utility tab, Trusts and chest handling
-
 - Reorganised the five UI tabs:
   1. Controls
   2. Trusts
@@ -85,9 +77,7 @@
 - Improved Trust detection and party summon/dismiss requests.
 - Improved mouse handling so clicks outside Domo's panel are passed to other addons.
 - Added job information to the Domo panel title, including Master Level when available.
-
 ### Earlier highlights
-
 - Abyssea proc mode: Red, Blue and Yellow.
 - Escha Emblazoned Reliquary interaction.
 - Automatic trash dropping, NPC selling and trade queues.

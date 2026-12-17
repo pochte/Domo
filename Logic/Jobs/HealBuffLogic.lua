@@ -102,11 +102,9 @@ entrust_last_cast   = entrust_last_cast   or {}
 entrust_last_target = entrust_last_target or {}
 entrust_warn_last   = entrust_warn_last   or {}
 ENTRUST_BUBBLE_DURATION = 300 -- seconds; a player holds ONE Indi, so don't overwrite another entrust spell's target within this window
-
 local function Member_Job(m)
     return Get_Party_Member_Job(m)
 end
-
 local function Entrust_Candidate_Ok(key, m, me_zone)
     return key ~= 'p0'                     -- Entrust is never self-cast
         and m
@@ -119,7 +117,6 @@ local function Entrust_Candidate_Ok(key, m, me_zone)
         and m.mob.distance
         and math.sqrt(m.mob.distance) <= 20
 end
-
 -- Names already holding a *different* entrust spell from us.
 local function Entrust_Claimed(this_spell, now)
     local claimed = {}
@@ -130,7 +127,6 @@ local function Entrust_Claimed(this_spell, now)
     end
     return claimed
 end
-
 -- The ONE other player in the party, or nil when there is none or more
 -- than one. A member we cannot see (other zone) counts as a player, since
 -- trusts are always next to us.
@@ -147,7 +143,6 @@ local function Only_Other_Player(party)
     end
     return nil
 end
-
 -- Supports targets = { jobs = {...} } (priority order),
 -- targets = { players_only = true, exclude_self = true } (any in-range player)
 -- and targets = { lone_leader_unknown_job = true }: the only other player in
@@ -193,8 +188,6 @@ function Find_Entrust_Target(eb, party, me_zone, now)
     end
     return nil
 end
-
-
 -- Set false once Entrust is working.
 ENTRUST_DEBUG = false
 --(ENTRUST_DEBUG == nil) and true or ENTRUST_DEBUG
@@ -206,7 +199,6 @@ function Entrust_Debug(key, msg)
     entrust_dbg_last[key] = t
     windower.add_to_chat(207, '[Domo][Entrust] ' .. msg)
 end
-
 -- Why Can_Cast_Ability said no, for the debug output.
 function Ability_Block_Reason(name)
     local ability = res.job_abilities:with('name', name)
@@ -263,13 +255,11 @@ geo_blaze_pending_since = geo_blaze_pending_since or nil
 geo_summon_pending = geo_summon_pending or false
 geo_summon_blazed = geo_summon_blazed or false
 geo_unbuffed_pet_id = geo_unbuffed_pet_id or nil
-
 local GEO_LUOPAN_ENDING_ABILITIES = {
     'Concentric Pulse',
     'Radial Arcana',
     'Mending Halation',
 }
-
 local function Geo_Bind_Pending_Blaze_Pet(pet)
     if geo_blaze_pending and geo_blaze_pending_since
         and os.clock() - geo_blaze_pending_since > 15
@@ -292,7 +282,6 @@ local function Geo_Bind_Pending_Blaze_Pet(pet)
     end
     return false
 end
-
 local function Geo_Pet_Is_Blaze(pet)
     if not pet then return false end
     Geo_Bind_Pending_Blaze_Pet(pet)
@@ -303,12 +292,10 @@ local function Geo_Pet_Is_Blaze(pet)
     -- Treat it as protected rather than risk destroying a Blaze-enhanced pet.
     return geo_unbuffed_pet_id == nil or pet.id ~= geo_unbuffed_pet_id
 end
-
 function Geo_Confirm_Luopan_Summon(was_blazed)
     geo_summon_pending = true
     geo_summon_blazed = was_blazed and true or false
 end
-
 -- Geo-Frailty is cached once per mob in debuff_last_cast, and the cached record
 -- skips the whole GEO block. When the Luopan dies the record has to go, or the
 -- same mob never gets Frailty again. This keeps its own watch table instead of
@@ -316,7 +303,6 @@ end
 -- call Geo_Pet_Is_Blaze with a live pet and can otherwise stay true forever.
 geo_frailty_watch = geo_frailty_watch or {}  -- [spell_key] = { since, pet_seen }
 local GEO_LUOPAN_SPAWN_GRACE = 15            -- seconds to wait for a fresh Luopan to appear
-
 local function Geo_Refresh_Frailty_Record(target, pet)
     if current_job ~= 'GEO' or not target or not target.id then return end
     local spell_key = tostring(target.id) .. ':Geo-Frailty'
@@ -343,10 +329,8 @@ local function Geo_Refresh_Frailty_Record(target, pet)
     debuff_last_cast['before:' .. spell_key] = nil
     geo_frailty_watch[spell_key] = nil
 end
-
 local function Geo_Handle_Luopan_Before_Frailty(pet)
     if current_job ~= 'GEO' or not pet then return false end
-
     local pet_hpp = pet.hpp or 100
     -- Recovery abilities are always permitted, including on a Blaze Luopan.
     if pet_hpp <= 30 and Can_Cast_Ability('Dematerialize') then
@@ -359,12 +343,10 @@ local function Geo_Handle_Luopan_Before_Frailty(pet)
         self_ability_last_cast['Life Cycle'] = os.clock()
         return true
     end
-
     -- Never destroy a Luopan known to have been summoned with Blaze of Glory.
     if Geo_Pet_Is_Blaze(pet) then
         return false
     end
-
     -- An unbuffed Luopan may be ended to make room for Geo-Frailty on the
     -- newly selected enemy. Only do this after the recovery options above
     -- are not currently usable.
@@ -372,7 +354,6 @@ local function Geo_Handle_Luopan_Before_Frailty(pet)
         (pet_hpp <= 30 and Can_Cast_Ability('Dematerialize'))
         or (pet_hpp <= 40 and Can_Cast_Ability('Life Cycle'))
     if recovery_available then return false end
-
     for _, ability_name in ipairs(GEO_LUOPAN_ENDING_ABILITIES) do
         if Can_Cast_Ability(ability_name) then
             Cast_Ability(ability_name)
@@ -384,7 +365,6 @@ local function Geo_Handle_Luopan_Before_Frailty(pet)
     end
     return false
 end
-
 -- Follow-up abilities (notably Ecliptic Attrition) wait for the newly created
 -- Luopan rather than firing before the geomancy spell has finished summoning it.
 function Schedule_Follow_Up(ability_name, wait_for_pet)
@@ -402,7 +382,6 @@ function Schedule_Follow_Up(ability_name, wait_for_pet)
         end
     end, 0)
 end
-
 -- True while a debuff is due on the current target and can be cast now.
 -- Combat and the skillchain monitor yield to Buff_Tick so RDM applies debuffs first.
 function Debuff_Pending()
@@ -471,7 +450,6 @@ function Debuff_Pending()
     end
     return false
 end
-
 -- buff logic
 function Buff_Tick()
     if BRD_May_Sing and not BRD_May_Sing() then
@@ -732,7 +710,6 @@ function Buff_Tick()
             end
         end
     end
-
     -- SOFT REGEN: party members missing a little HP, but not enough for a cure.
     -- Profile:
     --   regen = { spell = 'Regen IV', fallback = 'Regen III', min_hpp = 75, max_hpp = 99, interval = 1.5, range = 20, self = true }

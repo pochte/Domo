@@ -38,13 +38,10 @@
 --   ui/sections/utility_gather.lua    Utility: Gather Mode
 --   ui/sections/utility_battle.lua    Utility: Battle Zones + Voidwalker
 --   ui/UI.lua                    helpers, state, draw, input, Create (this file)
-
 local texts = require('texts')
 local images = require('images')
-
 local UI_PATH = windower.addon_path .. 'ui/'
 dofile(UI_PATH .. 'ui_const.lua')
-
 -- Pull constants into locals for readable engine code
 local C = UI_C
 local BASE_W = C.BASE_W
@@ -73,7 +70,6 @@ local SKINS = C.SKINS
 local PILL = C.PILL
 local FILL = C.FILL
 local FALLBACK_PHRASES = C.FALLBACK_PHRASES
-
 -- HELPERS
 local function Run(cmdline)
     windower.send_command('Domo ' .. cmdline)
@@ -82,52 +78,40 @@ local function Run(cmdline)
         pcall(Mirror_Send, cmdline)
     end
 end
-
 -- Reads a game/Domo global without ever throwing.
 local function Safe(fn)
     local ok, value = pcall(fn)
-
     return ok and value or nil
 end
-
 -- True when you can do leader-only things: you lead the party, or are solo.
 -- (Is_Party_Leader lives in LeaderLogic.lua.)
 local function Is_Leader()
     if not Is_Party_Leader then
         return true
     end
-
     local ok, value = pcall(Is_Party_Leader)
-
     if ok then
         return value and true or false
     end
-
     return true
 end
-
 local function On_Off(command, get)
     return {
         toggle = command,
         active = function() return Safe(get) and true or false end,
     }
 end
-
 local function Target_Player_Name()
     local t = windower.ffxi.get_mob_by_target('t')
-
     if t and t.name and not t.is_npc then
         return t.name
     end
-
     return nil
 end
-
 -- Runs fn(name) with the targeted player's name, or says what to do.
 local function With_Target(what, fn)
     return function()
         local name = Target_Player_Name()
-
         if name then
             fn(name)
         else
@@ -135,37 +119,30 @@ local function With_Target(what, fn)
         end
     end
 end
-
 local function Radius()
     return tonumber(Safe(function() return origin_radius end)) or 20
 end
-
 local function Bump_Radius(delta)
     return function()
         Run('range ' .. math.max(1, Radius() + delta))
     end
 end
-
 local function Radius_Tip(delta)
     return function()
         return 'Radius ' .. Radius() .. ' yalms. Click: hunt ' .. math.abs(delta)
             .. (delta > 0 and ' farther.' or ' closer.')
     end
 end
-
 -- Bump_UI_Scale is defined after Layout/Save_Pos (see bottom of file).
-
 local function Trust_Phrase(kind)
     return (Party_Phrase_Text and Party_Phrase_Text('trust_' .. kind)) or ('trust ' .. kind)
 end
-
 -- Trusts currently standing in your party (NPC members / known trust names).
 local function Trusts_In_Party()
     local out = {}
     local party = windower.ffxi.get_party()
     local me = windower.ffxi.get_player()
     local me_name = me and me.name and me.name:lower() or ''
-
     if party then
         for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
             local m = party[key]
@@ -205,10 +182,8 @@ local function Trusts_In_Party()
             end
         end
     end
-
     return out
 end
-
 -- STATE (declared up here because buttons read and change it)
 local pos = { x = DEFAULT_POS.x, y = DEFAULT_POS.y }
 local scale = 1.20                  -- default ~20% larger so labels do not overlap
@@ -220,7 +195,6 @@ local collapsed = {}
 local job_display_all = false
 local job_collapsed = {}  -- [job] = true when collapsed
 local cleanup_collapsed = { trash = true, sell = true, trade = true, buy = true }
-
 -- ACCORDION: too many open groups/sections makes the UI freeze, so opening one closes
 -- the others. (A group keeps its parent group open.)
 local function Accordion_Open_Group(key, parent)
@@ -235,57 +209,44 @@ local function Accordion_Open_Group(key, parent)
 end
 local game_muted = false
 local game_sound_saved = nil  -- previous Windower Sound setting (true/false/nil)
-
 local Apply_Skin                  -- defined further down
-
 local function Cycle_Label(c)
     local current = Safe(c.get)
-
     for _, o in ipairs(c.options) do
         if o.key == current then
             return o.label
         end
     end
-
     return tostring(current or '?')
 end
-
 local function Cycle_Button(prefix, tip, options, get)
     local c = { options = options, get = get }
-
     return {
         cycle = c,
         tip = tip,
         label = function() return prefix .. ': ' .. Cycle_Label(c) end,
     }
 end
-
 local function Advance_Cycle(c)
     local current = Safe(c.get)
     local n, start = #c.options, 0
-
     for i, o in ipairs(c.options) do
         if o.key == current then
             start = i
         end
     end
-
     for step = 1, n do
         local o = c.options[(start - 1 + step) % n + 1]
-
         if o.key == current then
             break
         end
-
         if (not o.available) or Safe(o.available) then
             o.run()
             return
         end
     end
-
     windower.add_to_chat(167, '[Domo] No other option is available for that right now.')
 end
-
 -- Order: Semi-Auto -> Leader -> Follower (Follower skipped when solo / no one to follow).
 -- Short labels so "Mode: Leader" fits the button without clipping.
 local ROLE_CYCLE = Cycle_Button('Mode', 'Click to change: Semi-Auto, Leader, or Follower.', {
@@ -322,26 +283,22 @@ local ROLE_CYCLE = Cycle_Button('Mode', 'Click to change: Semi-Auto, Leader, or 
     end
     return (settings.assist or '') ~= '' and 'follower' or 'leader'
 end)
-
 local NUKE_CYCLE = Cycle_Button('Nukes', 'Click to change: Free Nuke, Burst Only, or Off.', {
     { key = 'free',  label = 'Free Nuke', run = function() Set_Nuke_Mode('free') end,
       available = function() return active_profile and active_profile.free_nuke end },
     { key = 'burst', label = 'Burst Only', run = function() Set_Nuke_Mode('burst') end },
     { key = 'off',   label = 'Off', run = function() Set_Nuke_Mode('off') end },
 }, function() return nuke_mode end)
-
 local WS_CYCLE = Cycle_Button('Skillchain', 'Click to change: Full Chain, Party Chain, or Opener Only.', {
     { key = 'chain', label = 'Full Chain', run = function() Run('chainmode') end,
       available = function() return Raw_WS_Chain and Raw_WS_Chain() end },
     { key = 'party', label = 'Party Chain', run = function() Run('partychain') end },
     { key = 'open',  label = 'Opener Only', run = function() Run('openmode') end },
 }, function() return ws_mode end)
-
 local SKIN_CYCLE = Cycle_Button('Skin', 'Click to change the panel look: FFXI or FFXIV.', {
     { key = 1, label = 'FFXI',  run = function() Apply_Skin(1) end },
     { key = 2, label = 'FFXIV', run = function() Apply_Skin(2) end },
 }, function() return skin_index end)
-
 -- BUTTONS
 -- party       = phrase key (PartyCommands.lua, so renamed phrases work)
 -- cmd         = //domo command run on this character
@@ -354,14 +311,11 @@ local SKIN_CYCLE = Cycle_Button('Skin', 'Click to change the panel look: FFXI or
 -- slot        = filled in on the fly (the trust buttons)
 local function Trust_Slots(count, leader_only)
     local slots = {}
-
     for _ = 1, count do
         slots[#slots + 1] = { label = '', slot = true, hidden = true, leader_only = leader_only, trust = true }
     end
-
     return slots
 end
-
 -- ZONES (its own section: SETTINGS: Zones)
 -- Each zone is a little [+] group inside that section. To add a zone, add another
 -- Zone_Group('key', 'Title', { buttons... }) to ZONE_GROUPS below; the header,
@@ -392,8 +346,6 @@ local function Zone_Group(key, title, buttons, parent)
     end
     return out
 end
-
-
 -- Hand helpers + shared state to the sections module (dofile only sees globals).
 UI_H = {
     Run = Run,
@@ -411,10 +363,8 @@ UI_H = {
     cleanup_collapsed = cleanup_collapsed,
     Accordion_Open_Group = Accordion_Open_Group,
 }
-
 -- Builds global SECTIONS and ZONE_GROUPS
 dofile(UI_PATH .. 'ui_sections.lua')
-
 local ALL = {}
 for si, sec in ipairs(SECTIONS) do
     for _, b in ipairs(sec.buttons) do
@@ -427,17 +377,14 @@ for si, sec in ipairs(SECTIONS) do
         b.i = #ALL
     end
 end
-
 local confirm_index = nil
 for _, b in ipairs(ALL) do
     if b.confirm then
         confirm_index = b.i
     end
 end
-
 local ASSETS = windower.addon_path .. 'ui\\assets\\'
 local POS_FILE = windower.addon_path .. 'data/ui_pos.txt'
-
 local built = false
 local O = {}                      -- images
 local T = {}                      -- texts
@@ -454,11 +401,9 @@ local icon_pressed = false
 local confirm_until = 0
 local mouse_x, mouse_y = 0, 0
 local tip_key, tip_text, tip_since = nil, nil, 0
-
 for si = 1, #SECTIONS do
     collapsed[si] = false
 end
-
 -- SAVED POSITION
 local function Load_Pos()
     local ok, f = pcall(io.open, POS_FILE, 'r')
@@ -496,7 +441,6 @@ local function Load_Pos()
         end
     end
 end
-
 local function Save_Pos()
     pcall(function()
         local f = io.open(POS_FILE, 'w')
@@ -519,14 +463,11 @@ local function Save_Pos()
         end
     end)
 end
-
 Domo_Save_UI_Pos = Save_Pos
-
 local function In_Icon(x, y)
     return x >= icon_pos.x and x <= icon_pos.x + ICON_SIZE
         and y >= icon_pos.y and y <= icon_pos.y + ICON_SIZE
 end
-
 local function Place_Icon()
     if O.icon then
         O.icon:pos(icon_pos.x, icon_pos.y)
@@ -534,7 +475,6 @@ local function Place_Icon()
         O.icon:visible(true)
     end
 end
-
 -- STATUS
 local function Status()
     if not Start_Engine then
@@ -554,7 +494,6 @@ local function Status()
     end
     return 'RUNNING', { 120, 230, 140 }
 end
-
 -- BUTTON STATE
 local function Is_Active(b)
     if b.mute_toggle then
@@ -565,14 +504,12 @@ local function Is_Active(b)
     end
     return b.active and b.active() and true or false
 end
-
 local function Is_Gated(b)
     if b.disabled then
         return true
     end
     return b.leader_only and not Is_Leader()
 end
-
 local function Scale_Bar_Label()
     local pct = math.floor((scale or 1) * 100 + 0.5)
     -- Wide visual bar 50% .. 250%
@@ -584,11 +521,9 @@ local function Scale_Bar_Label()
     local bar = string.rep('#', filled) .. string.rep('.', cells - filled)
     return string.format('UI SCALE  [%s]  %d%%', bar, pct)
 end
-
 local function Mute_Label()
     return game_muted and 'Mute Game: ON' or 'Mute Game: OFF'
 end
-
 local function Current_Label(b)
     if b.dynamic_label then
         local ok, v = pcall(b.dynamic_label)
@@ -604,14 +539,11 @@ local function Current_Label(b)
         return Mute_Label()
     end
     local label = b.label
-
     if type(label) == 'function' then
         return Safe(label) or ''
     end
-
     return label or ''
 end
-
 -- Shrinks the font for long labels so they stay inside the button.
 local function Label_Base(text)
     local t = tostring(text or '')
@@ -619,7 +551,6 @@ local function Label_Base(text)
         return 11
     end
     local n = #t
-
     if n <= 10 then
         return 10
     elseif n <= 14 then
@@ -627,21 +558,17 @@ local function Label_Base(text)
     elseif n <= 18 then
         return 8
     end
-
     return 7
 end
-
 -- GEOMETRY
 -- Positions are worked out at scale 1.0, top to bottom, for the current tab
 -- only; collapsed sections keep just their header.
 -- Panel HEIGHT is locked to the tallest tab so switching tabs does not
 -- rescale / jump the window frame (width is always BASE_W).
 local fixed_panel_height = nil
-
 function Cleanup_Invalidate_Height()
     fixed_panel_height = nil
 end
-
 local function Apply_Cleanup_Groups()
     for _, sec in ipairs(SECTIONS) do
         for _, b in ipairs(sec.buttons) do
@@ -653,7 +580,6 @@ local function Apply_Cleanup_Groups()
         end
     end
 end
-
 local function Measure_Tab_Height(tab_index)
     local y = ROW_Y0 + TAB_H + 8
     for si, sec in ipairs(SECTIONS) do
@@ -691,7 +617,6 @@ local function Measure_Tab_Height(tab_index)
     end
     return y + 6
 end
-
 local function Recompute_Fixed_Height()
     local max_h = MIN_H
     for ti = 1, #TABS do
@@ -703,31 +628,24 @@ local function Recompute_Fixed_Height()
     -- Floor so short tabs still feel roomy; avoid huge jumps from empty slots.
     fixed_panel_height = math.max(max_h, 220)
 end
-
 local function Compute()
     Apply_Cleanup_Groups()
     layout.buttons, layout.headers, layout.tabs = {}, {}, {}
-
     if minimized then
         layout.height = MIN_H
         return
     end
-
     for ti = 1, #TABS do
         layout.tabs[ti] = { x = 12 + (ti - 1) * (TAB_W + TAB_GAP), y = ROW_Y0, w = TAB_W, h = TAB_H }
     end
-
     local y = ROW_Y0 + TAB_H + 8
-
     for si, sec in ipairs(SECTIONS) do
         if sec.tab == current_tab then
             layout.headers[si] = { x = 12, y = y, w = BASE_W - 24, h = HEADER_H }
             y = y + HEADER_H + HEADER_GAP
-
             if not collapsed[si] then
                 local k = 0
                 local extra = 0
-
                 for _, b in ipairs(sec.buttons) do
                     if not b.hidden and not (b.visible and not b.visible()) then
                         if b.slider_widget then
@@ -784,29 +702,23 @@ local function Compute()
                         end
                     end
                 end
-
                 y = y + math.ceil(math.max(k, 1) / COLS) * ROW_STEP + extra
             end
-
             y = y + SECTION_GAP
         end
     end
-
     if not fixed_panel_height then
         Recompute_Fixed_Height()
     end
     -- Content may be shorter than the fixed frame; never shrink on tab change.
     layout.height = math.max(y + 6, fixed_panel_height or y + 6)
 end
-
 local function Short_Name(name)
     if #name > 11 then
         return name:sub(1, 10) .. '..'
     end
-
     return name
 end
-
 -- Fills the trust slots. Personal section: a DIS button for each trust in
 -- your party. Party section: DIS for each of those, then SMN for each known
 -- trust (data/known_trusts.txt + popular defaults + past summons).
@@ -815,7 +727,6 @@ local function Resolve_Trust_Slots()
         if sec.trusts then
             local present, present_set, entries = Trusts_In_Party(), {}, {}
             local leader_note = sec.trusts == 'personal'
-
             for _, name in ipairs(present) do
                 present_set[name:lower()] = true
                 entries[#entries + 1] = {
@@ -825,7 +736,6 @@ local function Resolve_Trust_Slots()
                         or ('Asks the leader to dismiss ' .. name .. '. Everyone holds.'),
                 }
             end
-
             if sec.trusts == 'party' then
                 local names = {}
                 local seen = {}
@@ -844,7 +754,6 @@ local function Resolve_Trust_Slots()
                     end
                 end
                 table.sort(names, function(a, b) return a:lower() < b:lower() end)
-
                 for _, name in ipairs(names) do
                     entries[#entries + 1] = {
                         label = 'SMN ' .. Short_Name(name),
@@ -853,16 +762,12 @@ local function Resolve_Trust_Slots()
                     }
                 end
             end
-
             local k = 0
-
             for _, b in ipairs(sec.buttons) do
                 -- Only trust slots (not food/job slots that also use .slot).
                 if b.trust or (b.slot and not b.food_slot and not b.job_slot) then
                     k = k + 1
-
                     local e = entries[k]
-
                     if e then
                         b.hidden = false
                         b.label = e.label
@@ -934,8 +839,6 @@ local function Resolve_Trust_Slots()
     -- Slot visibility changed: re-measure tallest tab so frame stays stable.
     fixed_panel_height = nil
 end
-
-
 -- Fill Job Settings tab from current_job + Jobs/JobSettings.lua helpers.
 local function Resolve_Job_Settings()
     local job = tostring(current_job or (windower.ffxi.get_player() and windower.ffxi.get_player().main_job) or '')
@@ -958,7 +861,6 @@ local function Resolve_Job_Settings()
             pcall(config.save, settings, windower.ffxi.get_player().name)
         end
     end
-
     -- FFXI job list order (same as the job levels page).
     local JOB_ORDER = {
         'WAR', 'MNK', 'WHM', 'BLM',
@@ -968,18 +870,15 @@ local function Resolve_Job_Settings()
         'COR', 'PUP', 'DNC', 'SCH',
         'GEO', 'RUN',
     }
-
     add('Reload Job (' .. (job ~= '' and job or '?') .. ')',
         'Re-check main job and reload profile.',
         function()
             if Reload_Job_Profile then Reload_Job_Profile()
             elseif Update_Job_Profile then Update_Job_Profile(true) end
         end)
-
     add('Display All: ' .. (job_display_all and 'ON' or 'OFF'),
         'ON = list every job header in FFXI order. Each still opens/closes alone.',
         function() job_display_all = not job_display_all end)
-
     local function show(j)
         return job_display_all or is_mine(j)
     end
@@ -1009,22 +908,18 @@ local function Resolve_Job_Settings()
         }
         return open
     end
-
     local ok_mb, BatchAMB = pcall(require, 'Logic/Combat/BatchAMB')
     if not ok_mb then BatchAMB = nil end
     local ok_bj, BatchBJobs = pcall(require, 'Logic/Jobs/BatchBJobs')
     if not ok_bj then BatchBJobs = nil end
     local ok_rl, RangedLogic = pcall(require, 'Logic/Combat/rangedlogic')
     if not ok_rl then RangedLogic = nil end
-
     local TWILIGHT_JOBS = { WHM = true, BLM = true, RDM = true, DRK = true, SMN = true, SCH = true, GEO = true }
     local CASTER_NUKE_JOBS = { BLM = true, RDM = true, SCH = true, GEO = true, DRK = true }
-
     -- Per-job option panels (only jobs with real settings).
     local function fill_job(j)
         if not show(j) then return end
         if not job_header(j) then return end
-
         -- Twilight Cloak Impact toggle for all 7 equippable jobs (WHM/BLM/RDM/DRK/SMN/SCH/GEO)
         if TWILIGHT_JOBS[j] then
             local imp_on = (settings and settings.job_impact_enabled) or (BatchAMB and BatchAMB.state and BatchAMB.state.impact_enabled) or false
@@ -1040,7 +935,6 @@ local function Resolve_Job_Settings()
                     return (settings and settings.job_impact_enabled) or (BatchAMB and BatchAMB.state and BatchAMB.state.impact_enabled) or false
                 end)
         end
-
         -- Magic Type & High Tier Nuke (Free Nuke / MB Only - End of Chain)
         if CASTER_NUKE_JOBS[j] then
             local mtype = (settings and settings.job_magic_type) or (BatchAMB and BatchAMB.state and BatchAMB.state.magic_type) or 'Auto'
@@ -1068,7 +962,6 @@ local function Resolve_Job_Settings()
                     quiet_save()
                 end)
         end
-
         -- RDM Convert Mode (Idle Only / Safe / Whenever)
         if j == 'RDM' then
             local cmode = (settings and settings.job_rdm_convert) or 'Safe'
@@ -1086,7 +979,6 @@ local function Resolve_Job_Settings()
                     quiet_save()
                 end)
         end
-
         -- RNG & COR Ranged/Melee WS Mode + COR One-Shot Bolter's Roll (Double-Up Only)
         if j == 'COR' or j == 'RNG' then
             local wsm = (settings and settings.job_ranged_ws_mode) or 'Ranged'
@@ -1111,7 +1003,6 @@ local function Resolve_Job_Settings()
                     end
                 end)
         end
-
         if j == 'THF' then
             local on = (Job_THF_TH_Mode and Job_THF_TH_Mode()) and true or false
             add('TH Mode: ' .. (on and 'ON' or 'OFF'),
@@ -1124,7 +1015,6 @@ local function Resolve_Job_Settings()
                     end
                 end,
                 function() return Job_THF_TH_Mode and Job_THF_TH_Mode() end)
-
         elseif j == 'MNK' then
             add(Mnk_Chi_Label and Mnk_Chi_Label() or 'Chi Blast: PULL',
                 'OFF = never. PULL = open only. FIGHT = only at max Boost, never mid-skillchain.',
@@ -1132,7 +1022,6 @@ local function Resolve_Job_Settings()
                     if Mnk_Cycle_Chi_Mode then Mnk_Cycle_Chi_Mode() end
                 end,
                 function() return Mnk_Chi_Mode and Mnk_Chi_Mode() ~= 'off' end)
-
         elseif j == 'WHM' then
             local cur = (Job_WHM_Barspell and Job_WHM_Barspell()) or 'Barfira'
             local cur2 = (Job_WHM_Barspell_Status and Job_WHM_Barspell_Status()) or 'None'
@@ -1142,13 +1031,11 @@ local function Resolve_Job_Settings()
             add('Status Bar: ' .. cur2, 'Status bar only.', function()
                 Job_Cycle('job_whm_barspell_status', JobSettings_Barspells_Status and JobSettings_Barspells_Status() or { 'None' })
             end)
-
         elseif j == 'BLM' then
             local cur = (Job_BLM_Element and Job_BLM_Element()) or 'Auto'
             add('Element: ' .. cur, 'Nuke element. Auto = weakness.', function()
                 Job_Cycle('job_blm_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
             end)
-
         elseif j == 'RDM' then
             local en = (Job_RDM_Enspell and Job_RDM_Enspell()) or 'Enthunder'
             local el = (Job_RDM_Element and Job_RDM_Element()) or 'Auto'
@@ -1158,7 +1045,6 @@ local function Resolve_Job_Settings()
             add('Nuke Element: ' .. el, 'Independent of enspell.', function()
                 Job_Cycle('job_rdm_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
             end)
-
         elseif j == 'BRD' then
             local slots = (Job_BRD_Song_Slots and Job_BRD_Song_Slots()) or 4
             local honor = (Job_BRD_Honor_March and Job_BRD_Honor_March()) and true or false
@@ -1178,7 +1064,6 @@ local function Resolve_Job_Settings()
                 settings.job_brd_aria = not aria
                 quiet_save()
             end, function() return Job_BRD_Aria and Job_BRD_Aria() end)
-
         elseif j == 'NIN' then
             local utsu = (Job_NIN_Utsusemi and Job_NIN_Utsusemi()) and true or false
             local el = (Job_NIN_Element and Job_NIN_Element()) or 'Auto'
@@ -1188,7 +1073,6 @@ local function Resolve_Job_Settings()
             add('Element: ' .. el, 'Ninjutsu element.', function()
                 Job_Cycle('job_nin_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
             end)
-
         elseif j == 'SMN' then
             local mode = (settings and settings.job_smn_mode) or 'Normal'
             local cur = (Job_SMN_Avatar and Job_SMN_Avatar()) or 'Ifrit'
@@ -1201,10 +1085,8 @@ local function Resolve_Job_Settings()
                 if settings and settings.job_smn_mode == 'Mewling' then return end
                 Job_Cycle('job_smn_avatar', JobSettings_Avatars and JobSettings_Avatars() or { 'Ifrit' })
             end)
-
         elseif j == 'BLU' then
             add('No options yet', 'Blue Mage job settings coming later.', function() end)
-
         elseif j == 'COR' then
             local r1 = (Job_COR_Roll1 and Job_COR_Roll1()) or "Fighter's"
             local r2 = (Job_COR_Roll2 and Job_COR_Roll2()) or 'Chaos'
@@ -1214,7 +1096,6 @@ local function Resolve_Job_Settings()
             add('Roll 2: ' .. r2, 'Secondary Phantom Roll.', function()
                 Job_Cycle('job_cor_roll2', JobSettings_Cor_Rolls and JobSettings_Cor_Rolls() or { 'Chaos' })
             end)
-
         elseif j == 'SCH' then
             local cur = (Job_BLM_Element and Job_BLM_Element()) or 'Auto'
             add('Element: ' .. cur, 'Nuke/storm element.', function()
@@ -1222,7 +1103,6 @@ local function Resolve_Job_Settings()
             end)
             add('Solo SC: ' .. ((Job_SCH_Use_Solo_SC and Job_SCH_Use_Solo_SC()) and 'ML' or 'off'),
                 'Master Level SCH uses the profile solo skillchain tree.', function() end)
-
         elseif j == 'GEO' then
             local indi = (Job_GEO_Indi and Job_GEO_Indi()) or 'Indi-Fury'
             local ent = (Job_GEO_Entrust and Job_GEO_Entrust()) or 'Indi-Haste'
@@ -1236,7 +1116,6 @@ local function Resolve_Job_Settings()
             add('Geo: ' .. geo:gsub('Geo%-', ''), 'Luopan spell.', function()
                 Job_Cycle('job_geo_spell', JobSettings_Geo_Spells and JobSettings_Geo_Spells() or { 'Geo-Frailty' })
             end)
-
         elseif j == 'RUN' then
             local rune = (Job_RUN_Rune and Job_RUN_Rune()) or 'Auto'
             add('Rune: ' .. rune, 'Elemental rune. Temper + Foil are needed buffs.', function()
@@ -1246,17 +1125,14 @@ local function Resolve_Job_Settings()
                 end
                 Job_Cycle('job_run_rune', list)
             end)
-
         else
             -- Jobs in the FFXI list with no custom options yet.
             add('No options yet', 'No Job Settings for ' .. j .. ' in this build.', function() end)
         end
     end
-
     for _, j in ipairs(JOB_ORDER) do
         fill_job(j)
     end
-
     for _, sec in ipairs(SECTIONS) do
         if sec.job_settings then
             local k = 0
@@ -1288,14 +1164,11 @@ local function Resolve_Job_Settings()
     end
     fixed_panel_height = nil
 end
-
-
 -- Fill Food-tab slots from inventory scan. Click selects that food.
 local function Resolve_Food_Slots()
     local list = (Scan_Inventory_Foods and Scan_Inventory_Foods()) or {}
     local selected = (Get_Selected_Food and Get_Selected_Food()) or ''
     local sel_key = string.lower(selected)
-
     for _, sec in ipairs(SECTIONS) do
         if sec.foods then
             local k = 0
@@ -1334,29 +1207,23 @@ local function Resolve_Food_Slots()
     end
     fixed_panel_height = nil
 end
-
 local function Screen_Rect(r)
     return pos.x + r.x * scale, pos.y + r.y * scale, r.w * scale, r.h * scale
 end
-
 local function In_Panel(x, y)
     return x >= pos.x and x <= pos.x + BASE_W * scale
         and y >= pos.y and y <= pos.y + layout.height * scale
 end
-
 local function Inside(r, bx, by)
     return bx >= r.x and bx <= r.x + r.w and by >= r.y and by <= r.y + r.h
 end
-
 -- What is under the mouse: 'close', 'minimize', 'status', 'tab', 'header',
 -- 'button' (with an index), or nil.
 local function Target_At(x, y)
     if not In_Panel(x, y) then
         return nil
     end
-
     local bx, by = (x - pos.x) / scale, (y - pos.y) / scale
-
     if by <= TITLE_H then
         if bx >= BASE_W - CLOSE_X - 8 then
             return 'close'
@@ -1365,44 +1232,35 @@ local function Target_At(x, y)
         elseif bx >= BASE_W - STATUS_RIGHT - 90 then
             return 'status'
         end
-
         return nil
     end
-
     if minimized then
         return nil
     end
-
     for ti, r in pairs(layout.tabs) do
         if Inside(r, bx, by) then
             return 'tab', ti
         end
     end
-
     for i, r in pairs(layout.buttons) do
         if Inside(r, bx, by) then
             return 'button', i
         end
     end
-
     for si, r in pairs(layout.headers) do
         if Inside(r, bx, by) then
             return 'header', si
         end
     end
-
     return nil
 end
-
 -- Size and place a texture so that its VISIBLE part is vw x vh, centred on cx, cy.
 local function Band(obj, cx, cy, vw, vh, part)
     local iw = vw * part.imgw / part.visw
     local ih = vh * part.imgh / part.vish
-
     obj:size(iw, ih)
     obj:pos(cx - iw / 2, cy - ih / 2)
 end
-
 -- DRAWING
 local function Make_Image(path, w, h, color)
     return images.new {
@@ -1414,7 +1272,6 @@ local function Make_Image(path, w, h, color)
         draggable = false,
     }
 end
-
 local function Make_Text(str, size, right)
     return texts.new(str, {
         pos = { x = 0, y = 0 },
@@ -1426,53 +1283,42 @@ local function Make_Text(str, size, right)
         },
     })
 end
-
 local function Font_Size(base)
     return math.max(1, math.floor(base * scale + 0.5))
 end
-
 local function Center_Text(t, cx, cy)
     local w, h = t:extents()
-
     -- Extents are 0 until the game has drawn the text once; Render() runs
     -- again every half second, so it settles by itself.
     t:pos(cx - (w or 0) / 2, cy - (h or 0) / 2)
 end
-
 local cur_label = {}
-
 local function Layout(skip_compute)
     if not built then
         return
     end
-
     -- skip_compute: only positions/scale changed, the geometry is still valid
     if not skip_compute then
         Place_Icon()
         Compute()
     end
-
     local s = scale
     local H = layout.height
     local full = shown and not minimized
     local sk = SKINS[skin_index]
-
     -- frame
     local mid_y = sk.top_y + sk.top_h
     local bottom_y = H - sk.bottom_h + sk.overhang
-
     O.top:pos(pos.x, pos.y + sk.top_y * s)
     O.top:size(BASE_W * s, sk.top_h * s)
     O.mid:pos(pos.x, pos.y + mid_y * s)
     O.mid:size(BASE_W * s, math.max(1, bottom_y - mid_y) * s)
     O.bottom:pos(pos.x, pos.y + bottom_y * s)
     O.bottom:size(BASE_W * s, sk.bottom_h * s)
-
     -- status strip
     local cx, cy = pos.x + BASE_W / 2 * s, pos.y + STRIP_Y * s
     Band(O.track, cx, cy, STRIP_W * s, STRIP_H * s, PILL)
     Band(O.fill, cx, cy, (STRIP_W - 2) * s, (STRIP_H - 4) * s, FILL)
-
     -- title row: Domo (left) | status (right-aligned before min) | - | x
     T.title:size(Font_Size(11))
     T.title:pos(pos.x + TITLE_X * s, pos.y + TITLE_Y * s)
@@ -1482,14 +1328,11 @@ local function Layout(skip_compute)
     T.minimize:pos(pos.x + (BASE_W - MIN_X) * s, pos.y + TITLE_Y * s)
     T.close:size(Font_Size(11))
     T.close:pos(pos.x + (BASE_W - CLOSE_X) * s, pos.y + TITLE_Y * s)
-
     -- tabs
     for ti = 1, #TABS do
         local r = layout.tabs[ti]
-
         if r then
             local tx, ty, tw, th = Screen_Rect(r)
-
             Band(O.tab_pills[ti], tx + tw / 2, ty + th / 2, tw, th, PILL)
             Band(O.tab_marks[ti], tx + tw / 2, ty + th / 2, tw - 2 * s, th - 2 * s, FILL)
             O.tab_marks[ti]:color(120, 230, 140)
@@ -1497,35 +1340,27 @@ local function Layout(skip_compute)
             T.tab_labels[ti]:size(Font_Size(8))
             Center_Text(T.tab_labels[ti], tx + tw / 2, ty + th / 2)
         end
-
         O.tab_pills[ti]:visible(full and r ~= nil)
         O.tab_marks[ti]:visible(full and r ~= nil and ti == current_tab)
         T.tab_labels[ti]:visible(full and r ~= nil)
     end
-
     -- section headers (only the current tab's)
     for si = 1, #SECTIONS do
         local r = layout.headers[si]
-
         if r then
             local hx, hy, hw, hh = Screen_Rect(r)
-
             Band(O.headers[si], hx + hw / 2, hy + hh / 2, hw, hh, PILL)
             T.headers[si]:size(Font_Size(10))
             T.headers[si]:pos(hx + 8 * s, hy + 1 * s)
         end
-
         O.headers[si]:visible(full and r ~= nil)
         T.headers[si]:visible(full and r ~= nil)
     end
-
     -- buttons
     local armed = os.clock() < confirm_until
-
     for _, b in ipairs(ALL) do
         local r = layout.buttons[b.i]
         local visible = full and r ~= nil
-
         O.pills[b.i]:visible(visible)
         T.labels[b.i]:visible(visible)
         if O.slider_tracks and O.slider_tracks[b.i] then
@@ -1535,46 +1370,36 @@ local function Layout(skip_compute)
             T.slider_minus[b.i]:visible(visible and b.slider_widget ~= nil)
             T.slider_plus[b.i]:visible(visible and b.slider_widget ~= nil)
         end
-
         if r then
             local bx, by, bw, bh = Screen_Rect(r)
             b.x, b.y, b.w, b.h = bx, by, bw, bh
             local gated = Is_Gated(b)
-
             Band(O.pills[b.i], bx + bw / 2, by + bh / 2, bw, bh, PILL)
-
             if b.slider_widget and O.slider_tracks and O.slider_tracks[b.i] then
                 local sw = b.slider_widget
                 local val = sw.get()
                 local ratio = math.max(0, math.min(1, (val - sw.min) / math.max(0.001, sw.max - sw.min)))
-
                 -- Top row: Title on left, Value on right (matching mockup)
                 T.labels[b.i]:size(Font_Size(9))
                 T.labels[b.i]:text(sw.title)
                 T.labels[b.i]:pos(bx + 6 * s, by + 3 * s)
-
                 T.slider_vals[b.i]:size(Font_Size(9))
                 T.slider_vals[b.i]:text((math.abs(val * 10 - math.floor(val * 10 + 0.5)) > 0.01) and string.format('%.2f', val) or string.format('%.1f', val))
                 local vw = T.slider_vals[b.i]:extents()
                 T.slider_vals[b.i]:pos(bx + bw - (vw or 24) - 6 * s, by + 3 * s)
-
                 -- Bottom row: [-] on left edge, track bar in middle, [+] on right edge
                 local edge_w = 16 * s
                 local track_x = bx + edge_w
                 local track_w = math.max(10 * s, bw - edge_w * 2)
                 local bar_cy = by + 25 * s
                 local bar_h = 10 * s
-
                 b.slider_track_x = track_x
                 b.slider_track_w = track_w
                 b.slider_edge_w = edge_w
-
                 T.slider_minus[b.i]:size(Font_Size(11))
                 Center_Text(T.slider_minus[b.i], bx + edge_w / 2, bar_cy - 1 * s)
-
                 T.slider_plus[b.i]:size(Font_Size(11))
                 Center_Text(T.slider_plus[b.i], bx + bw - edge_w / 2, bar_cy - 1 * s)
-
                 Band(O.slider_tracks[b.i], track_x + track_w / 2, bar_cy, track_w, bar_h, FILL)
                 local fill_w = math.max(2 * s, track_w * ratio)
                 Band(O.slider_fills[b.i], track_x + fill_w / 2, bar_cy, fill_w, bar_h, FILL)
@@ -1582,7 +1407,6 @@ local function Layout(skip_compute)
                 T.labels[b.i]:size(Font_Size(Label_Base(cur_label[b.i] or '')))
                 Center_Text(T.labels[b.i], bx + bw / 2, by + bh / 2)
             end
-
             -- grey text when the leader is needed; red overlay while waiting
             -- for the second click; green overlay while on
             if gated then
@@ -1590,10 +1414,8 @@ local function Layout(skip_compute)
             else
                 T.labels[b.i]:color(255, 255, 255)
             end
-
             local mark = O.marks[b.i]
             local waiting = (b.i == confirm_index) and armed
-
             if gated then
                 mark:color(0, 0, 0)
                 mark:alpha(150)
@@ -1604,49 +1426,37 @@ local function Layout(skip_compute)
                 mark:color(120, 230, 140)
                 mark:alpha(80)
             end
-
             Band(mark, bx + bw / 2, by + bh / 2, bw - 2 * s, bh - 2 * s, FILL)
             mark:visible(visible and (gated or waiting or Is_Active(b)))
         else
             O.marks[b.i]:visible(false)
         end
     end
-
     -- hover glow
     local hover_rect = hover and layout.buttons[hover]
-
     if hover_rect then
         local bx, by, bw, bh = Screen_Rect(hover_rect)
-
         O.hover:pos(bx - 8 * s, by - 6 * s)
         O.hover:size(bw + 16 * s, bh + 12 * s)
     end
-
     O.hover:visible(full and hover_rect ~= nil)
-
     for _, key in ipairs({ 'top', 'mid', 'bottom', 'track', 'fill' }) do
         O[key]:visible(shown)
     end
-
     T.title:visible(shown)
     T.status:visible(shown)
     T.minimize:visible(shown)
     T.close:visible(shown)
 end
-
 local Render   -- defined further down (Toggle_Game_Mute needs it)
-
 -- Moves only the hover glow (cheap), instead of re-laying out the whole panel.
 local function Update_Hover()
     if not built then
         return
     end
-
     local r = hover and layout.buttons[hover]
-
     if r and shown and not minimized then
         local bx, by, bw, bh = Screen_Rect(r)
-
         O.hover:pos(bx - 8 * scale, by - 6 * scale)
         O.hover:size(bw + 16 * scale, bh + 12 * scale)
         O.hover:visible(true)
@@ -1654,16 +1464,13 @@ local function Update_Hover()
         O.hover:visible(false)
     end
 end
-
 -- The game only knows a text's size after it has drawn it once, so labels are
 -- re-centred one time shortly after anything changed (no permanent loop).
 local settle_pending = false
-
 local function Schedule_Settle()
     if settle_pending then
         return
     end
-
     settle_pending = true
     coroutine.schedule(function()
         settle_pending = false
@@ -1672,7 +1479,6 @@ local function Schedule_Settle()
         end
     end, 0.2)
 end
-
 -- Mute/unmute via FFXI chat commands (toggles each time).
 -- /mutebgm = background music, /mutese = sound effects.
 function Toggle_Game_Mute()
@@ -1686,7 +1492,6 @@ function Toggle_Game_Mute()
     end
     if Render then Render() end
 end
-
 -- Panel scale ±1% (saved with position). Mouse wheel still steps by 5%.
 function Bump_UI_Scale(delta)
     scale = math.max(0.55, math.min(2.0, (scale or 1.0) + (delta or 0)))
@@ -1695,16 +1500,13 @@ function Bump_UI_Scale(delta)
     Save_Pos()
     windower.add_to_chat(2, string.format('[Domo] UI scale: %.0f%%', scale * 100))
 end
-
 local text_cache = {}
-
 local function Set_Text(key, obj, value)
     if text_cache[key] ~= value then
         text_cache[key] = value
         obj:text(value)
     end
 end
-
 -- Title bar: "Domo BLM/WHM ML40" (job/sub + master level when known).
 local function Panel_Title()
     local player = windower.ffxi.get_player()
@@ -1736,7 +1538,6 @@ local function Panel_Title()
     end
     return table.concat(parts, ' ')
 end
-
 local function Update_Slider(b)
     if not built or not b or not b.slider_widget or not O.slider_tracks or not O.slider_tracks[b.i] then
         return
@@ -1745,11 +1546,9 @@ local function Update_Slider(b)
     local sw = b.slider_widget
     local val = sw.get()
     local ratio = math.max(0, math.min(1, (val - sw.min) / math.max(0.001, sw.max - sw.min)))
-
     T.slider_vals[b.i]:text((math.abs(val * 10 - math.floor(val * 10 + 0.5)) > 0.01) and string.format('%.2f', val) or string.format('%.1f', val))
     local vw = T.slider_vals[b.i]:extents()
     T.slider_vals[b.i]:pos((b.x or 0) + (b.w or 0) - (vw or 24) - 6 * s, (b.y or 0) + 3 * s)
-
     local track_x = b.slider_track_x or ((b.x or 0) + 16 * s)
     local track_w = b.slider_track_w or math.max(10 * s, (b.w or 0) - 32 * s)
     local bar_cy = (b.y or 0) + 25 * s
@@ -1757,17 +1556,14 @@ local function Update_Slider(b)
     local fill_w = math.max(2 * s, track_w * ratio)
     Band(O.slider_fills[b.i], track_x + fill_w / 2, bar_cy, fill_w, bar_h, FILL)
 end
-
 function Render(force_resolve)
     if not built then
         return
     end
-
     if not shown and not force_resolve then
         Place_Icon()
         return
     end
-
     local tab_name = TABS[current_tab] or ''
     if force_resolve or tab_name == 'Trusts' then
         Resolve_Trust_Slots()
@@ -1776,43 +1572,32 @@ function Render(force_resolve)
         Resolve_Food_Slots()
         Resolve_Job_Settings()
     end
-
     local status, color = Status()
-
     Set_Text('title', T.title, Panel_Title())
     Set_Text('status', T.status, status)
     T.status:color(color[1], color[2], color[3])
     O.fill:color(color[1], color[2], color[3])
-
     local armed = os.clock() < confirm_until
-
     for _, b in ipairs(ALL) do
         local label = (b.confirm and armed) and 'Sure?' or Current_Label(b)
-
         cur_label[b.i] = label
         Set_Text(b.i, T.labels[b.i], label)
     end
-
     for si, sec in ipairs(SECTIONS) do
         Set_Text('h' .. si, T.headers[si], (collapsed[si] and '[+]  ' or '[-]  ') .. sec.title)
     end
-
     Set_Text('min', T.minimize, minimized and '+' or '-')
-
     for ti = 1, #TABS do
         Set_Text('tab' .. ti, T.tab_labels[ti], TABS[ti])
     end
-
     Layout()
     Schedule_Settle()
 end
-
 -- TOOLTIP
 -- A floating box next to the cursor. It is the last text created, so it
 -- draws on top of everything else.
 local function Wrap(text, width)
     local lines, line = {}, ''
-
     for word in text:gmatch('%S+') do
         if line ~= '' and #line + #word + 1 > width then
             lines[#lines + 1] = line
@@ -1821,63 +1606,48 @@ local function Wrap(text, width)
             line = (line == '') and word or (line .. ' ' .. word)
         end
     end
-
     if line ~= '' then
         lines[#lines + 1] = line
     end
-
     return table.concat(lines, '\n')
 end
-
 local function Tip_For_Hover()
     if hover then
         local b = ALL[hover]
-
         if not b then
             return nil
         end
-
         local tip = b.tip
         local text = type(tip) == 'function' and (Safe(tip) or '') or (tip or '')
-
         if b.disabled then
             -- keep tip as-is (e.g. fishing 404) — not a leader gate
         elseif Is_Gated(b) then
             text = 'LEADER ONLY: you are not the party leader. ' .. text
         end
-
         return 'b' .. hover, text
     elseif hover_tab then
         return 't' .. hover_tab, TAB_TIPS[hover_tab]
     end
-
     return nil
 end
-
 local function Update_Tooltip()
     if not built then
         return
     end
-
     local key, text
-
     if shown and not minimized and not drag then
         key, text = Tip_For_Hover()
     end
-
     if not key or not text or text == '' then
         tip_key = nil
         T.tip:visible(false)
         return
     end
-
     local wrapped = Wrap(text, TIP_WRAP)
-
     if wrapped ~= tip_text then
         tip_text = wrapped
         T.tip:text(wrapped)
     end
-
     if key ~= tip_key then
         -- New target: measure the text off-screen, show it after a short delay.
         tip_key, tip_since = key, os.clock()
@@ -1886,46 +1656,35 @@ local function Update_Tooltip()
         T.tip:visible(true)
         return
     end
-
     if os.clock() - tip_since < TIP_DELAY then
         return
     end
-
     local w, h = T.tip:extents()
     local settings_ui = Safe(function() return windower.get_windower_settings() end) or {}
     local sx, sy = settings_ui.ui_x_res or 1920, settings_ui.ui_y_res or 1080
     local tx, ty = mouse_x + 18, mouse_y + 22
-
     w, h = (w or 0) + 14, (h or 0) + 14
-
     if tx + w > sx then
         tx = mouse_x - w - 8
     end
-
     if ty + h > sy then
         ty = mouse_y - h - 8
     end
-
     T.tip:pos(math.max(0, tx), math.max(0, ty))
     T.tip:visible(true)
 end
-
 -- SKIN
 Apply_Skin = function(index)
     skin_index = math.max(1, math.min(#SKINS, index))
-
     if built then
         local dir = ASSETS .. SKINS[skin_index].dir .. '\\'
-
         O.top:path(dir .. 'BgTop.png')
         O.mid:path(dir .. 'BgMid.png')
         O.bottom:path(dir .. 'BgBottom.png')
         Layout()
     end
-
     Save_Pos()
 end
-
 -- ACTIONS
 -- Runs the party command on this character, then tells the rest of the
 -- party. Your own party chat is not echoed back to you, so without the
@@ -1942,15 +1701,12 @@ local function Send_Party(text)
         end
     end
 end
-
 local function Send_Phrase(key)
     local phrase = (Party_Phrase_Text and Party_Phrase_Text(key)) or FALLBACK_PHRASES[key]
-
     if phrase then
         Send_Party(phrase)
     end
 end
-
 local function Hide_Panel()
     shown = false
     hover, hover_tab = nil, nil
@@ -1959,14 +1715,11 @@ local function Hide_Panel()
     Save_Pos()
 windower.add_to_chat(2, '[Domo] Panel hidden. Click the Domo Icon to reopen it.')
 end
-
 local function Press_Button(idx)
     local b = ALL[idx]
-
     if not b then
         return
     end
-
     if Is_Gated(b) then
         if b.disabled then
             windower.add_to_chat(167, '[Domo] ' .. (b.disabled_msg or '404. Will to code this not found'))
@@ -1976,15 +1729,12 @@ local function Press_Button(idx)
             .. (b.trust and ' Use the Party Trusts tab to ask the leader.' or ''))
         return
     end
-
     if b.confirm and os.clock() >= confirm_until then
         confirm_until = os.clock() + CONFIRM_SECONDS
         Render()
         return
     end
-
     confirm_until = 0
-
     if b.party then
         Send_Phrase(b.party)
     elseif b.scale_bar then
@@ -2022,12 +1772,10 @@ local function Press_Button(idx)
     elseif b.cmd then
         Run(b.cmd)
     end
-
     Render()
     -- the command has run by then; pick up the new state quickly
     coroutine.schedule(Render, 0.4)
 end
-
 local function Activate(kind, idx)
     if kind == 'button' then
         Press_Button(idx)
@@ -2060,13 +1808,11 @@ local function Activate(kind, idx)
         Hide_Panel()
     end
 end
-
 -- MOUSE
 -- kind: 0 move, 1 left down, 2 left up, 10 wheel. Only the left button is
 -- used; right-click is left alone for the game. Returning true keeps the
 -- click from also reaching the game underneath the panel.
 -- The launcher icon is always interactive (even when the panel is hidden).
-
 -- Bottom-right corner hit for drag-resize (TrustSupport-style scale change).
 local RESIZE_EDGE = 14
 local function In_Resize_Corner(mx, my)
@@ -2076,17 +1822,13 @@ local function In_Resize_Corner(mx, my)
     return mx >= right - RESIZE_EDGE * scale and mx <= right + 4
         and my >= bottom - RESIZE_EDGE * scale and my <= bottom + 4
 end
-
 windower.register_event('mouse', function(kind, x, y, delta, blocked)
     mouse_x, mouse_y = x, y
-
     if blocked or not built then
         return
     end
-
     -- ONLY return true when the event is on Domo UI so TrustSupport / others
     -- still receive clicks on their icons and panels.
-
     -- ---- launcher icon (always on) ----
     if icon_drag then
         if kind == 0 then
@@ -2102,7 +1844,6 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         end
         return true
     end
-
     if icon_pressed and kind == 0
         and (math.abs(x - icon_pressed.x) > DRAG_THRESHOLD
             or math.abs(y - icon_pressed.y) > DRAG_THRESHOLD)
@@ -2112,12 +1853,10 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         Place_Icon()
         return true
     end
-
     if kind == 1 and In_Icon(x, y) then
         icon_pressed = { x = x, y = y }
         return true
     end
-
     if kind == 2 and icon_pressed then
         icon_pressed = false
         if In_Icon(x, y) then
@@ -2134,11 +1873,9 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         end
         return -- released off icon: do not steal
     end
-
     if not shown then
         return
     end
-
     if slider_drag then
         local sw = slider_drag.slider_widget
         if kind == 0 and sw and slider_drag.slider_track_w then
@@ -2153,7 +1890,6 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         end
         return true
     end
-
     if resize_drag then
         if kind == 0 then
             local dx = x - resize_drag.start_x
@@ -2171,7 +1907,6 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         end
         return true
     end
-
     if pressed and kind == 0
         and (math.abs(x - pressed.x) > DRAG_THRESHOLD or math.abs(y - pressed.y) > DRAG_THRESHOLD)
     then
@@ -2179,7 +1914,6 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         pressed = nil
         hover, hover_tab = nil, nil
     end
-
     if drag then
         if kind == 0 then
             pos.x = math.max(0, x - drag.dx)
@@ -2193,10 +1927,8 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         end
         return true
     end
-
     local target, idx = Target_At(x, y)
     local inside = In_Panel(x, y)
-
     if kind == 0 then
         -- Hover only — never block mouse-move (other addons need it).
         if inside then
@@ -2217,7 +1949,6 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         end
         return
     end
-
     if kind == 1 then
         if In_Resize_Corner(x, y) then
             resize_drag = { start_x = x, start_y = y, start_scale = scale }
@@ -2252,7 +1983,6 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         end
         return -- outside Domo: leave for TrustSupport etc.
     end
-
     if kind == 2 and pressed then
         local p = pressed
         pressed = nil
@@ -2261,7 +1991,6 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         end
         return true -- press began on Domo
     end
-
     if kind == 10 and inside then
         scale = math.max(0.55, math.min(2.0, scale + ((delta or 0) > 0 and 0.05 or -0.05)))
         Layout(true)
@@ -2270,24 +1999,19 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         return true
     end
 end)
-
 -- SET UP
 local function Create()
     if not windower.file_exists(ASSETS .. 'BarBG.png') then
         windower.add_to_chat(167, '[Domo] Button panel assets missing: expected ' .. ASSETS .. 'BarBG.png')
         return
     end
-
     Load_Pos()
-
     local skin = ASSETS .. SKINS[skin_index].dir .. '\\'
-
     -- Launcher icon (TrustSupport-style): always visible, click toggles panel.
     if windower.file_exists(ASSETS .. 'domologo.png') then
         O.icon = Make_Image(ASSETS .. 'domologo.png', ICON_SIZE, ICON_SIZE)
         Place_Icon()
     end
-
     -- Creation order is draw order: frame, glow, headers, tabs, pills, marks, strip.
     O.top = Make_Image(skin .. 'BgTop.png', BASE_W, 21)
     O.mid = Make_Image(skin .. 'BgMid.png', BASE_W, 100)
@@ -2295,24 +2019,18 @@ local function Create()
     O.hover = Make_Image(ASSETS .. 'Hover.png', BTN_W, BTN_H,
         { alpha = 200, red = 110, green = 215, blue = 255 })
     O.headers = {}
-
     for si = 1, #SECTIONS do
         O.headers[si] = Make_Image(ASSETS .. 'BarBG.png', 128, 64)
     end
-
     O.tab_pills, O.tab_marks = {}, {}
-
     for ti = 1, #TABS do
         O.tab_pills[ti] = Make_Image(ASSETS .. 'BarBG.png', 128, 64)
         O.tab_marks[ti] = Make_Image(ASSETS .. 'Bar.png', 102, 64,
             { alpha = 80, red = 120, green = 230, blue = 140 })
     end
-
     O.pills, O.marks = {}, {}
-
     O.slider_tracks, O.slider_fills = {}, {}
     T.slider_vals, T.slider_minus, T.slider_plus = {}, {}, {}
-
     for _, b in ipairs(ALL) do
         O.pills[b.i] = Make_Image(ASSETS .. 'BarBG.png', 128, 64)
         O.marks[b.i] = Make_Image(ASSETS .. 'Bar.png', 102, 64,
@@ -2327,10 +2045,8 @@ local function Create()
             T.slider_plus[b.i] = Make_Text('+', 11)
         end
     end
-
     O.track = Make_Image(ASSETS .. 'BarBG.png', 128, 64)
     O.fill = Make_Image(ASSETS .. 'Bar.png', 102, 64)
-
     T.title = Make_Text('Domo', 12)
     T.status = Make_Text('', 11, true)
     T.close = Make_Text('x', 12)
@@ -2338,22 +2054,17 @@ local function Create()
     T.minimize = Make_Text('-', 12)
     T.minimize:color(190, 190, 200)
     T.tab_labels = {}
-
     for ti = 1, #TABS do
         T.tab_labels[ti] = Make_Text(TABS[ti], 10)
     end
-
     T.headers, T.labels = {}, {}
-
     for si = 1, #SECTIONS do
         T.headers[si] = Make_Text('', 10)
         T.headers[si]:color(200, 200, 215)
     end
-
     for _, b in ipairs(ALL) do
         T.labels[b.i] = Make_Text(Current_Label(b), 11)
     end
-
     -- Last, so it draws above everything.
     T.tip = texts.new('', {
         pos = { x = -3000, y = -3000 },
@@ -2366,103 +2077,80 @@ local function Create()
         },
     })
     T.tip:visible(false)
-
     built = true
     Render(true)
 end
-
 -- Event-driven UI: no permanent full-render or tooltip polling loops.
 -- Lightweight status watcher only updates the top status strip when visible.
 local last_status_str = nil
 local last_confirm_armed = false
 local W = { btn_sig = {}, slot_sig = nil, tick = 0 }
-
 -- Cheap check of what the panel is showing right now. Nothing is redrawn
 -- unless something actually changed, so an idle panel costs almost nothing.
 local function Light_Refresh()
     Set_Text('title', T.title, Panel_Title())
-
     if minimized or slider_drag then
         return
     end
-
     local armed = os.clock() < confirm_until
     local changed = false
-
     for _, b in ipairs(ALL) do
         if layout.buttons[b.i] then
             local label = (b.confirm and armed) and 'Sure?' or Current_Label(b)
             local sig = tostring(label) .. '|' .. (Is_Active(b) and 1 or 0) .. (Is_Gated(b) and 1 or 0)
-
             if b.slider_widget then
                 sig = sig .. '|' .. tostring(b.slider_widget.get())
             end
-
             if W.btn_sig[b.i] ~= sig then
                 W.btn_sig[b.i] = sig
                 changed = true
             end
         end
     end
-
     -- Trust / food lists: only looked at on the tab that shows them, once a second.
     if W.tick % 2 == 0 then
         local tab_name = TABS[current_tab]
         local sig
-
         if tab_name == 'Trusts' then
             sig = 'T' .. table.concat(Trusts_In_Party(), ',')
                 .. '#' .. #((Get_Known_Trusts and Get_Known_Trusts()) or {})
         elseif tab_name == 'Job' then
             local parts = {}
-
             for _, e in ipairs((Scan_Inventory_Foods and Scan_Inventory_Foods()) or {}) do
                 parts[#parts + 1] = e.name .. 'x' .. tostring(e.count)
             end
-
             local p = windower.ffxi.get_player()
             sig = 'J' .. table.concat(parts, ',') .. '#' .. tostring(p and p.main_job)
                 .. '/' .. tostring(p and p.sub_job)
         end
-
         if sig and W.slot_sig and sig ~= W.slot_sig then
             changed = true
         end
-
         W.slot_sig = sig
     end
-
     if changed then
         Render()
     end
 end
-
 local function Watch_Status_Only()
     if not built or not shown then
         return
     end
-
     W.tick = W.tick + 1
-
     local status, color = Status()
-
     if status ~= last_status_str then
         last_status_str = status
         Set_Text('status', T.status, status)
         T.status:color(color[1], color[2], color[3])
         O.fill:color(color[1], color[2], color[3])
     end
-
     local armed = os.clock() < confirm_until
-
     if armed ~= last_confirm_armed then
         last_confirm_armed = armed
         Render()
     end
-
     Light_Refresh()
 end
-
 coroutine.schedule(function()
     while true do
         if built and shown then
@@ -2471,7 +2159,6 @@ coroutine.schedule(function()
         coroutine.sleep(0.5)
     end
 end, 1)
-
 -- Tooltip wakes up only while hovering over a button or tab.
 local tip_timer_running = false
 function Schedule_Tip_Wake()
@@ -2488,7 +2175,6 @@ function Schedule_Tip_Wake()
         pcall(Update_Tooltip)
     end, TIP_DELAY)
 end
-
 windower.register_event('logout', function()
     local was = shown
     shown = false
@@ -2496,18 +2182,14 @@ windower.register_event('logout', function()
     pcall(Update_Tooltip)
     shown = was
 end)
-
 windower.register_event('login', function()
     pcall(Render, true)
 end)
-
 windower.register_event('unload', function()
     if not built then
         return
     end
-
     built = false
-
     local function Kill(obj)
         if type(obj) == 'table' and obj.destroy then
             obj:destroy()
@@ -2517,21 +2199,16 @@ windower.register_event('unload', function()
             end
         end
     end
-
     Kill(O)
     Kill(T)
 end)
-
 function UI_Command(command, args)
     if command ~= 'ui' then
         return false
     end
-
     local sub = args and args[2]
-
     if sub == 'skin' then
         local want = tostring(args[3] or ''):lower()
-
         for i, sk in ipairs(SKINS) do
             if sk.dir == want then
                 Apply_Skin(i)
@@ -2539,11 +2216,9 @@ function UI_Command(command, args)
                 return true
             end
         end
-
         windower.add_to_chat(167, '[Domo] //domo ui skin ffxi  or  //domo ui skin ffxiv')
         return true
     end
-
     if sub == 'reset' then
         pos.x, pos.y = DEFAULT_POS.x, DEFAULT_POS.y
         scale = 1.20
@@ -2551,11 +2226,9 @@ function UI_Command(command, args)
         minimized = false
         current_tab = 1
         collapsed = {}
-
         for si = 1, #SECTIONS do
             collapsed[si] = false
         end
-
         Apply_Skin(1)
     elseif sub == 'show' then
         shown = true
@@ -2564,7 +2237,6 @@ function UI_Command(command, args)
     else
         shown = not shown
     end
-
     hover, hover_tab = nil, nil
     if shown then
         Render()
@@ -2575,5 +2247,4 @@ function UI_Command(command, args)
     Save_Pos()
     windower.add_to_chat(2, '[Domo] Panel ' .. (shown and 'shown.' or 'hidden.'))
 end
-
 Create()

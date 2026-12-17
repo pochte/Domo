@@ -2,13 +2,11 @@
 -- Combat(): what to do to the locked target each second (provoke, debuffs,
 -- nukes, bursts, weaponskills, melee support).
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
-
 -- FACING + COMBAT ROTATION
 -- Moved here from Domo.lua / JobLogic.lua so there is exactly one copy.
 -- engaged_since is global (Combat's stuck-target Provoke timer).
 engaged_since = nil
 provoke_last_try = 0
-
 -- ACTION ORDER (buffs, nukes, skillchains):
 --   Skillchain -> Magic Burst -> buffs that came due meanwhile -> ordinary nukes.
 --  * While a skillchain / burst window is open on the target, buffs wait (Buff_Tick yields)
@@ -28,7 +26,6 @@ function Combat_Sequence_Active()
     end
     return false
 end
-
 local buff_yield_since = nil
 local function Buffs_Should_Go_First()
     if not (Buffs_Due_Now and Buffs_Due_Now()) then
@@ -42,7 +39,6 @@ local function Buffs_Should_Go_First()
     buff_yield_since = buff_yield_since or now
     return (now - buff_yield_since) <= 4
 end
-
 -- Per-tick combat rotation (called by Domo.lua's Engine via pcall).
 function Combat()
 local player = windower.ffxi.get_player()
@@ -84,14 +80,11 @@ windower.send_command('input /ja "Provoke" <t>')
 end
 TurnToTarget()
 end
-
 -- FOLLOWER HP GATE
 -- This must run before EVERY offensive action, including finishers.
 if Follower_Hold_Fire and Follower_Hold_Fire(target) then return end
-
 -- Nearly dead target: just kill it.
 if Try_Finisher and Try_Finisher() then return end
-
 -- SEMI-AUTO (Semi_Auto_Hold_Fire in PlayMode.lua): the player starts every
 -- fight. Nothing offensive is opened on a mob that is not engaged and not
 -- already claimed by the party.
@@ -149,7 +142,6 @@ if Try_DNC_Actions() then
 local PlayMode = require('Logic/PlayMode')
 local BatchATrustGuard = require('Logic/Party/BatchATrustGuard')
 local BatchAMB = require('Logic/Combat/BatchAMB')
-
 function Combat_BatchA_PreTick(target)
     if PlayMode and PlayMode.is_healer and PlayMode.is_healer() then
         if HealBuffLogic and HealBuffLogic.try_heal and HealBuffLogic.try_heal() then return true end
@@ -165,7 +157,6 @@ function Combat_BatchA_PreTick(target)
     end
     return false
 end
-
 return end
 end
 if target

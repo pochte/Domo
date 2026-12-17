@@ -71,11 +71,9 @@ end)-- COR ROLL DECISIONS
 --   high / near bust  -> leave it (no Double-Up)
 --   otherwise low     -> Double-Up
 -- Bust (12)           -> stop (nothing to do)
-
 function Rolls_Lucky_Table()
     return roll_lucky
 end
-
 -- Returns: 'stop' | 'double' | 'snake' | 'leave'
 function Rolls_Decide(name, num)
     num = tonumber(num) or 0
@@ -110,22 +108,18 @@ function Rolls_Decide(name, num)
     end
     return 'leave'
 end
-
 -- Active COR roll state (set when we fire a Phantom Roll).
 cor_roll_pending = cor_roll_pending or nil -- { name, t }
-
 local function Can_JA(name)
     if Can_Cast_Ability then
         return Can_Cast_Ability(name)
     end
     return false
 end
-
 local function Send_JA(name)
     windower.send_command('input /ja "' .. name .. '" <me>')
     isBusy = (Action_Delay or 2)
 end
-
 -- Called from rolls action event for our own rolls.
 local function Cor_On_Roll_Result(name, num, is_lucky)
     local decision = Rolls_Decide(name, num)
@@ -153,13 +147,11 @@ local function Cor_On_Roll_Result(name, num, is_lucky)
         cor_roll_pending = nil
     end, 0.8)
 end
-
 -- Install callback once.
 if not cor_roll_callback_installed then
     rolls_set_callback(Cor_On_Roll_Result)
     cor_roll_callback_installed = true
 end
-
 -- Keep preferred Phantom Rolls up (Job Settings roll 1 / roll 2).
 function COR_Roll_Tick()
     if current_job ~= 'COR' then
@@ -184,7 +176,6 @@ function COR_Roll_Tick()
             end
         end
     end
-    
 -- [BatchB_BoltersOneShotHook]
 local BatchBJobs = require('Logic/Jobs/BatchBJobs')
 function CorLogic_BatchB_BoltersOneShot()
@@ -193,6 +184,5 @@ end
 function CorLogic_BatchB_OnBoltersValue(total)
     return BatchBJobs.on_bolters_roll_value(total)
 end
-
 return false
 end

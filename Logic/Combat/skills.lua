@@ -1,10 +1,8 @@
 --[[
 Copyright © 2017, Ivaar
 All rights reserved.
-
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
-
 * Redistributions of source code must retain the above copyright
   notice, this list of conditions and the following disclaimer.
 * Redistributions in binary form must reproduce the above copyright
@@ -13,7 +11,6 @@ modification, are permitted provided that the following conditions are met:
 * Neither the name of SkillChains nor the
   names of its contributors may be used to endorse or promote products
   derived from this software without specific prior written permission.
-
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
 ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
 WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
@@ -25,9 +22,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ]]
-
 local skills = {}
-
 skills.weapon_skills = {
     [1] = {en='Combo',skillchain={'Impaction'}},
     [2] = {en='Shoulder Tackle',skillchain={'Reverberation','Impaction'}},
@@ -243,7 +238,6 @@ skills.weapon_skills = {
     [238] = {en='Uriel Blade',skillchain={'Light','Fragmentation'}},
     [239] = {en='Glory Slash',skillchain={'Light','Fusion'}},
     }
-
 skills.spells = {
     [144] = {en='Fire',skillchain={'Liquefaction'}},
     [145] = {en='Fire II',skillchain={'Liquefaction'}},
@@ -351,7 +345,6 @@ skills.spells = {
     [891] = {en='Noctohelix II',skillchain={'Compression'},delay=5},
     [892] = {en='Luminohelix II',skillchain={'Transfixion'},delay=5},
     }
-
 skills.monster_abilities = {
     [829] = {en='Great Wheel',skillchain={'Fragmentation','Scission'}},
     [830] = {en='Light Blade',skillchain={'Light','Fusion'}},
@@ -761,7 +754,6 @@ skills.monster_abilities = {
     [4213] = {en='Choreographed Carnage',skillchain={'Darkness','Distortion'}},
     [4214] = {en='Lock and Load',skillchain={'Fusion','Reverberation'}},
     }
-
 skills.job_abilities = {
     [513] = {en='Poison Nails',skillchain={'Transfixion'}},
     [521] = {en='Regal Scratch',skillchain={'Scission'}},
@@ -839,7 +831,6 @@ skills.job_abilities = {
     [964] = {en='Roundhouse',skillchain={'Detonation'}},
     [970] = {en='Hysteric Assault',skillchain={'Fragmentation','Transfixion'}},
     }
-
 skills.elements = {
     [0] = {en='Fire',skillchain={'Liquefaction'}},
     [1] = {en='Ice',skillchain={'Induration'}},
@@ -850,5 +841,4 @@ skills.elements = {
     [6] = {en='Light',skillchain={'Transfixion'}},
     [7] = {en='Dark',skillchain={'Compression'}},
     }
-
 return skills

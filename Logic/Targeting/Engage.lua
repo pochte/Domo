@@ -2,7 +2,6 @@
 -- Starting a fight: ranged pulls, Engage_Target (/attack), and keeping a
 -- debuff target selected.
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
-
 -- RANGED / SPELL PULL
 -- Returns true while a pull is still in progress (caller should wait).
 -- Returns false when pull is not applicable or has given up -- caller must
@@ -22,11 +21,9 @@
 --     spell = 'Kurayami: Ni',   -- or ability = 'Provoke'
 --   }
 pull_attempts = {}
-
 local function Pull_Gave_Up(mob_id)
     pull_attempts[mob_id] = nil
 end
-
 function Pull_Active(mob_id)
     local info = mob_id and pull_attempts[mob_id]
     if not info then
@@ -36,7 +33,6 @@ function Pull_Active(mob_id)
     local max_tries = (rp and rp.max_tries) or 3
     return (info.count or 0) < max_tries
 end
-
 function Try_Ranged_Pull(mob, distance)
     -- Camp puller: dedicated pull priority (ra / spell / JA), 30-yalm camp limit.
     if Is_Camp_Puller and Is_Camp_Puller() and Camp_Puller_Try_Pull then
@@ -50,14 +46,12 @@ function Try_Ranged_Pull(mob, distance)
     if not rp or not mob or not mob.id then
         return false
     end
-
     -- Only for unclaimed (nil or 0).
     local claim = mob.claim_id
     if claim ~= nil and claim ~= 0 then
         Pull_Gave_Up(mob.id)
         return false
     end
-
     if not mob.valid_target or not mob.hpp or mob.hpp <= 0 then
         return false
     end
@@ -67,19 +61,16 @@ function Try_Ranged_Pull(mob, distance)
     if Is_Unattackable(mob.id) then
         return false
     end
-
     local pull_range = rp.range or 20
     if Bd_Pull then pull_range = math.min(pull_range, Bd_Pull()) end   -- Settings > Battle Distance
     if not distance or distance > pull_range then
         return false
     end
-
     local now = os.clock()
     local info = pull_attempts[mob.id] or { count = 0, last = 0, started = now }
     local max_tries = rp.max_tries or 3
     local retry = rp.retry or 6
     local hard_timeout = rp.timeout or (ENGAGE_FAILSAFE_SEC or 5)
-
     -- Hard timeout from first attempt: always fall through to melee.
     if info.started and (now - info.started) >= hard_timeout then
         Debug.Target('RANGED PULL TIMEOUT - MELEE ENGAGE', mob)
@@ -91,7 +82,6 @@ function Try_Ranged_Pull(mob, distance)
         Pull_Gave_Up(mob.id)
         return false
     end
-
     windower.ffxi.follow(0)
     local current = windower.ffxi.get_mob_by_target('t')
     if not current or current.id ~= mob.id then
@@ -100,7 +90,6 @@ function Try_Ranged_Pull(mob, distance)
         pull_attempts[mob.id] = info
         return true
     end
-
     -- Busy/moving: wait briefly, but do not hold forever.
     if (isBusy or 0) > 0 or isCasting or (Is_Moving and Is_Moving()) then
         if info.last > 0 and (now - info.last) < retry then
@@ -114,11 +103,9 @@ function Try_Ranged_Pull(mob, distance)
         end
         return true
     end
-
     if info.last > 0 and (now - info.last) < retry then
         return true
     end
-
     -- Prefer explicit spell/ability pull (NIN enfeebles, Provoke, etc.).
     if rp.spell and rp.spell ~= '' then
         local spell_name = rp.spell
@@ -146,7 +133,6 @@ function Try_Ranged_Pull(mob, distance)
         Debug.Target('RANGED PULL /ra', mob)
         windower.send_command('input /ra <t>')
     end
-
     info.count = (info.count or 0) + 1
     info.last = now
     if not info.started then
@@ -156,7 +142,6 @@ function Try_Ranged_Pull(mob, distance)
     isBusy = Action_Delay or 2
     return true
 end
-
 -- UNIVERSAL FAILSAFE (any job, ignores profile pull settings)
 -- Walk into melee and /attack. Called when we have sat on a target for
 -- ENGAGE_FAILSAFE_SEC without entering combat — stops NIN/profile pull
@@ -184,7 +169,6 @@ function Force_Melee_Smack(mob)
     if Targeting_Paused and Targeting_Paused() then
         return false
     end
-
     local cur = windower.ffxi.get_mob_by_target('t')
     if not cur or cur.id ~= mob.id then
         Debug.Target('FAILSAFE RESELECT', mob)
@@ -193,14 +177,12 @@ function Force_Melee_Smack(mob)
         end
         return false
     end
-
     local dist = type(mob.distance) == 'number' and math.sqrt(mob.distance) or 99
     if dist > 3.5 then
         Debug.Target('FAILSAFE APPROACH MELEE', mob)
         windower.ffxi.follow(mob.index)
         return false
     end
-
     windower.ffxi.follow(0)
     combat_locked_target_id = mob.id
     managed_target_id = mob.id
@@ -217,7 +199,6 @@ function Force_Melee_Smack(mob)
     end
     return true
 end
-
 -- NORMAL FFXI ENGAGE
 function Engage_Target(mob)
 if Debug.enabled then
@@ -240,7 +221,6 @@ if not mob or not mob.id then
 Debug.Log('ENGAGE FAILED - INVALID TARGET')
 return false
 end
-
 -- FOLLOWER HP GATE
 -- Followers must never engage a target until the leader has damaged it.
 if settings and settings.assist ~= '' and not settings.force_leader
@@ -253,7 +233,6 @@ then
     Debug.Target('FOLLOWER ENGAGE BLOCKED - TARGET ABOVE 99%', mob)
     return false
 end
-
 -- SEMI-AUTO: the player engages by hand.
 if Mode_May_Engage and not Mode_May_Engage() then
 Debug.Log('ENGAGE SKIPPED - SEMI-AUTO')
@@ -399,16 +378,13 @@ if not lockon_done then
 windower.send_command('input /lockon')
 lockon_done = true
 end
-
 -- [BatchA_HealerTrustEngageGate]
 local BatchATrustGuard = require('Logic/Party/BatchATrustGuard')
 function Engage_BatchA_CanStartNewFight()
     return BatchATrustGuard.can_pull_or_engage_new()
 end
-
 return true
 end
-
 -- DEBUFF-CASTER TARGET FALLBACK (moved from Domo.lua; called by Buff_Tick)
 function Ensure_Debuff_Target()
 local player = windower.ffxi.get_player()

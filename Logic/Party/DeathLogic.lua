@@ -15,18 +15,15 @@
 --   * dismisses Coffin and restores the original trust
 --
 -- Loaded from Domo.lua after TrustLogic. Party_Tick calls Death_Tick.
-
 local RAISE_TIERS = { 'Arise', 'Raise III', 'Raise II', 'Raise' }
 local RAISE_RANK = { WHM = 1, SCH = 2, RDM = 3, PLD = 4 }
 local RAISE_RANGE = 17
 local COFFIN_NAME = 'Ferreous Coffin'
 local DEAD_CONFIRM_SECONDS = 4
-
 -- Globals consumed by TargetLogic / UI status line.
 rez_pause_active = rez_pause_active or false
 party_rez_busy = party_rez_busy or false
 party_follow_override = party_follow_override or false
-
 local rez_first_seen = {}
 local rez_started_at = {}
 local rez_announced = {}
@@ -36,11 +33,9 @@ rez_walking = rez_walking or false
 rez_pause_since = rez_pause_since or nil
 local coffin_waiting_noted = false
 local coffin_state = nil -- nil | { phase, roster_snapshot, dismissed, started_at, fight_done }
-
 local function Say(msg)
     windower.add_to_chat(2, '[Domo] ' .. tostring(msg))
 end
-
 local function Opt(name, default)
     local v = (party_commands or {})[name]
     if v == nil then
@@ -48,7 +43,6 @@ local function Opt(name, default)
     end
     return v
 end
-
 local function Chat(msg)
     if Party_Say then
         Party_Say(msg)
@@ -56,7 +50,6 @@ local function Chat(msg)
         windower.send_command('input /p ' .. tostring(msg))
     end
 end
-
 local function Is_Leader()
     if Is_Party_Leader then
         return Is_Party_Leader() and true or false
@@ -75,11 +68,9 @@ local function Is_Leader()
     end
     return leader_id == me.id
 end
-
 local function Sync_Override()
     party_follow_override = (rez_walking or (coffin_state and coffin_state.walking)) and true or false
 end
-
 local function Spell_Capable(spell_name)
     local spell = res.spells:with('en', spell_name) or res.spells:with('name', spell_name)
     if not spell or not spell.levels then
@@ -103,7 +94,6 @@ local function Spell_Capable(spell_name)
     end
     return nil
 end
-
 local function Best_Raise()
     for _, name in ipairs(RAISE_TIERS) do
         if Spell_Capable(name) then
@@ -112,11 +102,9 @@ local function Best_Raise()
     end
     return nil
 end
-
 local function Rank_Of(e)
     return RAISE_RANK[e.job or ''] or 5
 end
-
 -- True if any living party player (not trust) looks like they can raise.
 local function Party_Has_Player_Raiser(roster)
     for _, e in ipairs(roster) do
@@ -136,7 +124,6 @@ local function Party_Has_Player_Raiser(roster)
     end
     return false
 end
-
 local function My_Turn_Delay(roster, step, last_ditch_extra)
     local alive = {}
     for _, e in ipairs(roster) do
@@ -158,7 +145,6 @@ local function My_Turn_Delay(roster, step, last_ditch_extra)
     end
     return nil
 end
-
 local function Living_Trust_List()
     local out = {}
     if Get_Living_Trusts then
@@ -174,14 +160,12 @@ local function Living_Trust_List()
     end
     return out
 end
-
 local function Dismiss_Trust_By_Name(name)
     if not name then
         return
     end
     windower.send_command('input /retr ' .. name)
 end
-
 local function Summon_Trust_By_Name(name)
     if Trust_Summon then
         Trust_Summon(name, true)
@@ -189,11 +173,7 @@ local function Summon_Trust_By_Name(name)
     end
     windower.send_command('input /ma "' .. name .. '" <me>')
 end
-
-         
 -- Ferreous Coffin fallback (leader only)
-         
-
 local function Coffin_Begin(roster)
     if coffin_state then
         return
@@ -202,13 +182,11 @@ local function Coffin_Begin(roster)
         Say('No player raiser in party — waiting on leader for Ferreous Coffin.')
         return
     end
-
     local trusts = Living_Trust_List()
     local dismissed = nil
     if #trusts > 0 then
         dismissed = trusts[math.random(1, #trusts)]
     end
-
     local snapshot = {}
     if type(tracked_trusts) == 'table' then
         for i, n in ipairs(tracked_trusts) do
@@ -227,7 +205,6 @@ local function Coffin_Begin(roster)
             snapshot[#snapshot + 1] = n
         end
     end
-
     coffin_state = {
         phase = 'dismiss',
         roster_snapshot = snapshot,
@@ -236,11 +213,9 @@ local function Coffin_Begin(roster)
         fight_done = false,
         walking = false,
     }
-
     party_hold = true
     Say('No player healer can raise — swapping a trust for Ferreous Coffin.')
     Chat('rezzing')
-
     if dismissed then
         Say('Dismissing ' .. dismissed .. ' for Ferreous Coffin.')
         Dismiss_Trust_By_Name(dismissed)
@@ -254,22 +229,18 @@ local function Coffin_Begin(roster)
         end
     end
 end
-
 local function Coffin_Tick(roster, dead)
     if not coffin_state or not Is_Leader() then
         return
     end
-
     local now = os.clock()
     local st = coffin_state
     local phase = st.phase
-
     -- Timeout safety: 3 minutes max on the whole coffin sequence
     if now - st.started_at > 180 then
         Say('Coffin rez sequence timed out — restoring trusts.')
         st.phase = 'restore'
     end
-
     if phase == 'dismiss' then
         if now - st.started_at < 2.5 then
             return
@@ -293,7 +264,6 @@ local function Coffin_Tick(roster, dead)
         st.summon_at = now
         return
     end
-
     if phase == 'summon' then
         local living = Get_Living_Trusts and Get_Living_Trusts() or {}
         local up = false
@@ -323,7 +293,6 @@ local function Coffin_Tick(roster, dead)
         Say('Coffin is out — fighting one mob so it can raise.')
         return
     end
-
     if phase == 'fight' then
         -- Wait until all dead party members are no longer dead, or one fight completed
         local still_dead = false
@@ -333,14 +302,12 @@ local function Coffin_Tick(roster, dead)
         end
         local player = windower.ffxi.get_player()
         local engaged = player and player.status == 1
-
         if engaged then
             st.saw_engage = true
         end
         if st.saw_engage and not engaged then
             st.fight_done = true
         end
-
         if not still_dead then
             st.phase = 'cleanup'
             st.cleanup_at = now
@@ -348,7 +315,6 @@ local function Coffin_Tick(roster, dead)
             Say('Raise complete — dismissing Ferreous Coffin.')
             return
         end
-
         -- After one finished fight, or 90s in fight phase, move on
         if st.fight_done or (now - (st.fight_started or now)) > 90 then
             st.phase = 'cleanup'
@@ -358,7 +324,6 @@ local function Coffin_Tick(roster, dead)
         end
         return
     end
-
     if phase == 'cleanup' then
         Dismiss_Trust_By_Name(COFFIN_NAME)
         if type(tracked_trusts) == 'table' then
@@ -374,7 +339,6 @@ local function Coffin_Tick(roster, dead)
         st.phase = 'restore'
         return
     end
-
     if phase == 'restore' then
         local snap = st.roster_snapshot or {}
         tracked_trusts = {}
@@ -408,17 +372,12 @@ local function Coffin_Tick(roster, dead)
         return
     end
 end
-
-         
 -- Player raise tick
-         
-
 local function Player_Rez_Tick(roster, me, dead)
     local now = os.clock()
     local was_walking = rez_walking
     rez_walking = false
     party_rez_busy = false
-
     if #dead == 0 or me.dead or now < rez_claim_until then
         if was_walking then
             windower.ffxi.follow(0)
@@ -426,7 +385,6 @@ local function Player_Rez_Tick(roster, me, dead)
         Sync_Override()
         return
     end
-
     local spell_name = Best_Raise()
     if not spell_name then
         if was_walking then
@@ -435,17 +393,14 @@ local function Player_Rez_Tick(roster, me, dead)
         Sync_Override()
         return
     end
-
     local delay = My_Turn_Delay(roster, Opt('rez_step', 4), Opt('rez_last_ditch_wait', 10))
     if not delay then
         Sync_Override()
         return
     end
-
     table.sort(dead, function(a, b)
         return (rez_first_seen[a.name] or 0) < (rez_first_seen[b.name] or 0)
     end)
-
     for _, v in ipairs(dead) do
         if v.mob and v.dist and (now - (rez_first_seen[v.name] or now)) >= delay
             and (v.dist <= RAISE_RANGE or not Mode_May_Move or Mode_May_Move())
@@ -472,22 +427,16 @@ local function Player_Rez_Tick(roster, me, dead)
             end
         end
     end
-
     if was_walking and not rez_walking then
         windower.ffxi.follow(0)
     end
     Sync_Override()
 end
-
-         
 -- Public API
-         
-
 function Party_Death_Begin()
     if Opt('rez_enabled', true) == false then
         return false
     end
-
     local others = 0
     -- Prefer a lightweight party scan; Death_Tick will refine with full roster.
     local party = windower.ffxi.get_party()
@@ -505,20 +454,16 @@ function Party_Death_Begin()
             end
         end
     end
-
     if others == 0 then
         return false
     end
-
     Chat('rez')
     rez_pause_active = true
     return true
 end
-
 function Party_Rez_Timeout()
     return Opt('rez_timeout', 180)
 end
-
 function Death_Reset()
     rez_pause_active = false
     party_rez_busy = false
@@ -531,7 +476,6 @@ function Death_Reset()
     for k in pairs(rez_announced) do rez_announced[k] = nil end
     Sync_Override()
 end
-
 -- Called every Party_Tick with the party roster and the local player entry.
 function Death_Tick(roster, me)
     if not me then
@@ -541,7 +485,6 @@ function Death_Tick(roster, me)
         rez_pause_active = false
         return
     end
-
     local now = os.clock()
     local dead = {}
     for _, e in ipairs(roster) do
@@ -550,7 +493,6 @@ function Death_Tick(roster, me)
             rez_first_seen[e.name] = rez_first_seen[e.name] or now
         end
     end
-
     for name in pairs(rez_first_seen) do
         local still = false
         for _, e in ipairs(dead) do
@@ -564,18 +506,15 @@ function Death_Tick(roster, me)
             rez_started_at[name] = nil
         end
     end
-
     -- Pause while anyone is dead (or weak, if configured by Party_Tick).
     -- Party_Tick still owns wait_for_weakness; we only ensure pause on corpses.
     if #dead > 0 then
         rez_pause_since = rez_pause_since or now
         rez_pause_active = (now - rez_pause_since) <= Opt('rez_pause_max', 900)
     end
-
     if me.dead then
         return
     end
-
     -- Player raisers first
     if #dead > 0 and Party_Has_Player_Raiser(roster) then
         Player_Rez_Tick(roster, me, dead)
@@ -585,7 +524,6 @@ function Death_Tick(roster, me)
         end
         return
     end
-
     -- No player raiser: Coffin path
     if #dead > 0 then
         if not coffin_state then
@@ -618,13 +556,11 @@ function Death_Tick(roster, me)
         end
         return
     end
-
     -- No dead: finish coffin restore if mid-sequence, else clear
     if coffin_state then
         Coffin_Tick(roster, dead)
     end
 end
-
 -- Accept raise prompt while dead (same as previous PartyCommands behaviour).
 local function Accept_Raise()
     local me = windower.ffxi.get_player()
@@ -645,7 +581,6 @@ local function Accept_Raise()
         }))
     end)
 end
-
 if not death_logic_raise_hook then
     death_logic_raise_hook = true
     windower.register_event('incoming chunk', function(id, data)
@@ -663,4 +598,3 @@ if not death_logic_raise_hook then
         coroutine.schedule(Accept_Raise, 1.2)
     end)
 end
-

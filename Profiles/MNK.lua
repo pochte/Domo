@@ -1,12 +1,10 @@
 -- MNK JOB PROFILE
 -- Standard H2H: Shijin Spiral -> Victory Smite (Fusion path).
 -- Buffs cover native MNK + common /WAR /DRK /SAM needed abilities.
-
 JOB_PROFILES.MNK = {
     auto_engage = true,
     debuffs_engaged_only = true,
     debuff_hold_hpp = 50,
-
     use_weaponskills = true,
     weaponskills = {
         min_tp = 1000,
@@ -31,7 +29,6 @@ JOB_PROFILES.MNK = {
             },
         },
     },
-
     -- Legacy chain (chainmode): Shijin -> Smite -> Smite
     ws_sc_starter = { 'Shijin Spiral', 1000 },
     ws_sc_closers = { 'Victory Smite' },
@@ -40,11 +37,9 @@ JOB_PROFILES.MNK = {
         { 'Victory Smite', 1000 },
         { 'Victory Smite', 1000 },
     },
-
     self_buffs = {},
     debuffs = {},
     party_buffs = {},
-
     -- needed_buffs: tried when missing (sub job JAs ignored if not available)
     needed_buffs = {
         -- MNK native
@@ -64,7 +59,6 @@ JOB_PROFILES.MNK = {
         'Meditate',
         'Sekkanoki',
     },
-
     -- Pull: Chi Blast when mnk_logic mode allows pull
     ranged_pull = {
         ja = 'Chi Blast',
@@ -72,14 +66,12 @@ JOB_PROFILES.MNK = {
         max_tries = 2,
         engage_distance = 3,
     },
-
     self_abilities = {},
     magic_burst = false,
     burst_spells = {},
     emergency_cure = false,
     food = 'Red Curry Bun',
 }
-
 -- [BatchC_ProfileSchema]
 PreferredTrusts = {}
 BackupTrusts    = {}

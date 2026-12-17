@@ -3,9 +3,7 @@
 -- Displays all chat / console commands not exposed as buttons in the UI.
 -- Allowed even when Global Silence Mode is ON (uses 'commands' category).
 -- ============================================================================
-
 local NonUICommands = {}
-
 NonUICommands.LIST = {
     { cmd = '//domo start | stop | hold',              desc = 'Start, stop, or pause automation without changing role' },
     { cmd = '//domo set <Player> <role>',              desc = 'Assign leader, follower, puller, or healer role across party' },
@@ -18,7 +16,6 @@ NonUICommands.LIST = {
     { cmd = '//domo impact on | off',                  desc = 'Toggle auto-casting Impact whenever recast is up' },
     { cmd = '//domo silence on | off',                 desc = 'Toggle Global Silence Mode (Settings/Display output only)' },
 }
-
 function NonUICommands.print_all()
     windower.add_to_chat(207, '=== Domo Non-UI Commands ===')
     for _, entry in ipairs(NonUICommands.LIST) do
@@ -26,5 +23,4 @@ function NonUICommands.print_all()
     end
     windower.add_to_chat(207, '============================')
 end
-
 return NonUICommands

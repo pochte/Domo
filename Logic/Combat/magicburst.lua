@@ -1,4 +1,3 @@
-
 -- MAGICBURST.LUA
 -- Shared magic burst and free nuke logic.
 -- ELEMENTAL ALIGNMENTS
@@ -224,7 +223,6 @@ local function Burst_Families(property, target)
 	if not elements then
 		return {}
 	end
-
 	-- Job Settings element wheel (NIN / BLM / SCH / RDM): if not Auto, only
 	-- burst that family, and only when it actually aligns with this SC.
 	-- Stops NIN from casting every ninjutsu after each WS "just in case".
@@ -237,7 +235,6 @@ local function Burst_Families(property, target)
 		end
 		return {}
 	end
-
 	local order, seen = {}, {}
 	local weak = Nuke_Family_For and Nuke_Family_For(target)
 	if weak then
@@ -324,7 +321,6 @@ function Chain_Complete(target)
 	end
 	return step >= #chain
 end
-
 function Chain_Wants_Window(target)
 	local player = windower.ffxi.get_player()
 	if not target or not player or not player.vitals or player.status ~= 1 then
@@ -422,14 +418,12 @@ function Try_Magic_Burst()
 			return false
 		end
 	end
-
 	-- FIX: Ninjutsu must use /nin, not /ma.
 	-- The existing NIN_TOOLS table identifies all six Ninjutsu families.
 	-- Ordinary magic continues to use /ma.
 	local ninjutsu_prefix = spell_name:match('^(%a+):')
 	local command = NIN_TOOLS[ninjutsu_prefix] and '/nin' or '/ma'
 	windower.send_command('input ' .. command .. ' "' .. spell_name .. '" <t>')
-
 	burst_gap_until = os.clock() + burst_gap
 	-- Hold the other monitors off for a moment; the next burst does not
 	-- wait for it (Burst_Monitor below).
@@ -620,7 +614,6 @@ local function Try_Weather(element_id, player, recasts, known, mp_after)
 	end
 	return false
 end
-
 -- AOE nuke ladders (highest first) for burn parties / AoE farming.
 local AOE_NUKE_SPELLS = {
 	Fire     = { 'Flare II', 'Flare', 'Firaga III', 'Firaga II', 'Firaga' },
@@ -789,7 +782,6 @@ function Get_Nuke_Mode_Text()
 	end
 	return 'burst only'
 end
-
 -- FINISHER (//domo finisher): the target is almost dead, so just kill it.
 -- Overkill is fine, a living mob is not.
 --   nukers (auto_engage = false with free_nuke): Tier IV at finisher_hp%,
@@ -821,7 +813,6 @@ function Try_Finisher()
 	if not active_profile then
 		return false
 	end
-
 	-- Mage path
 	if active_profile.auto_engage == false then
 		if not active_profile.free_nuke or nuke_mode == 'off' then
@@ -847,7 +838,6 @@ function Try_Finisher()
 		end
 		return false
 	end
-
 	-- Melee path
 	if active_profile.use_weaponskills == false then
 		return false

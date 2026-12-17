@@ -61,7 +61,6 @@ JOB_PROFILES.RDM = {
         { max_missing = math.huge, spells = { 'Cure IV', 'Cure III' } },
     },
 }
-
 -- [BatchC_ProfileSchema]
 PreferredTrusts = {}
 BackupTrusts    = {}

@@ -9,12 +9,10 @@ local FOLLOWER_GATED_TICKS = {
     Rest_Tick = true,
     Party_Tick = true,
 }
-
 function Safe_Tick(name, fn)
     if FOLLOWER_GATED_TICKS[name] and Follower_Idle and Follower_Idle() then
         return
     end
-
     local ok, err = pcall(fn)
     if not ok and last_tick_error[name] ~= err then
         last_tick_error[name] = err
@@ -115,14 +113,12 @@ function Get_WS_Closers()
     end
     return active_profile and active_profile.ws_sc_closers or ws_sc_closers
 end
-
 -- True if main or sub is Scholar (storm spells).
 function Has_Scholar()
     local player = windower.ffxi.get_player()
     if not player then return false end
     return player.main_job == 'SCH' or player.sub_job == 'SCH'
 end
-
 -- Learned weaponskill?
 local function Knows_WS(name)
     if not name then return false end
@@ -132,7 +128,6 @@ local function Knows_WS(name)
     if not ws then return false end
     return player.weaponskills[ws.id] and true or false
 end
-
 -- Club (single): Black Halo > Hexa Strike > Judgement
 -- Staff (single): Myrkr > Spirit Taker
 -- Club AOE: Flash Nova > Realmrazer > Black Halo
@@ -141,19 +136,16 @@ local MAGE_CLUB_SINGLE = { 'Black Halo', 'Hexa Strike', 'Judgement', 'Judgment' 
 local MAGE_STAFF_SINGLE = { 'Myrkr', 'Spirit Taker' }
 local MAGE_CLUB_AOE = { 'Flash Nova', 'Realmrazer', 'Black Halo', 'Hexa Strike' }
 local MAGE_STAFF_AOE = { 'Cataclysm', 'Sunburst', 'Earth Crusher', 'Retribution', 'Myrkr' }
-
 function Mage_Engage_Enabled()
     if settings and settings.mage_engage then return true end
     if active_profile and active_profile.mage_engage then return true end
     return false
 end
-
 function AOE_Mode_Enabled()
     if settings and settings.aoe_mode then return true end
     if active_profile and active_profile.aoe_mode then return true end
     return false
 end
-
 -- Highest unlocked mage WS for current mode. Prefer staff list if Myrkr known.
 function Pick_Mage_WS()
     local aoe = AOE_Mode_Enabled()
@@ -179,7 +171,6 @@ function Pick_Mage_WS()
     end
     return nil
 end
-
 -- First closer the player can use (name string), or nil.
 function Pick_WS_Closer()
     local closers = Get_WS_Closers() or {}
@@ -345,7 +336,6 @@ local function Spell_Command_Prefix(spell_name)
     end
     return '/ma'
 end
-
 function Cast_Spell(spell_name)
     local spell = res.spells:with('name', spell_name)
     if not spell then return false end
@@ -503,13 +493,11 @@ function Cast_Ability_On(ability_name, target)
         'input /ja "' .. ability_name .. '" ' .. target
     )
     isBusy = Action_Delay
-    
 -- [BatchB_RDMConvertHook]
 local BatchBJobs = require('Logic/Jobs/BatchBJobs')
 function JobLogic_BatchB_TryRdmConvert(in_combat, trigger_mpp)
     return BatchBJobs.try_rdm_convert(in_combat, trigger_mpp)
 end
-
 return true
 end
 -- Follow-up job ability after a debuff SPELL

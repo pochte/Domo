@@ -1,7 +1,6 @@
 -- Abyssea NMs where red/blue/yellow procs matter for extra loot / Atma / KI.
 -- Skips NMs known mainly for guaranteed materials (e.g. Smooth Whisker farms).
 -- Names match in-game (case-insensitive compare in AbysseaLogic).
-
 Abyssea_Proc_NMs = {
     -- Konschtat
     ['Alkonost'] = true,
@@ -110,7 +109,6 @@ Abyssea_Proc_NMs = {
     ['Teugghia'] = true,
     ['Xibalba'] = true,
 }
-
 -- Explicitly excluded (guaranteed / non-proc material farms). Expand as needed.
 Abyssea_Skip_NMs = {
     ['Smooth Whisker'] = true, -- not an NM; safety

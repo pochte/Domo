@@ -16,8 +16,6 @@ local WS_CYCLE = H.WS_CYCLE
 local SKIN_CYCLE = H.SKIN_CYCLE
 local cleanup_collapsed = H.cleanup_collapsed
 local Accordion_Open_Group = H.Accordion_Open_Group
-
-
 -- One Zone_Group; assembler folds it into UTILITY: Field Tools.
 UI_ZONE_PHARMACY = Zone_Group('pharmacy', 'Pharmacy', {
         { label = 'Pharmacy: OFF', tip = 'ON: auto-clear enfeebles (spell → Healing Waltz → item → Remedy → Panacea). WHM/SCH in party: wait 3s before items. No //domo start needed.',

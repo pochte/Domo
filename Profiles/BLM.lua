@@ -1,7 +1,5 @@
-
 -- BLM JOB PROFILE
 -- Black Mage dedicated nuker and magic burster.
-
 JOB_PROFILES.BLM = {
 	-- MELEE
 	auto_engage = false,
@@ -10,14 +8,12 @@ JOB_PROFILES.BLM = {
 	-- ws_close_only = true,
 	-- ws_sc_starter = false,
 	-- ws_sc_closers = { "Black Halo" },
-
 	-- SUPPORT
 	haste_active = false,
 	self_buffs = {
 		{ name = 'Klimaform', interval = 3.2 },
 		{ name = 'Windstorm', interval = 3.2 },
 	},
-
 	-- DEFENSIVE ABILITIES
 	-- Manaward when being attacked.
 	-- Manawall before highest-tier nukes when available.
@@ -31,7 +27,6 @@ JOB_PROFILES.BLM = {
 			trigger = 'highest_tier_nuke',
 		},
 	},
-
 	-- NUKING ABILITIES
 	-- Elemental Seal when available before nuking.
 	nuke_abilities = {
@@ -40,20 +35,17 @@ JOB_PROFILES.BLM = {
 			trigger = 'nuke',
 		},
 	},
-
 	-- POST MAGIC BURST
 	-- Use immediately after a successful magic burst.
 	post_burst_abilities = {
 		'Enmity Douse',
 	},
-
 	-- FREE NUKE (//domo freenuke).
 	-- Tier IV and lower are cast on the target between bursts.
 	-- V and VI are saved for magic burst.
 	free_nuke = true,
 	free_nuke_max_tier = 4,
 	free_nuke_weather = true,
-
 	-- MAGIC BURST
 	magic_burst = true,
 	burst_spells = {
@@ -66,7 +58,6 @@ JOB_PROFILES.BLM = {
 		Darkness  = { 'Comet', 'Impact' },
 	},
 }
-
 -- [BatchC_ProfileSchema]
 PreferredTrusts = {}
 BackupTrusts    = {}

@@ -1,9 +1,7 @@
 -- ui_const.lua — layout constants, tabs, skins (loaded by UI.lua)
 -- All values are written into the shared UI_C table.
-
 UI_C = UI_C or {}
 local C = UI_C
-
 -- LAYOUT (all numbers are at scale 1.0)
 -- Wider panel + taller rows so title/status/tabs/buttons do not overlap.
 C.BASE_W = 350
@@ -16,7 +14,6 @@ C.JOB_SETTING_SLOTS = 64
 C.MIN_H = 58                  -- height when minimized
 C.BTN_W, C.BTN_H = 142, 22
 C.COL_X = { 12, 166 }
-
 C.ROW_Y0, C.ROW_STEP = 58, 28
 C.COLS = 2
 -- Title-row hit targets (from right edge of panel, scale 1.0)
@@ -30,7 +27,6 @@ C.DEFAULT_ICON_POS = { x = 10, y = 200 }
 C.ICON_SIZE = 48                  -- on-screen size of the Domo launcher icon
 C.DRAG_THRESHOLD = 4
 C.TIP_DELAY, C.TIP_WRAP, C.TIP_SIZE = 0.35, 38, 11
-
 -- Six tabs (narrower pill width so all 6 fit cleanly inside 320px)
 C.TAB_H, C.TAB_W, C.TAB_GAP = 22, 48, 2
 C.TABS = { 'Controls', 'Trusts', 'Job', 'Utility', 'Zones', 'Settings' }
@@ -42,19 +38,16 @@ C.TAB_TIPS = {
     'Battle Zones: Abyssea, Escha, BCNM, NM Hunt, and Voidwalker.',
     'Domo settings: skin, UI scale, battle distance sliders, silence mode, save, reload, and Superwarp.',
 }
-
 -- Frame pieces. FFXIV's pieces have soft edges, so they hang slightly
 -- outside the panel; FFXI's sit exactly on it.
 C.SKINS = {
     { name = 'FFXI',  dir = 'ffxi',  top_h = 10, bottom_h = 8,  top_y = 0,  overhang = 0 },
     { name = 'FFXIV', dir = 'ffxiv', top_h = 21, bottom_h = 21, top_y = -7, overhang = 7 },
 }
-
 -- Where the visible part sits inside each texture (pixels), so a pill can
 -- be sized by what you see rather than by the file's transparent padding.
 C.PILL = { visw = 208, vish = 16, imgw = 256, imgh = 128 }   -- BarBG.png
 C.FILL = { visw = 204, vish = 16, imgw = 204, imgh = 128 }   -- Bar.png
-
 C.FALLBACK_PHRASES = {
     start = 'start', stop = 'stop', hold = 'hold', resume = 'resume',
     regroup = 'regroup', reset = 'reset', rebuff = 'rebuff', tnl = 'tnl',

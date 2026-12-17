@@ -5,9 +5,7 @@
 -- Called once per Buff_Tick via SMN_Tick(); returns true if it did something
 -- (so Buff_Tick stops for this tick). Emergency cure is NOT here: it runs from
 -- Cure_Bot_Tick using emergency_cure in Profiles/SMN.lua, same as RDM.
-
 local HOME_AVATAR = 'Ifrit'      -- Favor (DA) lives here; we only summon when a ward is due
-
 -- Wards, in priority order. refresh_at = seconds after cast before we redo it.
 -- Timers, not buff icons: Haste (RDM/GEO) and Warcry (WAR) share icons with these.
 local WARDS = {
@@ -16,7 +14,6 @@ local WARDS = {
     { name = 'Crimson Howl',      avatar = 'Ifrit',  refresh_at = 50  },  -- Warcry (60s)
 }
 local WARD_SWAP_MAX_RECAST = 8   -- don't swap avatars for a ward that's still cooling down
-
 -- Rage pacts per avatar, highest level first. First one we know + can afford wins.
 -- (Two-hour pacts like Inferno / Earthen Fury are deliberately left out.)
 local RAGE = {
@@ -32,7 +29,6 @@ local RAGE = {
     Carbuncle  = { 'Holy Mist', 'Meteorite', 'Poison Nails' },
     Siren      = { 'Hysteric Assault', 'Tornado II', 'Sonic Buffet', 'Roundhouse', 'Welt' },
 }
-
 -- Elemental Siphon only works on an ELEMENTAL SPIRIT (not an avatar), so the
 -- siphon routine swaps to the spirit that matches the day, siphons, then the
 -- normal logic resummons the home avatar.
@@ -42,35 +38,29 @@ local DAY_SPIRIT = {
     [0] = 'Fire Spirit',    [1] = 'Earth Spirit',  [2] = 'Water Spirit',  [3] = 'Air Spirit',
     [4] = 'Ice Spirit',     [5] = 'Thunder Spirit', [6] = 'Light Spirit',  [7] = 'Dark Spirit',
 }
-
 local ward_last      = {}
 local favor_last     = 0
 local siphon_retry_at = 0
 local siphon_started = nil     -- os.clock() when a siphon routine began
 local spirit_seen_at = nil
-
 -- HELPERS
 local function Pet()
     local pet = windower.ffxi.get_mob_by_target('pet')
     if pet and pet.name and (pet.hpp or 0) > 0 then return pet end
     return nil
 end
-
 local function Is_Spirit(pet)
     return pet and string.find(pet.name, ' Spirit', 1, true) ~= nil
 end
-
 -- Blood pacts are /pet commands; Cast_Ability sends /ja, so we send our own.
 local function Pet_Command(name, target)
     windower.send_command('input /pet "' .. name .. '" ' .. target)
     isBusy = Action_Delay
     return true
 end
-
 local function Ward_Recast() -- shared Blood Pact: Ward timer
     return windower.ffxi.get_ability_recasts()[174] or 0
 end
-
 local function Pact_Usable(name, mp)
     local ab = res.job_abilities:with('name', name)
     if not ab then return false, nil end
@@ -88,7 +78,6 @@ local function Pact_Usable(name, mp)
     end
     return true, ab
 end
-
 local function Valid_Target()
     local t = windower.ffxi.get_mob_by_target('t')
     if t and t.is_npc and t.hpp and t.hpp > 0 and t.valid_target
@@ -98,13 +87,11 @@ local function Valid_Target()
     end
     return nil
 end
-
 -- ELEMENTAL SIPHON
 local function Siphon_Wanted(player)
     if not Can_Cast_Ability('Elemental Siphon') then return false end
     return os.clock() >= siphon_retry_at and player.vitals.mpp < SIPHON_MP_PERCENT
 end
-
 local function Run_Siphon(player)
     local now = os.clock()
     if siphon_started and now - siphon_started > SIPHON_TIMEOUT then
@@ -131,7 +118,6 @@ local function Run_Siphon(player)
     if Cast_Spell_On(spirit, '<me>') then return true end
     return false
 end
-
 -- RESTING (SMN owns its own rest while idle; RestLogic.lua defers to us)
 local function Rest_Blocked(now)
     -- Same "something needs us" conditions RestLogic uses to stand you up.
@@ -148,14 +134,12 @@ local function Rest_Blocked(now)
     end
     return false
 end
-
 local function Stand_Up()
     windower.send_command('input /heal off')
     is_resting = false
     isBusy = Action_Delay
     return true
 end
-
 -- First ward that is due and affordable (nil if none).
 local function Next_Due_Ward(now, mp)
     for _, w in ipairs(WARDS) do
@@ -167,7 +151,6 @@ local function Next_Due_Ward(now, mp)
     end
     return nil
 end
-
 -- MAIN TICK
 local _SMN_Tick_Original_Body_Marker = true
 function SMN_Tick()
@@ -183,7 +166,6 @@ function SMN_Tick()
     local now = os.clock()
     local mp  = player.vitals.mp
     local pet = Pet()
-
     -- Does anything need us to act right now? If so, stand up first.
     local due = Next_Due_Ward(now, mp)
     local ward_actionable = due and ((pet and pet.name == due.avatar) or Ward_Recast() <= WARD_SWAP_MAX_RECAST)
@@ -192,13 +174,11 @@ function SMN_Tick()
         return Stand_Up()
     end
     if is_resting then return false end   -- still recovering, stay seated
-
     -- 1. ELEMENTAL SIPHON (under 70% MP, only when the JA is actually ready)
     if wants_siphon then
         siphon_started = siphon_started or now
         if Run_Siphon(player) then return true end
     end
-
     -- 2. WARDS: first due one wins; swap avatar only if its ward is about ready
     if ward_actionable then
         if pet and pet.name == due.avatar then
@@ -210,7 +190,6 @@ function SMN_Tick()
             return true
         end
     end
-
     -- 3. NO AVATAR (or a spirit left over from Siphon) and nothing due:
     --    do NOT resummon. Release the spirit, then sit and recover MP until
     --    the buff cycle needs to start again.
@@ -232,7 +211,6 @@ function SMN_Tick()
         return false
     end
     if not RAGE[pet.name] then return false end
-
     -- 4. AVATAR'S FAVOR (Ifrit's Favor = Double Attack). Buff check + 60s guard.
     if pet.name == HOME_AVATAR
         and not Has_Buff_Named(HOME_AVATAR .. "'s Favor")
@@ -242,7 +220,6 @@ function SMN_Tick()
         favor_last = now
         return Pet_Command("Avatar's Favor", '<me>')
     end
-
     -- 5. COMBAT: Assault + highest-level rage pact the avatar can use
     local target = Valid_Target()
     if target then
@@ -258,33 +235,24 @@ function SMN_Tick()
     end
     return false
 end
-
-
-         
 -- MEWLING MODE (Cait Sith Mewling Lullaby loop)
 -- Does not change Normal mode paths. Enabled via settings.job_smn_mode.
-         
-
 local mewling_state = {
     summoning = false,
     last_command = 0,
     wait_ward = nil,  -- clock when we expect BP:Ward ready-ish
 }
-
 function SMN_Mode()
     return (settings and settings.job_smn_mode) or 'Normal'
 end
-
 local function Has_Cait()
     local pet = windower.ffxi.get_mob_by_target('pet')
     return pet and pet.name and pet.name:lower():find('cait', 1, true)
 end
-
 local function Pet_Alive()
     local pet = windower.ffxi.get_mob_by_target('pet')
     return pet and type(pet.hpp) == 'number' and pet.hpp > 0
 end
-
 -- Called from SMN_Tick before normal logic when mode is Mewling.
 function SMN_Mewling_Tick(target)
     if SMN_Mode() ~= 'Mewling' then
@@ -303,11 +271,9 @@ function SMN_Mewling_Tick(target)
     if os.clock() - (mewling_state.last_command or 0) < 1.5 then
         return true
     end
-
     -- Blood Pact: Ward recast id 174 (seconds remaining).
     local recasts = windower.ffxi.get_ability_recasts() or {}
     local ward_cd = recasts[174] or 0
-
     -- Summon Cait ~10s before Ward is ready (or if dead/missing).
     local need_cait = (not Pet_Alive()) or (not Has_Cait())
     if need_cait and ward_cd <= 10 then
@@ -320,22 +286,18 @@ function SMN_Mewling_Tick(target)
         -- Wait until closer to the window; do not thrash summons.
         return true
     end
-
     -- Passive until Ward is ready — do not Assault early.
     if ward_cd > 0 then
         return true
     end
-
     -- Ward ready: Mewling Lullaby on current target; keep Cait out.
     mewling_state.last_command = os.clock()
     windower.send_command('input /pet "Mewling Lullaby" <t>')
     isBusy = math.max(isBusy or 0, 2)
-    
 -- [BatchB_ElementalSiphonHook]
 local BatchBJobs = require('Logic/Jobs/BatchBJobs')
 function SmnLogic_BatchB_TrySiphon(mp_pct)
     return BatchBJobs.try_smn_elemental_siphon(mp_pct)
 end
-
 return true
 end

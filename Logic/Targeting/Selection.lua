@@ -2,7 +2,6 @@
 -- Choosing and selecting a target: the Find_* searches, Choose_Target,
 -- Select_Target, Select_Target_By_Id, Confirm_Target.
 -- Part of the TargetLogic split (see ../TargetLogic.lua). Code below is moved unchanged.
-
 -- TARGETING HELPERS
 function Find_Named_Target(target_name)
 if not target_name then
@@ -58,7 +57,6 @@ end
 end
 return -1
 end
-
 function Find_Nearest_Target()
 local mob_array = windower.ffxi.get_mob_array()
 if not mob_array then
@@ -118,7 +116,6 @@ end
 end
 return -1
 end
-
 function Find_Party_Target(party_ids)
 if not party_ids or next(party_ids) == nil then
 return nil
@@ -185,7 +182,6 @@ return a.dist < b.dist
 end)
 return candidates[1] and candidates[1].mob
 end
-
 function Choose_Target(party_ids)
 if not windower.ffxi.get_player() then
 return -1
@@ -207,7 +203,6 @@ return -1
 end
 return Find_Party_Target(party_ids) or -1
 end
-
 -- EXACT TARGET SELECTION
 -- Select a specific mob by ID, avoiding name-based ambiguity.
 function Select_Target_By_Id(mob)

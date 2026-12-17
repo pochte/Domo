@@ -1,10 +1,8 @@
 -- WEAPON-SPECIFIC SKILLCHAIN ROTATIONS
 JOB_PROFILES = JOB_PROFILES or {}
-
 JOB_PROFILES.SAM = {
 weaponskills = {
     min_tp = 1000,
-
     rotations = {
         {
             name = 'Light (2-Step) - Kasha > Fudo',

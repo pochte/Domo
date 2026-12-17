@@ -1,4 +1,3 @@
-
 local function Get_Danger_Radius() return (Bd_Get and Bd_Get('safety')) or (battle_distance and battle_distance.safety) or Get_Danger_Radius() end
 -- DANGERZONES
 -- Keeps you away from monsters that will kill you (data/DangerMobs.lua; King Ranperre's
@@ -16,18 +15,15 @@ local function Get_Danger_Radius() return (Bd_Get and Bd_Get('safety')) or (batt
 --
 -- Later, with Pull Mode, a target that stands near a danger monster can be pulled out of
 -- the danger area instead of skipped (Danger_Target_Needs_Pull).
-
 local atan2 = math.atan2 or function(y, x) return math.atan(y, x) end   -- Lua 5.1 has atan2
 local CHECK_SECONDS = 0.5
 local SAFE_MARGIN = 3            -- stop walking once this far outside the radius
 local BUFF_SNEAK, BUFF_INVISIBLE = 71, 69
-
 danger_hold_until = 0   -- kept for older hooks; never set any more (combat is never paused)
 local retreating = false
 local warned_this_fight = false
 local last_status = 0
 local cache_at, cache_list = -99, {}
-
 local function Zone_List()
     if not Danger_Zones then
         return nil
@@ -45,11 +41,9 @@ local function Zone_List()
     end
     return nil
 end
-
 function Danger_On()
     return settings and settings.danger_zones == true
 end
-
 local function Name_Set(z)
     local set = {}
     for _, n in ipairs(z.names or {}) do
@@ -57,7 +51,6 @@ local function Name_Set(z)
     end
     return set
 end
-
 -- Positions of living danger monsters in this zone (cached half a second).
 local function Danger_Mobs()
     local now = os.clock()
@@ -86,12 +79,10 @@ local function Danger_Mobs()
     end
     return cache_list.mobs, z
 end
-
 local function Dist2D(ax, ay, bx, by)
     local dx, dy = ax - bx, ay - by
     return math.sqrt(dx * dx + dy * dy)
 end
-
 -- Is this candidate target allowed? (used by Find_Nearest_Target)
 function Danger_Target_Safe(mob)
     if not mob then
@@ -121,7 +112,6 @@ function Danger_Target_Safe(mob)
     end
     return true
 end
-
 -- For Pull Mode: true when the mob is only unsafe because of where it stands.
 function Danger_Target_Needs_Pull(mob)
     local list, z = Danger_Mobs()
@@ -134,11 +124,9 @@ function Danger_Target_Needs_Pull(mob)
     end
     return not Danger_Target_Safe(mob)
 end
-
 function Danger_Hold_Active()
     return false   -- Danger Mode never stops combat any more
 end
-
 local function Nearest_Danger_To_Me()
     local list, z = Danger_Mobs()
     if not z then
@@ -158,7 +146,6 @@ local function Nearest_Danger_To_Me()
     end
     return best, best_d, me, z
 end
-
 local function Has_Buff(player, id)
     if not player or type(player.buffs) ~= 'table' then
         return false
@@ -170,14 +157,12 @@ local function Has_Buff(player, id)
     end
     return false
 end
-
 local function Stop_Walking()
     if retreating then
         retreating = false
         pcall(windower.ffxi.run, false)
     end
 end
-
 local function Tick()
     if not Danger_On() and not retreating then
         warned_this_fight = false
@@ -190,7 +175,6 @@ local function Tick()
         warned_this_fight = false
     end
     last_status = status
-
     local d, dist, me, z = Nearest_Danger_To_Me()
     -- Protected (Sneak or Invisible on), fighting, or nothing near: do nothing.
     if not d or status == 1 or Has_Buff(player, BUFF_SNEAK) or Has_Buff(player, BUFF_INVISIBLE) then
@@ -221,20 +205,17 @@ local function Tick()
         end
     end
 end
-
 windower.register_event('zone change', function()
     cache_at = -99
     retreating = false
     warned_this_fight = false
 end)
-
 coroutine.schedule(function()
     while true do
         pcall(Tick)
         coroutine.sleep(CHECK_SECONDS)
     end
 end, 6)
-
 function Danger_Command(args)
     local a = args[2] and string.lower(args[2])
     if not a then

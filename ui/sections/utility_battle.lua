@@ -16,9 +16,6 @@ local WS_CYCLE = H.WS_CYCLE
 local SKIN_CYCLE = H.SKIN_CYCLE
 local cleanup_collapsed = H.cleanup_collapsed
 local Accordion_Open_Group = H.Accordion_Open_Group
-
-
-
 -- List of Zone_Group results (each is a list of buttons starting with a header).
 UI_ZONE_BATTLE = {
     Zone_Group('abyssea', 'Abyssea', {
@@ -150,7 +147,6 @@ UI_ZONE_BATTLE = {
           end },
     }),
 }
-
 UI_SEC_VOIDWALKER = {
     tab = 4,
     title = 'UTILITY: Voidwalker',

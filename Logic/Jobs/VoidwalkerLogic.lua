@@ -1,21 +1,15 @@
 --[[
 Voidwalker mode for Domo.
-
 Adapted from the VoidWalker addon (Windower 4) by Garyfromwork of Asura:
 the "N yalms <direction>" hint parsing, facing the hinted direction, the marker
 distance, running toward the target, the anti-stuck check and the NM-spawn stop
 all come from that addon's mechanics.
-
 Original copyright and license (retained as the license requires):
-
 Copyright © 2020, Garyfromwork of Asura
 All rights reserved.
-
 Updated: 04/27/2026
-
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
-
     * Redistributions of source code must retain the above copyright
       notice, this list of conditions and the following disclaimer.
     * Redistributions in binary form must reproduce the above copyright
@@ -24,7 +18,6 @@ modification, are permitted provided that the following conditions are met:
     * Neither the name of DistancePlus nor the
       names of its contributors may be used to endorse or promote products
       derived from this software without specific prior written permission.
-
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
 ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
 WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
@@ -36,7 +29,6 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ]]
-
 -- HOW IT WORKS
 --  * Resting (/heal) makes the game print a hint such as "45 yalms west". Domo reads
 --    it, turns your character to face that way, and (Navigate ON) runs toward it.
@@ -58,9 +50,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 --   //domo vw status          show what it knows
 --   //domo vw step <yalms>    yalms per "step" for the under-30 rule (default 1.0)
 --   //domo vw tier <pattern>  Lua pattern for the tier in the hint line (1 capture)
-
 voidwalker_on = false
-
 local STEP_YALMS = 1.0
 local STUCK_CHECK_SECONDS = 4.5
 local STUCK_MIN_YALMS = 1.0
@@ -68,7 +58,6 @@ local ARRIVE_YALMS = 0.5
 local MIN_HEAL_GAP = 1.0        -- never two /heal commands closer than this
 local REST_NO_HINT_SECONDS = 4  -- sitting this long with no hint: stand up again
 local REPORT_SECONDS = 10
-
 -- Directions as the original addon maps them to turn/run angles (radians).
 local DIR_ANGLES = {
     east = 0,
@@ -80,24 +69,19 @@ local DIR_ANGLES = {
     northwest = 5 * math.pi / 4,
     southwest = 3 * math.pi / 4,
 }
-
 local state = {}
 local token = 0          -- bumped on every on/off; old loops see a new token and stop
 local box = nil          -- on-screen text box (texts library)
-
 local function Say(msg)
     windower.add_to_chat(8, '[Domo] Voidwalker: ' .. msg)
 end
-
 local function Dist3(a, b)
     local dx, dy, dz = a.x - b.x, a.y - b.y, (a.z or 0) - (b.z or 0)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
-
 local function Me()
     return windower.ffxi.get_mob_by_target('me')
 end
-
 local function Reset_State()
     state = {
         last_pos = nil, last_move_at = 0, traveled = 0, since_heal = 0,
@@ -109,9 +93,7 @@ local function Reset_State()
     }
 end
 Reset_State()
-
 -- WHEN TO PING        -
-
 -- Returns 'time', seconds   or   'steps', number of steps.
 function Voidwalker_Cadence(remaining)
     if remaining == nil then
@@ -123,18 +105,14 @@ function Voidwalker_Cadence(remaining)
     end
     return 'steps', 2
 end
-
 local function Remaining(me)
     if not state.ping_dist or not state.ping_pos or not me then
         return nil
     end
     return math.max(0, state.ping_dist - Dist3(me, state.ping_pos))
 end
-
 -- TIER          -
-
 local TIER_PATTERNS = { 'tier%s*(%d+)', 'tier%s*([ivx]+)', 'rank%s*(%d+)' }
-
 local function Tier_From_Text(text)
     local custom = settings and settings.vw_tier_pattern
     if custom and custom ~= '' then
@@ -151,9 +129,7 @@ local function Tier_From_Text(text)
     end
     return nil
 end
-
 -- ON-SCREEN BOX        --
-
 local function Box_Show(on)
     if on and not box then
         local ok, texts = pcall(require, 'texts')
@@ -170,7 +146,6 @@ local function Box_Show(on)
         pcall(function() box:visible(on and true or false) end)
     end
 end
-
 local function Box_Update(me)
     if not box then
         return
@@ -183,16 +158,13 @@ local function Box_Update(me)
     end
     box.line = line
 end
-
 -- STOP / START        -
-
 local function Stop_Running()
     if state.running then
         state.running = false
         pcall(windower.ffxi.run, false)
     end
 end
-
 -- Cancels everything Voidwalker started. Safe to call at any time.
 local function Stop_All()
     token = token + 1
@@ -200,18 +172,15 @@ local function Stop_All()
     Reset_State()
     Box_Show(false)
 end
-
 function Voidwalker_On()
     return voidwalker_on and true or false
 end
-
 function Voidwalker_Nav_On()
     if settings and settings.vw_navigate == nil then
         return true
     end
     return settings and settings.vw_navigate and true or false
 end
-
 function Voidwalker_Nav_Set(on)
     if not settings then
         return
@@ -225,15 +194,12 @@ function Voidwalker_Nav_Set(on)
     end
     Say('navigate ' .. (on and 'ON (Domo runs toward the target)' or 'OFF (tracking and facing only)'))
 end
-
 -- Domo is busy with something else: stay out of its way.
 local function Domo_Busy()
     return (isCasting and true) or ((isBusy or 0) > 0) or (pending_cast and true)
         or (combat_locked_target_id and true) or false
 end
-
 local Loop
-
 function Voidwalker_Set(on, reason)
     on = on and true or false
     if on == voidwalker_on then
@@ -253,13 +219,10 @@ function Voidwalker_Set(on, reason)
         Say('OFF' .. (reason and (' - ' .. reason) or '') .. '. All Voidwalker actions cancelled.')
     end
 end
-
 -- HINTS          
-
 local function Looks_Like_Player_Chat(text)
     return text:find('^%(') or text:find('^<') or text:find('^>>') or text:find('^[%w_%-]+ : ')
 end
-
 local function Send_Heal(now)
     -- One /heal at a time: remember it until the game answers (status change) or times out.
     state.last_heal_at = now
@@ -267,7 +230,6 @@ local function Send_Heal(now)
     state.since_heal = 0
     windower.send_command('input /heal')
 end
-
 local function Start_Running(angle)
     if not Voidwalker_Nav_On() or Domo_Busy() then
         return
@@ -281,7 +243,6 @@ local function Start_Running(angle)
     state.stuck_at = os.clock()
     pcall(windower.ffxi.run, angle)
 end
-
 local function On_Hint(dist, dir, text)
     local angle = DIR_ANGLES[dir]
     local me = Me()
@@ -315,7 +276,6 @@ local function On_Hint(dist, dir, text)
         end, 1.5)
     end
 end
-
 windower.register_event('incoming text', function(original, modified, mode)
     if not voidwalker_on then
         return
@@ -349,7 +309,6 @@ windower.register_event('incoming text', function(original, modified, mode)
         end
     end)
 end)
-
 windower.register_event('status change', function(new, old)
     if not voidwalker_on then
         return
@@ -379,7 +338,6 @@ windower.register_event('status change', function(new, old)
         end
     end
 end)
-
 -- Death of what we were fighting, as soon as the game says so.
 windower.register_event('action message', function(actor_id, target_id, actor_index, target_index, message_id)
     if not voidwalker_on or not state.fight_id then
@@ -391,7 +349,6 @@ windower.register_event('action message', function(actor_id, target_id, actor_in
         end, 0)
     end
 end)
-
 windower.register_event('zone change', function()
     if voidwalker_on then
         Stop_Running()
@@ -400,9 +357,7 @@ windower.register_event('zone change', function()
         token = keep_token
     end
 end)
-
 -- MAIN LOOP         
-
 local function Tick(now)
     local me = Me()
     if not me then
@@ -410,7 +365,6 @@ local function Tick(now)
     end
     local player = windower.ffxi.get_player()
     local status = player and player.status or 0
-
     -- Distance travelled (3D, like the original) and recent-movement flag.
     if state.last_pos then
         local moved = Dist3(me, state.last_pos)
@@ -425,7 +379,6 @@ local function Tick(now)
     state.last_pos = { x = me.x, y = me.y, z = me.z }
     local moving = (now - state.last_move_at) < 0.8
     local remaining = Remaining(me)
-
     -- Arrived at the hinted spot: stop and ping again (the next pocket).
     if state.running and remaining and remaining <= ARRIVE_YALMS then
         Stop_Running()
@@ -434,7 +387,6 @@ local function Tick(now)
             Send_Heal(now)
         end
     end
-
     -- Anti-stuck (from the original): under 1 yalm in 4.5 s while running = blocked.
     if state.running and state.stuck_pos and now - state.stuck_at >= STUCK_CHECK_SECONDS then
         if Dist3(me, state.stuck_pos) < STUCK_MIN_YALMS then
@@ -445,7 +397,6 @@ local function Tick(now)
         state.stuck_pos = { x = me.x, y = me.y, z = me.z }
         state.stuck_at = now
     end
-
     -- Sat down by our own /heal and no hint came: stand up again.
     if status == 33 and state.rested_at and not state.got_hint
         and now - state.rested_at > REST_NO_HINT_SECONDS
@@ -456,7 +407,6 @@ local function Tick(now)
     if status ~= 33 then
         state.got_hint = false
     end
-
     -- Ping on the schedule. Standing or running only; never in a fight, while
     -- casting, or when Domo has something locked.
     local pending = now < state.heal_pending_until
@@ -477,7 +427,6 @@ local function Tick(now)
             Send_Heal(now)
         end
     end
-
     -- Report: how far you have travelled.
     if now - state.last_report >= REPORT_SECONDS and (moving or state.running) then
         state.last_report = now
@@ -486,16 +435,13 @@ local function Tick(now)
     end
     Box_Update(me)
 end
-
 Loop = function(my_token)
     while my_token == token and voidwalker_on do
         pcall(Tick, os.clock())
         coroutine.sleep(0.25)
     end
 end
-
 -- COMMAND         --
-
 function Voidwalker_Command(raw_args)
     local sub = raw_args[2] and string.lower(raw_args[2])
     if not sub then

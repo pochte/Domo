@@ -15,22 +15,17 @@
 -- File format, one entry per line:
 --   NM|Bugbear Strongman
 --   PH|16822427|Bugbear Strongman
-
 local USER_KNOWN_FILE = windower.addon_path .. 'data/user_known.txt'
-
 -- What YOU added (not the built-in lists): names -> true, ids -> NM name.
 user_known_nms = user_known_nms or {}
 user_known_phs = user_known_phs or {}
 -- Added this session but not saved yet. Adding the same one again saves it.
 user_session_nms = user_session_nms or {}   -- lowercase name -> name
 user_session_phs = user_session_phs or {}   -- id -> NM name
-
 local user_known_warned = false
-
 local function Trim(s)
     return (tostring(s or ''):gsub('^%s+', ''):gsub('%s+$', ''))
 end
-
 local function User_Known_Save()
     local ok, f = pcall(io.open, USER_KNOWN_FILE, 'w')
     if not ok or not f then
@@ -61,21 +56,18 @@ local function User_Known_Save()
     f:close()
     return true
 end
-
 local function Merge_NM(name)
     Known_NMs = Known_NMs or {}
     if not Known_NMs[name] then
         Known_NMs[name] = { note = 'added in-game' }
     end
 end
-
 local function Merge_PH(id, nm)
     Known_PHs = Known_PHs or {}
     if not Known_PHs[id] then
         Known_PHs[id] = { nm = nm, note = 'added in-game' }
     end
 end
-
 function User_Known_Load()
     user_known_nms = {}
     user_known_phs = {}
@@ -107,7 +99,6 @@ function User_Known_Load()
     end
     f:close()
 end
-
 -- Returns:
 --   'session'  first add: known for this session only, add again to save it
 --   'saved'    second add (or already pending): saved permanently
@@ -139,7 +130,6 @@ function User_Known_Add_NM(name)
     Merge_NM(name)
     return 'session'
 end
-
 -- Same return values, for a PH id.
 function User_Known_Add_PH(id, nm)
     id = tonumber(id)
@@ -170,7 +160,6 @@ function User_Known_Add_PH(id, nm)
     Merge_PH(id, nm)
     return 'session'
 end
-
 -- Removes an NM you added, saved or session-only (case-insensitive). Returns the
 -- removed name, or nil plus 'builtin' / 'none'.
 function User_Known_Remove_NM(name)
@@ -201,7 +190,6 @@ function User_Known_Remove_NM(name)
     end
     return nil, 'none'
 end
-
 -- Returns the id and its NM name, or nil plus 'builtin' / 'none'.
 function User_Known_Remove_PH(id)
     id = tonumber(id)
@@ -230,7 +218,6 @@ function User_Known_Remove_PH(id)
     end
     return nil, 'none'
 end
-
 -- Chat feedback for the add commands / buttons. kind = 'NM' or 'PH'.
 function User_Known_Report(kind, label, result)
     if result == 'session' then
@@ -245,5 +232,4 @@ function User_Known_Report(kind, label, result)
         windower.add_to_chat(207, string.format('[Domo] %s already known (built in): %s', kind, label))
     end
 end
-
 User_Known_Load()

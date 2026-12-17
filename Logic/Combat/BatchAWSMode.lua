@@ -9,9 +9,7 @@
 --   6. Silent       : Only fires WS outside of any skillchain window so it
 --                     never interrupts another player's chain
 -- ============================================================================
-
 local BatchAWSMode = {}
-
 BatchAWSMode.MODES = {
     'Party Chain',
     'Opener Only',
@@ -20,14 +18,12 @@ BatchAWSMode.MODES = {
     'Spam',
     'Silent',
 }
-
 BatchAWSMode.state = {
     mode            = 'Party Chain',
     sc_window_open  = false,
     sc_opened_time  = 0,
     last_ws_sender  = nil,
 }
-
 function BatchAWSMode.set_mode(new_mode)
     if not new_mode then return false end
     for _, m in ipairs(BatchAWSMode.MODES) do
@@ -38,7 +34,6 @@ function BatchAWSMode.set_mode(new_mode)
     end
     return false
 end
-
 function BatchAWSMode.cycle_mode()
     local cur = BatchAWSMode.state.mode
     for i, m in ipairs(BatchAWSMode.MODES) do
@@ -50,13 +45,11 @@ function BatchAWSMode.cycle_mode()
     BatchAWSMode.state.mode = 'Party Chain'
     return 'Party Chain'
 end
-
 function BatchAWSMode.on_party_ws(sender_name)
     BatchAWSMode.state.sc_window_open = true
     BatchAWSMode.state.sc_opened_time = os.clock()
     BatchAWSMode.state.last_ws_sender = sender_name
 end
-
 function BatchAWSMode.is_sc_window_active()
     if not BatchAWSMode.state.sc_window_open then
         return false
@@ -69,7 +62,6 @@ function BatchAWSMode.is_sc_window_active()
     end
     return true
 end
-
 function BatchAWSMode.is_sc_closing_window_ready()
     if not BatchAWSMode.is_sc_window_active() then
         return false
@@ -77,17 +69,14 @@ function BatchAWSMode.is_sc_closing_window_ready()
     local elapsed = os.clock() - BatchAWSMode.state.sc_opened_time
     return elapsed >= 2.8 and elapsed <= 8.5
 end
-
 -- Decides whether the player should execute a Weapon Skill right now
 function BatchAWSMode.can_use_ws(tp, is_party_leader, has_matching_closer)
     if (tp or 0) < 1000 then
         return false
     end
-
     local mode = BatchAWSMode.state.mode
     local window_active = BatchAWSMode.is_sc_window_active()
     local ready_to_close = BatchAWSMode.is_sc_closing_window_ready()
-
     if mode == 'Spam' then
         return true
     elseif mode == 'Silent' then
@@ -106,8 +95,6 @@ function BatchAWSMode.can_use_ws(tp, is_party_leader, has_matching_closer)
             return ready_to_close and (has_matching_closer ~= false)
         end
     end
-
     return true
 end
-
 return BatchAWSMode
