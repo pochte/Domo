@@ -95,7 +95,9 @@ function Has_Food_Available(food_name)
     end
     return false
 end
--- Combat pick: selection if available, else profile default. Never blocks.
+-- Combat pick, in order: your clicked food (if in inventory), then the job's
+-- P1/P2/P3 list from settings/foodsettings.xml (first one in inventory), then the
+-- profile food. Never blocks.
 function Get_Food()
     if not Food_Active() then
         return nil
@@ -104,12 +106,24 @@ function Get_Food()
     if selected and Has_Food_Available(selected) then
         return selected
     end
+    if Food_Pick_For_Job then
+        local picked = Food_Pick_For_Job()
+        if picked then
+            return picked
+        end
+    end
     local profile_food = (active_profile and active_profile.food) or food
     if profile_food and Has_Food_Available(profile_food) then
         return profile_food
     end
     if selected then
         return selected
+    end
+    if Food_Get_Priorities then
+        local pr = Food_Get_Priorities()
+        if pr and pr.p1 and pr.p1 ~= '' then
+            return pr.p1
+        end
     end
     return profile_food
 end

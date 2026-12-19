@@ -83,7 +83,9 @@ function Food_Save_XML()
         lines[#lines + 1] = string.format('                <p3>%s</p3>', xml_escape(vals.p3))
         lines[#lines + 1] = string.format('            </%s>', job)
     end
-    lines[#lines + 1] = '        </jobs>', '    </global>', '</settings>'
+    lines[#lines + 1] = '        </jobs>'
+    lines[#lines + 1] = '    </global>'
+    lines[#lines + 1] = '</settings>'
 
     local f = io.open(FOOD_PATH, 'w')
     if not f then
@@ -120,20 +122,6 @@ function Food_Load_XML()
             }
             Food_Jobs[job] = clone_priorities(parsed, job)
         end
-    end
-
-    -- One-time pull from any legacy JOB_PROFILES[job].food if present
-    if type(JOB_PROFILES) == 'table' then
-        local migrated = false
-        for job, prof in pairs(JOB_PROFILES) do
-            if type(prof) == 'table' and type(prof.food) == 'string' and prof.food ~= '' then
-                local code = tostring(job):upper()
-                Food_Jobs[code] = clone_priorities({ p1 = prof.food }, code)
-                prof.food = nil
-                migrated = true
-            end
-        end
-        if migrated then Food_Save_XML() end
     end
 end
 
@@ -186,15 +174,84 @@ function Food_Get_Priorities(job)
     return clone_priorities(Food_Jobs[code], code)
 end
 
+-- NQ/HQ counterpart of a food name ("X +1" <-> "X"). nil if there isn't one.
+local function food_variant(name)
+    if not name or name == '' then return nil end
+    if name:sub(-3) == ' +1' then
+        return name:sub(1, -4)
+    end
+    local ok, item = pcall(function()
+        return res and res.items and res.items:with('en', name .. ' +1')
+    end)
+    if ok and item then return name .. ' +1' end
+    return nil
+end
+
+-- Everything a priority slot can cycle through: this job's defaults and current
+-- picks (plus NQ/HQ versions), the general food list, then whatever food is in
+-- your inventory right now.
+function Food_Candidates(job)
+    local code = (job or current_job()):upper()
+    local cur = Food_Get_Priorities(code)
+    local base = FOOD_JOB_DEFAULTS[code] or FOOD_JOB_DEFAULTS.DEFAULT
+    local list, seen = {}, {}
+    local function add(name)
+        if not name or name == '' then return end
+        local key = name:lower()
+        if seen[key] then return end
+        seen[key] = true
+        list[#list + 1] = name
+    end
+    local function add_with_variant(name)
+        add(name)
+        add(food_variant(name))
+    end
+    for _, n in ipairs({ base.p1, base.p2, base.p3 }) do
+        add_with_variant(n)
+    end
+    for _, n in ipairs({ 'Sublime Sushi +1', 'Red Curry Bun', 'Soy Ramen', 'Grape Daifuku', 'Tropical Crepe', 'Rolanberry Daifuku', 'Marine Stew' }) do
+        add_with_variant(n)
+    end
+    if Scan_Inventory_Foods then
+        for _, e in ipairs(Scan_Inventory_Foods()) do
+            add(e.name)
+        end
+    end
+    -- Anything hand-edited into foodsettings.xml stays reachable (appended last
+    -- so the cycle order doesn't change as you click).
+    for _, n in ipairs({ cur.p1, cur.p2, cur.p3 }) do
+        add(n)
+    end
+    return list
+end
+
+-- Step one priority slot to the next candidate (skips foods already used by
+-- the other two slots). Returns the new food name.
 function Food_Cycle_Priority(job, slot, candidates)
     local code = (job or current_job()):upper()
     local cur = Food_Get_Priorities(code)
-    local list = candidates or { 'Sublime Sushi +1', 'Sublime Sushi', 'Red Curry Bun', 'Soy Ramen', 'Grape Daifuku', 'Tropical Crepe', 'Rolanberry Daifuku', 'Marine Stew' }
+    local list = candidates or Food_Candidates(code)
+    if #list == 0 then return cur[slot] end
+    local taken = {}
+    for _, other in ipairs({ 'p1', 'p2', 'p3' }) do
+        if other ~= slot and cur[other] then taken[cur[other]:lower()] = true end
+    end
     local idx = 0
     for i, v in ipairs(list) do
-        if v == cur[slot] then idx = i break end
+        if v:lower() == (cur[slot] or ''):lower() then idx = i break end
     end
-    local next_item = list[(idx % #list) + 1]
-    Food_Set_Priority(code, slot, next_item)
-    return next_item
+    for step = 1, #list do
+        local cand = list[((idx - 1 + step) % #list) + 1]
+        if not taken[cand:lower()] then
+            Food_Set_Priority(code, slot, cand)
+            return cand
+        end
+    end
+    return cur[slot]
+end
+
+-- Which priority slot auto-eat is using right now (nil if none is in inventory).
+function Food_Active_Slot(job)
+    local _, slot = Food_Pick_For_Job(job)
+    return slot
 end

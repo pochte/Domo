@@ -5,8 +5,8 @@
 -- Loaded by Domo.lua into JOB_PROFILES.BRD 
 JOB_PROFILES.BRD = {
 	-- MELEE / ENGAGE SETTINGS
-	auto_engage = false,
-	use_weaponskills = false,
+	auto_engage = true,
+	use_weaponskills = true,
 	haste_active = false,
 	self_buffs = {},
 	-- PARTY SONGS
@@ -25,6 +25,18 @@ JOB_PROFILES.BRD = {
 			range    = 20,
 			self     = true,
 		},
+	},
+	ws_sc_starter = {
+		"Rudra's Storm",
+		1000,
+	},
+	ws_sc_closers = {
+		"Rudra's Storm",
+	},
+	ws_sc_chain = {
+		{ "Rudra's Storm", 1000 },
+		{ 'Evisceration', 1000 },
+		{ "Rudra's Storm", 1000 },
 	},
 	needed_buffs = {},
 	food = 'Red Curry Bun',

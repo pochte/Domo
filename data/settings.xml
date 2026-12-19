@@ -29,6 +29,7 @@
         <gather_logging>false</gather_logging>
         <gather_mining>false</gather_mining>
         <job_blm_element>Auto</job_blm_element>
+        <job_brd_song_slots>5</job_brd_song_slots>
         <job_brd_songs>Honor March,Knight&apos;s Minne V,Valor Minuet V,Mage&apos;s Ballad III</job_brd_songs>
         <job_cor_light_shot>true</job_cor_light_shot>
         <job_cor_roll1>Fighter&apos;s</job_cor_roll1>

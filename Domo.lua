@@ -407,6 +407,7 @@ dofile(windower.addon_path .. 'Logic/MountLogic.lua')
 -- It must load before TargetLogic.lua, which calls Debug.* everywhere.
 dofile(windower.addon_path .. 'debug/Debug.lua')
 dofile(windower.addon_path .. 'Logic/FoodLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/FoodLogic.lua')
 dofile(windower.addon_path .. 'Logic/Crafting/CraftLogic.lua')
 dofile(windower.addon_path .. 'Logic/Abyssea/AbysseaLogic.lua')
 dofile(windower.addon_path .. 'Logic/Cleanup/CleanupLogic.lua')
