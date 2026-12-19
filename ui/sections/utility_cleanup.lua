@@ -188,35 +188,62 @@ UI_SEC_UTILITY_CLEANUP = {
                 end
             },
             {
-                label = 'Save NPC',
+                label = 'Remember Merchant',
                 cleanup_grp = 'buy',
-                tip = 'Save the currently targeted NPC for future Buy Mode purchases. Saved across reloads.',
+                tip = 'Remember the targeted NPC for Buy Mode (e.g. Sparks vendor). Saved across reloads. You can remember several.',
                 run = function()
-                    if Buy_Save_Target_NPC then Buy_Save_Target_NPC() end
+                    if Buy_Remember_Merchant then Buy_Remember_Merchant()
+                    elseif Buy_Save_Target_NPC then Buy_Save_Target_NPC() end
                 end
             },
             {
-                label = 'Buy Start',
+                label = 'Load Saved Merchant',
                 cleanup_grp = 'buy',
-                tip = 'Start or repeat the last purchase. Target a saved vendor first, or let Domo find a saved NPC.',
+                tip = 'Show the full remembered merchant list. If you already have one targeted and they are on the list, Buy treats them as loaded.',
                 run = function()
-                    if Buy_Repeat_Last then Buy_Repeat_Last() end
+                    if Buy_Load_Saved_Merchants then Buy_Load_Saved_Merchants() end
                 end
             },
             {
-                label = 'Buy Stop',
+                label = 'Buy: Start',
                 cleanup_grp = 'buy',
-                tip = 'Cancel the purchase that is running.',
+                tip = 'Toggle: start/repeat the last purchase, or stop if one is running. Amount slider sets stacks (80 = fill). If you target a remembered merchant, Domo uses them even without Load.',
                 run = function()
-                    if Buy_Stop then Buy_Stop() end
+                    if Buy_Toggle then Buy_Toggle()
+                    elseif Buy_Is_Running and Buy_Is_Running() and Buy_Stop then Buy_Stop()
+                    elseif Buy_Repeat_Last then Buy_Repeat_Last() end
                 end,
                 active = function()
                     return Buy_Is_Running and Buy_Is_Running()
+                end,
+                dynamic_label = function()
+                    if Buy_Is_Running and Buy_Is_Running() then
+                        return 'Buy: Stop'
+                    end
+                    return 'Buy: Start'
                 end
+            },
+            {
+                label = 'Amount',
+                cleanup_grp = 'buy',
+                tip = 'Each 1 is a stack. At 80: Buy mode set to fill inventory.',
+                slider_widget = {
+                    title = 'Amount',
+                    min = 1,
+                    max = 80,
+                    step = 1,
+                    get = function() return Buy_Get_Stack_Amount and Buy_Get_Stack_Amount() or 1 end,
+                    set = function(v) if Buy_Set_Stack_Amount then Buy_Set_Stack_Amount(v) end end,
+                    bump = function(delta)
+                        local cur = (Buy_Get_Stack_Amount and Buy_Get_Stack_Amount()) or 1
+                        if Buy_Set_Stack_Amount then Buy_Set_Stack_Amount(cur + (delta or 1)) end
+                    end,
+                }
             },
             {
                 label = 'Learn Done',
                 cleanup_grp = 'buy',
+                visible = function() return Buy_Is_Learning and Buy_Is_Learning() end,
                 tip = 'Finish //domo buy learn <item> <units> after you bought by hand.',
                 run = function()
                     if Buy_Learn_Done then Buy_Learn_Done() end

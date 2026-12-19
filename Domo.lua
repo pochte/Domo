@@ -118,7 +118,7 @@ only_unclaimed = true,
 -- ADDON
 _addon.name = 'Domo'
 _addon.author = 'Ulli'
-_addon.version = '1.0.0'
+_addon.version = '1.0.1'
 _addon.commands = {'Domo'}
 -- GLOBAL STATE
 Start_Engine = false

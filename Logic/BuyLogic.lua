@@ -46,6 +46,7 @@ local bit = require('bit')
 buy_job   = nil    -- the running purchase
 buy_learn = nil    -- { key, name, units, steps }
 buy_last  = nil    -- { name, want, nocap }
+buy_stack_amount = buy_stack_amount or 1  -- UI Amount slider (1-80 stacks; 80 = fill)
 buy_data   = { items = {} }
 buy_routes = {}
 local balances = {}
@@ -97,7 +98,7 @@ local function Save_Saved_Npcs()
         Warn('Could not write data/BuySavedNpcs.lua.')
         return false
     end
-    f:write('-- NPCs saved with the Buy Mode Save NPC button.\nreturn {\n')
+    f:write('-- Merchants remembered with Buy Mode > Remember Merchant.\nreturn {\n')
     for _, name in ipairs(saved_npcs) do
         f:write(string.format('    %q,\n', name))
     end
@@ -249,9 +250,9 @@ local function Pick_NPC(job)
         return nil, 'No saved NPC for ' .. job.name .. ' here: ' .. table.concat(names, ', ')
     end
     if #saved_npcs > 0 then
-        return nil, 'No saved NPC nearby. Target one, or use Buy Mode > Save NPC.'
+        return nil, 'No remembered merchant nearby. Target one, or use Remember Merchant.'
     end
-    return nil, 'Target a merchant first, or save one with Buy Mode > Save NPC.'
+    return nil, 'Target a merchant first, or use Remember Merchant.'
 end
 -- packets in
 local function Scan_List(job, data)
@@ -552,10 +553,57 @@ function Buy_Start(name, want, nocap)
 end
 -- buttons / commands
 function Buy_Is_Running() return buy_job ~= nil end
+
+-- Amount slider (stacks). 80 = fill inventory.
+function Buy_Get_Stack_Amount()
+    local n = tonumber(buy_stack_amount) or 1
+    if n < 1 then n = 1 end
+    if n > 80 then n = 80 end
+    return math.floor(n)
+end
+
+function Buy_Set_Stack_Amount(v)
+    local n = tonumber(v) or 1
+    n = math.floor(n + 0.5)
+    if n < 1 then n = 1 end
+    if n > 80 then n = 80 end
+    buy_stack_amount = n
+    return n
+end
+
+local function Amount_Want()
+    local n = Buy_Get_Stack_Amount()
+    if n >= 80 then return 'fill' end
+    return n
+end
+
+-- True if name is on the remembered merchant list.
+function Buy_Is_Saved_Merchant(name)
+    if not name or name == '' then return false end
+    local ln = Lower(name)
+    for _, existing in ipairs(saved_npcs) do
+        if Lower(existing) == ln then return true end
+    end
+    return false
+end
+
+-- If <t> is a remembered merchant (or any NPC when list empty), accept them.
+-- Returns the mob or nil. Used so you don't have to press Load first.
+function Buy_Resolve_Target_Merchant()
+    local npc = windower.ffxi.get_mob_by_target('t')
+    if not Is_Npc(npc) then return nil end
+    local name = tostring(npc.name or '')
+    if name == '' then return nil end
+    if #saved_npcs == 0 or Buy_Is_Saved_Merchant(name) then
+        return npc
+    end
+    return nil
+end
+
 function Buy_Save_Target_NPC()
     local npc = windower.ffxi.get_mob_by_target('t')
     if not Is_Npc(npc) then
-        Warn('Target an NPC first, then press Save NPC.')
+        Warn('Target a merchant first, then press Remember Merchant.')
         return false
     end
     local name = tostring(npc.name or '')
@@ -565,18 +613,43 @@ function Buy_Save_Target_NPC()
     end
     for _, existing in ipairs(saved_npcs) do
         if Lower(existing) == Lower(name) then
-            Say(name .. ' is already in Saved NPCs.')
+            Say(name .. ' is already remembered.')
             return true
         end
     end
     saved_npcs[#saved_npcs + 1] = name
     if Save_Saved_Npcs() then
-        Say('Saved NPC: ' .. name .. '. Target this vendor and use Buy Start, or buy an item with //domo buy.')
+        Say('Remembered merchant: ' .. name .. '. Use Buy Start or //domo buy with them targeted (or nearby).')
         return true
     end
     table.remove(saved_npcs)
     return false
 end
+
+-- Alias for UI rename.
+function Buy_Remember_Merchant()
+    return Buy_Save_Target_NPC()
+end
+
+-- Print the full remembered list (and soft-activate: if <t> matches one, confirm).
+function Buy_Load_Saved_Merchants()
+    if #saved_npcs == 0 then
+        Say('No remembered merchants yet. Target one and press Remember Merchant.')
+        return false
+    end
+    Say('Remembered merchants (' .. #saved_npcs .. '):')
+    for i, name in ipairs(saved_npcs) do
+        Say(string.format('  %d. %s', i, name))
+    end
+    local t = windower.ffxi.get_mob_by_target('t')
+    if Is_Npc(t) and Buy_Is_Saved_Merchant(t.name) then
+        Say('Target matches remembered list: ' .. tostring(t.name) .. ' — ready for Buy.')
+        return true
+    end
+    Say('Target a remembered merchant (or stand near one) and press Buy Start.')
+    return true
+end
+
 function Buy_Stop()
     if buy_job then
         buy_job = nil
@@ -585,15 +658,34 @@ function Buy_Stop()
         Say('Nothing is being bought.')
     end
 end
+
+-- One button: stop if running, else start/repeat.
+function Buy_Toggle()
+    if Buy_Is_Running() then
+        return Buy_Stop()
+    end
+    return Buy_Repeat_Last()
+end
+
 function Buy_Fill_Saved(item_name)
     return Buy_Start(item_name, 'fill', false)
 end
+
 function Buy_Repeat_Last()
+    -- Auto-accept targeted remembered merchant (no separate Load click required).
+    local matched = Buy_Resolve_Target_Merchant()
+    if matched then
+        -- nothing else needed; Find_Merchant already prefers <t>
+    elseif #saved_npcs > 0 then
+        -- still ok: Find_Merchant will scan for any remembered name nearby
+    end
     if not buy_last then
-        Say('Nothing to repeat yet. //domo buy <item> fill')
+        Say('Nothing to repeat yet. Use //domo buy <item> <count|fill> once first.')
         return false
     end
-    return Buy_Start(buy_last.name, buy_last.want, buy_last.nocap)
+    -- Prefer the UI Amount slider when repeating from the button.
+    local want = Amount_Want()
+    return Buy_Start(buy_last.name, want, buy_last.nocap)
 end
 function Buy_Learn_Done()
     local l = buy_learn
@@ -613,7 +705,7 @@ function Buy_Learn_Done()
 end
 local function Usage()
     Say('//domo buy <item name> <count|fill>    e.g. //domo buy selbina butter 30')
-    Say('Target a merchant or save one with Buy Mode > Save NPC; then use Buy Start to repeat the last item.')
+    Say('Target a merchant or Remember Merchant; then Buy Start repeats the last item (Amount slider = stacks, 80 = fill).')
     Say('start | stop | list | learn <item> <units> | learn done | sniff')
 end
 local function List_Saved()

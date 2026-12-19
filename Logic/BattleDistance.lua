@@ -17,18 +17,19 @@
 --   //domo bd reset | save | previous
 local USER_FILE = windower.addon_path .. 'data/BattleDistance.lua'
 local DEFAULT_FILE = windower.addon_path .. 'data/DefaultBattleDistance.lua'
-local KEYS = { 'travel', 'combat', 'pull', 'cast_max', 'cast_min' }
+local KEYS = { 'travel', 'combat', 'pull', 'cast_max', 'cast_min', 'safety' }
 local NAMES = {
     travel = 'Travel Radius', combat = 'Combat Radius', pull = 'Pull Radius',
     cast_max = 'Cast Max Radius', cast_min = 'Cast Min Radius',
+    safety = 'Safety',
 }
 local ALIASES = { castmax = 'cast_max', castmin = 'cast_min', cast_max = 'cast_max', cast_min = 'cast_min',
-    travel = 'travel', combat = 'combat', pull = 'pull' }
+    travel = 'travel', combat = 'combat', pull = 'pull', safety = 'safety' }
 local COMBAT_MIN, COMBAT_MAX = 1.46, 6.0
 local PULL_MIN, PULL_MAX = 3, 20
 local CAST_MAX_LIMIT = 20
-local FALLBACK = { travel = 20, combat = 3.4, pull = 20, cast_max = 20, cast_min = 3.4
-    safety = 35.0, }
+local FALLBACK = { travel = 25.0, combat = 1.75, pull = 20.0, cast_max = 20.0, cast_min = 8.0,
+    safety = 40.0, }
 local FILE_VERSION = 2   -- 2: default combat distance raised from 3.0 to 3.4
 battle_distance = battle_distance or nil
 local previous = nil
@@ -67,11 +68,12 @@ local function Defaults()
 end
 -- Keeps every value inside its limits, and Cast Min above Combat / below Cast Max.
 local function Clamp(t)
-    t.travel = math.max(1, t.travel)
-    t.combat = Round(math.min(COMBAT_MAX, math.max(COMBAT_MIN, t.combat)), 2)
-    t.pull = math.min(PULL_MAX, math.max(PULL_MIN, t.pull))
-    t.cast_max = math.min(CAST_MAX_LIMIT, math.max(t.combat, t.cast_max))
-    t.cast_min = Round(math.max(t.combat, math.min(t.cast_min, t.cast_max)), 2)
+    t.travel = math.max(1, t.travel or FALLBACK.travel)
+    t.combat = Round(math.min(COMBAT_MAX, math.max(COMBAT_MIN, t.combat or FALLBACK.combat)), 2)
+    t.pull = math.min(PULL_MAX, math.max(PULL_MIN, t.pull or FALLBACK.pull))
+    t.cast_max = math.min(CAST_MAX_LIMIT, math.max(t.combat, t.cast_max or FALLBACK.cast_max))
+    t.cast_min = Round(math.max(t.combat, math.min(t.cast_min or FALLBACK.cast_min, t.cast_max)), 2)
+    t.safety = math.max(10, math.min(50, t.safety or FALLBACK.safety or 40))
     return t
 end
 -- Push the values into the parts of Domo that use them.
@@ -87,6 +89,9 @@ function Bd_Cast_Min() return battle_distance and battle_distance.cast_min or 3 
 function Bd_Travel() return battle_distance and battle_distance.travel or 20 end
 function Bd_Value(key)
     return battle_distance and battle_distance[key]
+end
+function Bd_Get(key)
+    return Bd_Value(key)
 end
 local function Fmt(key, v)
     if key == 'combat' or key == 'cast_min' then

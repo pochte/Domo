@@ -67,6 +67,9 @@ UI_SEC_SETTINGS = {
         buttons = {
             SKIN_CYCLE,
             { label = 'Reload Domo',   cmd = 'reload', tip = 'Reload the addon; restarts if it was running.' },
+            -- Clickable scale bar: click left = smaller, right = larger (50%–250%).
+            { label = 'UI Scale', tip = 'Click along the bar to set UI scale (50%–250%). Drag the bottom-right corner also works. Mouse wheel over the panel steps 5%.',
+              scale_bar = true },
             { label = 'Save Settings', cmd = 'save', tip = "Save this character's settings." },
             { label = 'Silence Mode: OFF',
               tip = 'ON: silences all add_to_chat output except Display/Settings confirmations.',
@@ -209,25 +212,25 @@ UI_SEC_SETTINGS = {
             }))
             -- 3. Rem Tale Farm [+] (Macrocosmic Orb SKCNM battlefields + hover drop tooltips)
             add_all((UI_H and UI_H.Zone_Group or Zone_Group)('sw_remtale', 'Rem Tale Farm', {
-                { label = 'Sacrificial Chamber',
+                { label = 'Sacrificial Chamber (Head/1)',
                   tip = "Rem's Tale Ch. 1 (Head) — Amphibian Assault II & Jungle Boogymen II. Warps to Den of Rancor HP #1.",
                   run = function() windower.send_command('sw hp Den of Rancor 1') end },
-                { label = 'Throne Room',
+                { label = 'Throne Room (Body/2)',
                   tip = "Rem's Tale Ch. 2 (Body) — Kindred Spirits II. Warps to Castle Zvahl Keep HP #1.",
                   run = function() windower.send_command('sw hp Castle Zvahl Keep 1') end },
-                { label = "Qu'Bia Arena",
+                { label = "Qu'Bia Arena (Hands/3)",
                   tip = "Rem's Tale Ch. 3 (Hands) — Demolition Squad II & Brothers D'Aurphe II. Warps to Fei'Yin HP #1.",
                   run = function() windower.send_command("sw hp Fei'Yin 1") end },
-                { label = 'Chamber of Oracles',
+                { label = 'Chamber of Oracles (Legs/4)',
                   tip = "Rem's Tale Ch. 4 (Legs) — Legion XI Comitatensis II. Warps to Quicksand Caves HP #1.",
                   run = function() windower.send_command('sw hp Quicksand Caves 1') end },
-                { label = 'Horlais Peak',
+                { label = 'Horlais Peak (Feet/5)',
                   tip = "Rem's Tale Ch. 5 (Feet) — Dismemberment Brigade II. Warps to Ghelsba Outpost / Horlais Peak HP #1.",
                   run = function() windower.send_command('sw hp Horlais Peak 1') end },
-                { label = 'Waughroon Shrine',
+                { label = 'Waughroon Shrine (Feet/5)',
                   tip = "Rem's Tale Ch. 5 (Feet) — Grimshell Shocktroopers II. Warps to Palborough Mines / Waughroon Shrine HP #1.",
                   run = function() windower.send_command('sw hp Waughroon Shrine 1') end },
-                { label = "Balga's Dais",
+                { label = "Balga's Dais (Feet/5)",
                   tip = "Rem's Tale Ch. 5 (Feet) — Divine Punishers II. Warps to Giddeus / Balga's Dais HP #1.",
                   run = function() windower.send_command("sw hp Balga's Dais 1") end },
                 {

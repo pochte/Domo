@@ -333,8 +333,18 @@ local function Zone_Group(key, title, buttons, parent)
         end,
         active = function() return not cleanup_collapsed[key] end,
         run = function()
-            cleanup_collapsed[key] = not cleanup_collapsed[key]
-            Accordion_Open_Group(key, parent)
+            local next_state = not cleanup_collapsed[key]
+            cleanup_collapsed[key] = next_state
+            if not next_state then
+                Accordion_Open_Group(key, parent)
+            end
+            if SECTIONS and collapsed then
+                for si, sec in ipairs(SECTIONS) do
+                    if sec.accordion_key then
+                        collapsed[si] = cleanup_collapsed[sec.accordion_key] and true or false
+                    end
+                end
+            end
             if Cleanup_Invalidate_Height then Cleanup_Invalidate_Height() end
             if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
         end,
@@ -1791,8 +1801,20 @@ local function Activate(kind, idx)
             for si, sec in ipairs(SECTIONS) do
                 if si ~= idx and sec.tab == SECTIONS[idx].tab then
                     collapsed[si] = true
+                    -- Keep zone-group visibility in sync when a section closes.
+                    if sec.accordion_key and cleanup_collapsed then
+                        cleanup_collapsed[sec.accordion_key] = true
+                    end
                 end
             end
+            -- One click: open section AND show its zone-group buttons.
+            local ak = SECTIONS[idx].accordion_key
+            if ak and cleanup_collapsed then
+                cleanup_collapsed[ak] = false
+                if Accordion_Open_Group then Accordion_Open_Group(ak) end
+            end
+        elseif collapsed[idx] and SECTIONS[idx] and SECTIONS[idx].accordion_key and cleanup_collapsed then
+            cleanup_collapsed[SECTIONS[idx].accordion_key] = true
         end
         Render()
         Save_Pos()
@@ -1880,7 +1902,10 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         local sw = slider_drag.slider_widget
         if kind == 0 and sw and slider_drag.slider_track_w then
             local frac = math.max(0, math.min(1, (x - slider_drag.slider_track_x) / slider_drag.slider_track_w))
-            sw.set(sw.min + frac * (sw.max - sw.min))
+            local raw = sw.min + frac * (sw.max - sw.min)
+            if sw.step and sw.step > 0 then raw = math.floor(raw / sw.step + 0.5) * sw.step end
+            raw = math.max(sw.min, math.min(sw.max, raw))
+            if sw.set then sw.set(raw) end
             Update_Slider(slider_drag)
             return true
         elseif kind == 2 then
@@ -1960,16 +1985,29 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
                 local sw = sb.slider_widget
                 local edge = sb.slider_edge_w or (16 * scale)
                 if x <= (sb.x or 0) + edge then
-                    sw.bump(-sw.step)
+                    local st = sw.step or 1
+                    if sw.bump then
+                        sw.bump(-st)
+                    elseif sw.set and sw.get then
+                        sw.set((tonumber(sw.get()) or sw.min or 0) - st)
+                    end
                     Update_Slider(sb)
                 elseif x >= (sb.x or 0) + (sb.w or 0) - edge then
-                    sw.bump(sw.step)
+                    local st = sw.step or 1
+                    if sw.bump then
+                        sw.bump(st)
+                    elseif sw.set and sw.get then
+                        sw.set((tonumber(sw.get()) or sw.min or 0) + st)
+                    end
                     Update_Slider(sb)
                 else
                     slider_drag = sb
                     if sb.slider_track_w and sb.slider_track_w > 0 then
                         local frac = math.max(0, math.min(1, (x - sb.slider_track_x) / sb.slider_track_w))
-                        sw.set(sw.min + frac * (sw.max - sw.min))
+                        local raw = sw.min + frac * (sw.max - sw.min)
+                        if sw.step and sw.step > 0 then raw = math.floor(raw / sw.step + 0.5) * sw.step end
+                        raw = math.max(sw.min, math.min(sw.max, raw))
+                        if sw.set then sw.set(raw) end
                         Update_Slider(sb)
                     end
                 end
