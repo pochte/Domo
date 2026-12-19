@@ -36,7 +36,7 @@ C.TAB_TIPS = {
     'Food (top) + Job Settings (below): pick food, then job options for this character.',
     'Cleanup, Pharmacy, Gather Modes, and Crafting tools.',
     'Battle Zones: Abyssea, Escha, BCNM, NM Hunt, and Voidwalker.',
-    'Domo settings: skin, UI scale, battle distance sliders, silence mode, save, reload, and Superwarp.',
+    'Domo settings: skin, battle distance sliders, silence mode, save, reload, and Superwarp.',
 }
 -- Frame pieces. FFXIV's pieces have soft edges, so they hang slightly
 -- outside the panel; FFXI's sit exactly on it.

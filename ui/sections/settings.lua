@@ -67,9 +67,6 @@ UI_SEC_SETTINGS = {
         buttons = {
             SKIN_CYCLE,
             { label = 'Reload Domo',   cmd = 'reload', tip = 'Reload the addon; restarts if it was running.' },
-            -- Clickable scale bar: click left = smaller, right = larger (50%–250%).
-            { label = 'UI Scale', tip = 'Click along the bar to set UI scale (50%–250%). Drag the bottom-right corner also works. Mouse wheel over the panel steps 5%.',
-              scale_bar = true },
             { label = 'Save Settings', cmd = 'save', tip = "Save this character's settings." },
             { label = 'Silence Mode: OFF',
               tip = 'ON: silences all add_to_chat output except Display/Settings confirmations.',
