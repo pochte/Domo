@@ -494,7 +494,7 @@ function Cast_Ability_On(ability_name, target)
     )
     isBusy = Action_Delay
 -- [BatchB_RDMConvertHook]
-local BatchBJobs = require('Logic/Jobs/BatchBJobs')
+local BatchBJobs = require('Logic/Combat/Jobs/BatchBJobs')
 function JobLogic_BatchB_TryRdmConvert(in_combat, trigger_mpp)
     return BatchBJobs.try_rdm_convert(in_combat, trigger_mpp)
 end

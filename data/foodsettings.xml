@@ -1,0 +1,121 @@
+<settings>
+    <global>
+        <jobs>
+            <BLM>
+                <p1>Tropical Crepe</p1>
+                <p2>Rolanberry Daifuku</p2>
+                <p3>Marine Stew</p3>
+            </BLM>
+            <BLU>
+                <p1>Sublime Sushi +1</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </BLU>
+            <BRD>
+                <p1>Red Curry Bun</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </BRD>
+            <BST>
+                <p1>Red Curry Bun</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </BST>
+            <COR>
+                <p1>Red Curry Bun</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </COR>
+            <DEFAULT>
+                <p1>Sublime Sushi +1</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </DEFAULT>
+            <DNC>
+                <p1>Soy Ramen</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </DNC>
+            <DRG>
+                <p1>Sublime Sushi +1</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </DRG>
+            <DRK>
+                <p1>Sublime Sushi +1</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </DRK>
+            <GEO>
+                <p1>Tropical Crepe</p1>
+                <p2>Rolanberry Daifuku</p2>
+                <p3>Marine Stew</p3>
+            </GEO>
+            <MNK>
+                <p1>Red Curry Bun</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </MNK>
+            <NIN>
+                <p1>Soy Ramen</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </NIN>
+            <PLD>
+                <p1>Sublime Sushi +1</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </PLD>
+            <PUP>
+                <p1>Red Curry Bun</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </PUP>
+            <RDM>
+                <p1>Tropical Crepe</p1>
+                <p2>Rolanberry Daifuku</p2>
+                <p3>Marine Stew</p3>
+            </RDM>
+            <RNG>
+                <p1>Sublime Sushi</p1>
+                <p2>Grape Daifuku</p2>
+                <p3>Sublime Sushi +1</p3>
+            </RNG>
+            <RUN>
+                <p1>Sublime Sushi +1</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </RUN>
+            <SAM>
+                <p1>Sublime Sushi +1</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </SAM>
+            <SCH>
+                <p1>Tropical Crepe</p1>
+                <p2>Rolanberry Daifuku</p2>
+                <p3>Marine Stew</p3>
+            </SCH>
+            <SMN>
+                <p1>Tropical Crepe</p1>
+                <p2>Rolanberry Daifuku</p2>
+                <p3>Marine Stew</p3>
+            </SMN>
+            <THF>
+                <p1>Soy Ramen</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </THF>
+            <WAR>
+                <p1>Red Curry Bun</p1>
+                <p2>Sublime Sushi</p2>
+                <p3>Grape Daifuku</p3>
+            </WAR>
+            <WHM>
+                <p1>Tropical Crepe</p1>
+                <p2>Rolanberry Daifuku</p2>
+                <p3>Marine Stew</p3>
+            </WHM>
+        </jobs>
+    </global>
+</settings>

@@ -15,6 +15,7 @@
         <chest_gold_giant_ignore>false</chest_gold_giant_ignore>
         <chest_gold_ignore>true</chest_gold_ignore>
         <chest_red>false</chest_red>
+        <chest_red_ignore>true</chest_red_ignore>
         <cleanup_enabled>true</cleanup_enabled>
         <cure_active>true</cure_active>
         <danger_zones>true</danger_zones>
@@ -81,7 +82,11 @@
         <bcnm_trade>false</bcnm_trade>
         <chest_blue>true</chest_blue>
         <chest_blue_ignore>false</chest_blue_ignore>
+        <chest_gold>true</chest_gold>
+        <chest_gold_giant>true</chest_gold_giant>
         <chest_gold_ignore>false</chest_gold_ignore>
+        <chest_red>true</chest_red>
+        <chest_red_ignore>false</chest_red_ignore>
         <cleanup_enabled>false</cleanup_enabled>
         <cure_active>false</cure_active>
         <danger_zones>false</danger_zones>
@@ -122,7 +127,9 @@
         <auto_trash_enabled>false</auto_trash_enabled>
         <chest_blue>true</chest_blue>
         <chest_blue_ignore>false</chest_blue_ignore>
+        <chest_gold_giant>true</chest_gold_giant>
         <chest_gold_ignore>false</chest_gold_ignore>
+        <chest_red_ignore>false</chest_red_ignore>
         <danger_zones>false</danger_zones>
         <default_role>follower</default_role>
         <drop_crystals_enabled>false</drop_crystals_enabled>

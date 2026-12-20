@@ -1,7 +1,7 @@
 -- PUP JOB PROFILE
 -- Master-side only for now: H2H weaponskills + common sub-job buffs.
 -- Automaton control (Activate / Deploy / Maneuvers / Repair) lives in
--- Logic/Jobs/pup_logic.lua — currently a stub until pet logic is designed.
+-- Logic/Combat/Jobs/pup_logic.lua — currently a stub until pet logic is designed.
 JOB_PROFILES.PUP = {
     auto_engage = true,
     debuffs_engaged_only = true,
@@ -73,7 +73,7 @@ JOB_PROFILES.PUP = {
     emergency_cure_threshold = 25,
     cure_tiers = {},
     food = 'Red Curry Bun',
-    -- Hook for Logic/Jobs/pup_logic.lua (automaton — not implemented yet)
+    -- Hook for Logic/Combat/Jobs/pup_logic.lua (automaton — not implemented yet)
     pup_logic = true,
 }
 -- [BatchC_ProfileSchema]

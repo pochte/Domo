@@ -187,6 +187,17 @@ Credit is given to the Superwarp developers for the addon these buttons control.
 **Attribution:**
 Credit is given to the Windower team and the contributors who developed and documented the framework, libraries and game's packet definitions.
 ---
+## 14. RemFarm (Rem's Tale Farming)
+**Original Author:** Kiri
+**Contribution to Domo:**
+- Kiri provided the original base code for Domo's Rem's Tale farming automation, including the Lua logic, routes and menu data.
+- This was shared directly with the Domo author for use in Domo, with credit requested as "Kiri".
+- The code was integrated into Domo as `Logic/ZoneLogic/Bcnm/RemFarm.lua`, with supporting `routes.lua`, `menus.lua` and `config.lua`.
+- Domo's integration was developed by pochte, including the Superwarp hooks and UI buttons.
+**Attribution:**
+Credit is given to Kiri for the original Rem's Tale farming automation that became Domo's RemFarm system.
+Modifications, fixes and Domo-specific integration are the work of pochte.
+---
 # Licence Texts
 The following original licence notices are reproduced for the applicable third-party source code incorporated into Domo. Each applies only to the work named above it.
 ### Shopper — Copyright © 2017, Sammeh of Quetzalcoatl

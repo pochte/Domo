@@ -58,13 +58,34 @@ end
 -- Tab 5: Battle Zones (each [+] group is its own section + Voidwalker)
 for _, grp in ipairs(UI_ZONE_BATTLE or {}) do
     local title = 'BATTLE ZONES'
-    if grp[1] and grp[1].label then
-        title = 'BATTLE ZONES: ' .. grp[1].label:gsub('^%[%+%]%s*', ''):gsub('^%[%-%]%s*', '')
+    local hdr_key = nil
+    -- Zone_Group packs a [+] header as buttons[1]. Section title already acts as
+    -- the one click to expand, so strip that inner header (stops double accordion).
+    local buttons = {}
+    for _, b in ipairs(grp or {}) do
+        if b.cleanup_hdr and not hdr_key then
+            hdr_key = b.cleanup_hdr
+            local raw = tostring(b.label or ''):gsub('^%[%+%]%s*', ''):gsub('^%[%-%]%s*', '')
+            if raw ~= '' then
+                title = 'BATTLE ZONES: ' .. raw
+            end
+        else
+            buttons[#buttons + 1] = b
+        end
+    end
+    if #buttons == 0 then
+        buttons = grp
+    end
+    -- Opening the section header should show these buttons (not require a second [+]).
+    local cc = (H and H.cleanup_collapsed) or cleanup_collapsed
+    if hdr_key and cc then
+        cc[hdr_key] = true  -- start collapsed with the section
     end
     SECTIONS[#SECTIONS + 1] = {
         tab = 5,
         title = title,
-        buttons = grp,
+        accordion_key = hdr_key,
+        buttons = buttons,
     }
 end
 if UI_SEC_VOIDWALKER then

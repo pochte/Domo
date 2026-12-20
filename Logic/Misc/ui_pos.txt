@@ -1,0 +1,2 @@
+89,81,shown,1.00,00000000000000000000000000,3,0,1,2096,1069
+groups:abyssea=1,bcnm=1,buy=1,escha=1,gather=1,nm=1,pharmacy=1,sell=1,sw_common=1,sw_remtale=1,sw_sortie=1,trade=1,trash=0

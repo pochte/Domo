@@ -31,9 +31,9 @@ do
 end
 -- MODULES & FALLBACK DEFINITIONS
 dofile(windower.addon_path .. 'settings.lua')
-dofile(windower.addon_path .. 'Logic/PlayMode.lua')
-dofile(windower.addon_path .. 'Logic/Party/FollowerGate.lua')
-dofile(windower.addon_path .. 'Logic/Party/WarpLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/PlayMode.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Party/FollowerGate.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Party/WarpLogic.lua')
 dofile(windower.addon_path .. 'Logic/Combat/skillchain.lua')
 dofile(windower.addon_path .. 'Logic/Combat/magicburst.lua')
 dofile(windower.addon_path .. 'Logic/Combat/JobLogic.lua')
@@ -58,35 +58,35 @@ return
 end
 -- DNC logic
 if profile == 'DNC' and not loaded_job_logic.DNC then
-dofile(windower.addon_path .. 'Logic/Jobs/dnc_logic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/dnc_logic.lua')
 loaded_job_logic.DNC = true
 end
 -- COR rolls
 if profile == 'COR' and not loaded_job_logic.COR then
-dofile(windower.addon_path .. 'Logic/Jobs/cor_logic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/cor_logic.lua')
 loaded_job_logic.COR = true
 end
 -- THF TH mode / Mug / sub-DNC Waltz
 if profile == 'THF' and not loaded_job_logic.THF then
-dofile(windower.addon_path .. 'Logic/Jobs/thf_logic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/thf_logic.lua')
 loaded_job_logic.THF = true
 end
 if profile == 'BRD' and not loaded_job_logic.BRD then
-dofile(windower.addon_path .. 'Logic/Jobs/brd_logic.lua')
-dofile(windower.addon_path .. 'Logic/Jobs/nin_logic.lua')
-dofile(windower.addon_path .. 'Logic/Jobs/mnk_logic.lua')
-dofile(windower.addon_path .. 'Logic/Jobs/geo_logic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/brd_logic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/nin_logic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/mnk_logic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/geo_logic.lua')
 loaded_job_logic.BRD = true
 end
 -- SMN avatar / pet rotation
 if profile == 'SMN' and not loaded_job_logic.SMN then
-dofile(windower.addon_path .. 'Logic/Jobs/smn_logic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/smn_logic.lua')
 loaded_job_logic.SMN = true
 end
 -- Mage jobs: healing/buff logic + resting
 if MAGE_LOGIC_JOBS[profile] and not loaded_job_logic.MAGE then
-dofile(windower.addon_path .. 'Logic/Jobs/HealBuffLogic.lua')
-dofile(windower.addon_path .. 'Logic/Jobs/RestLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/HealBuffLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/RestLogic.lua')
 loaded_job_logic.MAGE = true
 Start_Rest_Monitor()
 end
@@ -118,7 +118,7 @@ only_unclaimed = true,
 -- ADDON
 _addon.name = 'Domo'
 _addon.author = 'Ulli'
-_addon.version = '1.0.0'
+_addon.version = '1.0.1'
 _addon.commands = {'Domo'}
 -- GLOBAL STATE
 Start_Engine = false
@@ -310,7 +310,7 @@ function Apply_Job_Mode_Default(job)
         settings.default_role = 'leader'
     end
 end
--- Food helpers live in Logic/FoodLogic.lua (loaded after settings).
+-- Food helpers live in Logic/Misc/FoodLogic.lua (loaded after settings).
 -- Session-scoped list of tools/items that ran out (reported on stop).
 session_depleted = session_depleted or {}
 food_exhausted_notified = food_exhausted_notified or false
@@ -397,7 +397,7 @@ function Domo_Save_Player_Settings(quiet)
     return ok and true or false
 end
 -- Mount selection + Ctrl+E toggle (independent of the main bot engine).
-dofile(windower.addon_path .. 'Logic/MountLogic.lua')
+dofile(windower.addon_path .. 'Logic/Misc/MountLogic.lua')
 -- LOAD SHARED LOGIC MODULES
 -- TargetLogic.lua owns ALL targeting: selection, combat lock, origin/pathing,
 -- follow/target monitors, damage tracking, aggro queue, Engagement_Sync.
@@ -406,50 +406,54 @@ dofile(windower.addon_path .. 'Logic/MountLogic.lua')
 -- Debug.lua owns ALL debug logging/tracing and the /attack safety gate.
 -- It must load before TargetLogic.lua, which calls Debug.* everywhere.
 dofile(windower.addon_path .. 'debug/Debug.lua')
-dofile(windower.addon_path .. 'Logic/FoodLogic.lua')
-dofile(windower.addon_path .. 'Logic/Crafting/CraftLogic.lua')
-dofile(windower.addon_path .. 'Logic/Abyssea/AbysseaLogic.lua')
-dofile(windower.addon_path .. 'Logic/Cleanup/CleanupLogic.lua')
+dofile(windower.addon_path .. 'Logic/Misc/FoodLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/FoodLogic.lua')
+dofile(windower.addon_path .. 'Logic/Misc/Crafting/CraftLogic.lua')
+dofile(windower.addon_path .. 'Logic/ZoneLogic/Abyssea/AbysseaLogic.lua')
+dofile(windower.addon_path .. 'Logic/Misc/Cleanup/CleanupLogic.lua')
+if windower.file_exists(windower.addon_path .. 'Logic/ZoneLogic/Abyssea/abysseaChest.lua') then
+    dofile(windower.addon_path .. 'Logic/ZoneLogic/Abyssea/abysseaChest.lua')
+end
 -- //domo buy <count> <item>: buys from the NPC shop you open. Own file, loaded safely.
-pcall(dofile, windower.addon_path .. 'Logic/BuyLogic.lua')
-dofile(windower.addon_path .. 'Logic/Jobs/PharmacyLogic.lua')
-dofile(windower.addon_path .. 'Logic/Jobs/SneakInvisLogic.lua')
-dofile(windower.addon_path .. 'Logic/Jobs/GatherLogic.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Misc/BuyLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/PharmacyLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/SneakInvisLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/GatherLogic.lua')
 -- Voidwalker mode (adapted from the VoidWalker addon). Own file, loaded safely.
-pcall(dofile, windower.addon_path .. 'Logic/Jobs/VoidwalkerLogic.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Combat/Jobs/VoidwalkerLogic.lua')
 -- Reraise upkeep + death/Weakness rules (hardcoded). Own file, loaded safely.
-pcall(dofile, windower.addon_path .. 'Logic/Jobs/AfterlifeLogic.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Combat/Jobs/AfterlifeLogic.lua')
 -- Packet research tool (//domo sniff). Own file, loaded safely.
 pcall(dofile, windower.addon_path .. 'Logic/Sniffer.lua')
 -- Battle Distance (travel/combat/pull/cast radii). Own file, loaded safely.
-pcall(dofile, windower.addon_path .. 'Logic/BattleDistance.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Combat/BattleDistance.lua')
 -- Monsters to keep away from (King Ranperre's Tomb list in data/DangerMobs.lua). Own files, loaded safely.
 pcall(dofile, windower.addon_path .. 'data/DangerMobs.lua')
-pcall(dofile, windower.addon_path .. 'Logic/Targeting/DangerZones.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Combat/Targeting/DangerZones.lua')
 -- Multibox click mirroring + reload-on-monitor-change. Own files, loaded safely.
-pcall(dofile, windower.addon_path .. 'Logic/Multibox.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Combat/Party/Multibox.lua')
 pcall(dofile, windower.addon_path .. 'Logic/MonitorWatch.lua')
-dofile(windower.addon_path .. 'Logic/Escha/EschaLogic.lua')
-dofile(windower.addon_path .. 'Logic/Bcnm/BcnmLogic.lua')
-dofile(windower.addon_path .. 'Logic/Jobs/JobSettings.lua')
-dofile(windower.addon_path .. 'Logic/Targeting/TargetLogic.lua')
+dofile(windower.addon_path .. 'Logic/ZoneLogic/Escha/EschaLogic.lua')
+dofile(windower.addon_path .. 'Logic/ZoneLogic/Bcnm/BcnmLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/JobSettings.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Targeting/TargetLogic.lua')
 pcall(dofile, windower.addon_path .. 'data/KnownPHs.lua')
 -- NMs/PHs you add in-game: 1st add = session, 2nd add = saved (data/user_known.txt).
-pcall(dofile, windower.addon_path .. 'Logic/Targeting/UserKnown.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Combat/Targeting/UserKnown.lua')
 -- NM time-of-death tracker (//domo tod). Own file, loaded safely.
-pcall(dofile, windower.addon_path .. 'Logic/Targeting/TodTracker.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Combat/Targeting/TodTracker.lua')
 if Start_NM_Hunt_Monitor then Start_NM_Hunt_Monitor() end
-dofile(windower.addon_path .. 'Logic/Party/CampLogic.lua')
-dofile(windower.addon_path .. 'Logic/Party/TrustLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Party/CampLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Party/TrustLogic.lua')
 -- Party death / raise / Ferreous Coffin (must load before PartyCommands).
-pcall(dofile, windower.addon_path .. 'Logic/Party/DeathLogic.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Combat/Party/DeathLogic.lua')
 -- Summon NPC (preferred trusts + job rules). Own file, loaded safely.
-pcall(dofile, windower.addon_path .. 'Logic/Party/NpcSummon.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Combat/Party/NpcSummon.lua')
 -- PartyCommands depends on TrustLogic's shared party/status helpers.
 -- Load it after both shared logic modules so its command handlers and
 -- incoming-packet/chat listeners are registered before the addon is used.
-dofile(windower.addon_path .. 'Logic/Party/PartyCommands.lua')
-dofile(windower.addon_path .. 'Logic/Party/LeaderLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Party/PartyCommands.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Party/LeaderLogic.lua')
 -- Clickable button panel. A failure here must never stop the addon loading.
 local ui_ok, ui_err = pcall(dofile, windower.addon_path .. 'ui/UI.lua')
 if not ui_ok then
@@ -506,7 +510,7 @@ cause = cause .. ' (melee)'
 end
 -- PartyCommands.lua: if anyone else is alive, ask for a rez and keep
 -- running (waiting up to Party_Rez_Timeout()). Otherwise stop as before.
--- Reraise up (Logic/Jobs/AfterlifeLogic.lua): do not stop, just wait for it.
+-- Reraise up (Logic/Combat/Jobs/AfterlifeLogic.lua): do not stop, just wait for it.
 if Reraise_Pending and Reraise_Pending() then
 windower.add_to_chat(2, '[Domo] You died with Reraise up -- waiting for it.')
 elseif Party_Death_Begin and Party_Death_Begin() then
@@ -844,7 +848,7 @@ if command == 'npc' then
     if Npc_Command then
         Npc_Command(raw_args)
     else
-        windower.add_to_chat(167, '[Domo] Summon NPC is not loaded (Logic/Party/NpcSummon.lua).')
+        windower.add_to_chat(167, '[Domo] Summon NPC is not loaded (Logic/Combat/Party/NpcSummon.lua).')
     end
     return
 end
@@ -877,7 +881,7 @@ if command == 'vw' or command == 'voidwalker' then
     if Voidwalker_Command then
         Voidwalker_Command(raw_args)
     else
-        windower.add_to_chat(167, '[Domo] Voidwalker is not loaded (Logic/Jobs/VoidwalkerLogic.lua).')
+        windower.add_to_chat(167, '[Domo] Voidwalker is not loaded (Logic/Combat/Jobs/VoidwalkerLogic.lua).')
     end
     return
 end
@@ -886,7 +890,7 @@ if command == 'buy' then
     if Buy_Command then
         Buy_Command(raw_args)
     else
-        windower.add_to_chat(167, '[Domo] Buy is not loaded (Logic/BuyLogic.lua).')
+        windower.add_to_chat(167, '[Domo] Buy is not loaded (Logic/Misc/BuyLogic.lua).')
     end
     return
 end
@@ -894,7 +898,7 @@ if command == 'tod' then
     if Tod_Command then
         Tod_Command(args)
     else
-        windower.add_to_chat(167, '[Domo] ToD tracker is not loaded (Logic/Targeting/TodTracker.lua).')
+        windower.add_to_chat(167, '[Domo] ToD tracker is not loaded (Logic/Combat/Targeting/TodTracker.lua).')
     end
     return
 end
@@ -1106,7 +1110,7 @@ if command == 'gather' then
 end
 if command == 'pharmacy' or command == 'pharm' then
     if not Pharmacy_Toggle and not Pharmacy_Set then
-        windower.add_to_chat(167, '[Domo] Pharmacy not loaded (Logic/Jobs/PharmacyLogic.lua missing?)')
+        windower.add_to_chat(167, '[Domo] Pharmacy not loaded (Logic/Combat/Jobs/PharmacyLogic.lua missing?)')
         return
     end
     local a = args[2] and string.lower(tostring(args[2])) or ''
@@ -1141,7 +1145,7 @@ if command == 'sneak' then
     if Domo_Do_Sneak then
         Domo_Do_Sneak()
     else
-        windower.add_to_chat(167, '[Domo] Sneak helper not loaded (Logic/Jobs/SneakInvisLogic.lua missing?)')
+        windower.add_to_chat(167, '[Domo] Sneak helper not loaded (Logic/Combat/Jobs/SneakInvisLogic.lua missing?)')
     end
     return
 end
@@ -1149,7 +1153,7 @@ if command == 'invis' or command == 'invisible' then
     if Domo_Do_Invisible then
         Domo_Do_Invisible()
     else
-        windower.add_to_chat(167, '[Domo] Invisible helper not loaded (Logic/Jobs/SneakInvisLogic.lua missing?)')
+        windower.add_to_chat(167, '[Domo] Invisible helper not loaded (Logic/Combat/Jobs/SneakInvisLogic.lua missing?)')
     end
     return
 end
@@ -1289,7 +1293,7 @@ return
 end
 -- SEMI-AUTO
 -- You pick targets, walk and engage by hand. Once you are engaged Domo runs
--- the same combat logic as Leader and Follower (see Logic/PlayMode.lua).
+-- the same combat logic as Leader and Follower (see Logic/Combat/Jobs/PlayMode.lua).
 if command == 'semiauto' then
 settings.semi_auto = true
 settings.assist = ''
@@ -1592,7 +1596,7 @@ end
 return false
 end
 -- NOTE: Can_Cast_Spell, Cast_Spell, Cast_Spell_On, Cast_Ability (and the
--- other cast helpers) live in Logic/JobLogic.lua.
+-- other cast helpers) live in Logic/Combat/JobLogic.lua.
 -- BUFF SYSTEM
 -- True when at least one self buff is due and castable right now (used to let a buff
 -- go before an ordinary nuke, see Combat.lua).

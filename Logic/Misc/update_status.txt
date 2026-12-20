@@ -1,0 +1,4 @@
+state=up_to_date
+message=Domo is up to date (1.0.1).
+latest=1.0.1
+local=1.0.1

@@ -85,12 +85,12 @@ UI_SEC_CONTROLS = {
               active = function() return Danger_On and Danger_On() end,
               dynamic_label = function()
 -- [BatchA_SetLeaderTargetHook]
-local PartyCommands = require('Logic/Party/PartyCommands')
+local PartyCommands = require('Logic/Combat/Party/PartyCommands')
 function Controls_BatchA_SetLeaderToTarget()
     return PartyCommands.set_leader_to_target()
 end
 -- [BatchD_PullModeUIHook]
-local PullState = require('Logic/Targeting/PullState')
+local PullState = require('Logic/Combat/Targeting/PullState')
 function Controls_BatchD_TogglePullMode()
     return PullState.toggle()
 end
