@@ -1508,7 +1508,6 @@ function Bump_UI_Scale(delta)
     Layout(true)
     Schedule_Settle()
     Save_Pos()
-    windower.add_to_chat(2, string.format('[Domo] UI scale: %.0f%%', scale * 100))
 end
 local text_cache = {}
 local function Set_Text(key, obj, value)
@@ -1761,7 +1760,6 @@ local function Press_Button(idx)
         Layout(true)
         Schedule_Settle()
         if Domo_Save_UI_Pos then Domo_Save_UI_Pos() end
-        windower.add_to_chat(2, string.format('[Domo] UI scale: %.0f%%', scale * 100))
     elseif b.start_stop then
         -- Single toggle: start when stopped, stop when running.
         if Start_Engine then
@@ -1927,7 +1925,6 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         elseif kind == 2 then
             resize_drag = nil
             Save_Pos()
-            windower.add_to_chat(2, string.format('[Domo] UI scale: %.0f%%', scale * 100))
             return true
         end
         return true
