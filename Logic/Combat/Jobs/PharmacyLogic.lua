@@ -731,3 +731,12 @@ function Pharmacy_Tick()
       end
     end
 end
+-- Pharmacy is a utility for manual play too, so it works whether Domo is stopped, running, or a
+-- follower still waiting for its leader. The follower gate must never swallow its commands.
+local Pharmacy_Tick_Inner = Pharmacy_Tick
+function Pharmacy_Tick()
+    if Follower_Gate_Bypass then Follower_Gate_Bypass(true) end
+    local ok, err = pcall(Pharmacy_Tick_Inner)
+    if Follower_Gate_Bypass then Follower_Gate_Bypass(false) end
+    if not ok then error(err, 0) end
+end

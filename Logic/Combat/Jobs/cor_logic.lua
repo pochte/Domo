@@ -1,4 +1,5 @@
 -- Roll detection and logging, ported from RollTracker by Balloon
+local BatchBJobs = require('Logic/Combat/Jobs/BatchBJobs')
 local roll_lucky = {
     ["Allies'"]      = {3, 10}, ["Beast"]        = {4,  8},
     ["Blitzer's"]    = {4,  9}, ["Bolter's"]     = {3,  9},
@@ -122,6 +123,12 @@ local function Send_JA(name)
 end
 -- Called from rolls action event for our own rolls.
 local function Cor_On_Roll_Result(name, num, is_lucky)
+    if name == "Bolter's" and BatchBJobs and BatchBJobs.bolters_oneshot_active then
+        if Follower_Gate_Bypass then Follower_Gate_Bypass(true) end
+        pcall(CorLogic_BatchB_OnBoltersValue, num)
+        if Follower_Gate_Bypass then Follower_Gate_Bypass(false) end
+        return
+    end
     local decision = Rolls_Decide(name, num)
     if decision == 'stop' or decision == 'leave' then
         cor_roll_pending = nil
@@ -176,13 +183,31 @@ function COR_Roll_Tick()
             end
         end
     end
--- [BatchB_BoltersOneShotHook]
-local BatchBJobs = require('Logic/Combat/Jobs/BatchBJobs')
+    return false
+end
+
+-- BOLTER'S ROLL (one shot, a utility: works with Domo stopped or running) --------------------
+-- Rolls Bolter's, then Double-Ups only if the first number is poor (Double-Up only, never Snake
+-- Eye / Crooked Cards). Button in the Job tab, or //domo bolters (works with COR as main or sub).
 function CorLogic_BatchB_BoltersOneShot()
     return BatchBJobs.trigger_bolters_oneshot()
 end
 function CorLogic_BatchB_OnBoltersValue(total)
     return BatchBJobs.on_bolters_roll_value(total)
 end
-return false
+function Domo_Do_Bolters()
+    local player = windower.ffxi.get_player()
+    if not player or (player.main_job ~= 'COR' and player.sub_job ~= 'COR') then
+        windower.add_to_chat(167, "[Domo] Bolter's Roll needs COR as your main or sub job.")
+        return false
+    end
+    if Follower_Gate_Bypass then Follower_Gate_Bypass(true) end
+    local ok, started = pcall(CorLogic_BatchB_BoltersOneShot)
+    if Follower_Gate_Bypass then Follower_Gate_Bypass(false) end
+    if ok and started then
+        windower.add_to_chat(207, "[Domo] COR: Bolter's Roll")
+        return true
+    end
+    windower.add_to_chat(167, "[Domo] Bolter's Roll: Phantom Roll is on recast.")
+    return false
 end

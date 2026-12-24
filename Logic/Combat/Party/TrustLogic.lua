@@ -274,6 +274,28 @@ local function Trust_Spell(party_name)
     end
     return nil
 end
+-- In-game recast timer for a trust spell, in seconds (0 = ready, nil = unknown).
+-- Same source TrustSupport uses: windower.ffxi.get_spell_recasts(), keyed by the
+-- spell's recast_id (falling back to its id) and counted in 1/60 s.
+function Trust_Recast_Left(spell)
+    if not spell then return nil end
+    local recasts = windower.ffxi.get_spell_recasts()
+    if not recasts then return nil end
+    local v = recasts[tonumber(spell.recast_id) or spell.id]
+    if v == nil then v = recasts[spell.id] end
+    if v == nil then return nil end
+    return math.max(0, tonumber(v) or 0) / 60
+end
+-- Longest remaining in-game recast among the named trusts (party names), in seconds.
+function Trust_Max_Recast_Left(names)
+    local longest = 0
+    for _, name in ipairs(names or {}) do
+        local spell = Trust_Spell(name)
+        local left = spell and Trust_Recast_Left(spell) or 0
+        if left and left > longest then longest = left end
+    end
+    return longest
+end
 -- DEATH / RECOVERY STATE
 local function Update_Trust_Recovery(living)
     local missing = {}
@@ -384,9 +406,9 @@ local function Trust_Block_Reason(spell)
     if me and me.vitals and me.vitals.mp < (spell.mp_cost or 0) then
         return 'not enough MP'
     end
-    local recasts = windower.ffxi.get_spell_recasts()
-    if recasts and recasts[spell.id] and recasts[spell.id] ~= 0 then
-        return 'spell is on recast'
+    local left = Trust_Recast_Left(spell)
+    if left and left > 0 then
+        return string.format('spell is on recast (%d:%02d left)', math.floor(left / 60), math.floor(left % 60))
     end
     return nil
 end
@@ -796,10 +818,20 @@ function Trust_Dismiss(typed)
 end
 -- quiet = true: no chat line about the request (Summon NPC prints one summary line).
 function Trust_Summon(typed, quiet)
-    if not Is_Party_Leader() then
-        local line = string.format('Please summon "%s"', tostring(typed))
-        Trust_Say('Not party leader — asking in party: ' .. line)
-        windower.send_command('input /p ' .. line)
+    if not Trust_Is_Leader() then
+        -- Follower. Try quietly first (we may just be in the wrong mode). If the game refuses
+        -- ("cannot use Trust magic") the refusal handler asks the leader; if we cannot even
+        -- attempt the cast, ask right away.
+        local fspell = Find_Trust_Spell(typed)
+        local tried = false
+        if fspell and Trust_Spell_Known(fspell)
+            and not Find_Trust_Member({ Party_Name_Of(fspell), fspell.en }) then
+            Note_Trust_Attempt(fspell)
+            tried = Cast_Spell_On(fspell.en, '<me>') and true or false
+        end
+        if not tried then
+            Trust_Ask_Leader(fspell and Party_Name_Of(fspell) or typed)
+        end
         return
     end
     local spell, suggestion = Find_Trust_Spell(typed)
@@ -849,14 +881,48 @@ end
 -- FOLLOWER TRUST REQUEST
 -- Trust magic only works for the party leader (or solo). If a follower
 -- tries to summon one from the magic list and the game refuses, the
--- character asks the leader for it in party chat ("trust summon <name>")
+-- character asks the leader for it in party chat ("Summon <name> please!")
 -- instead. Which spell was tried comes from the cast packet (menu and
 -- macro casts) or from a typed /ma command.
 local last_trust_attempt = nil     -- { spell = <res.spells entry>, at = os.clock() }
 local last_trust_forward = {}      -- [lowercase name] = os.clock() of the last request
 local TRUST_FORWARD_COOLDOWN = 5
+-- Are we the one who can summon trusts? Party leader, a forced leader, or alone in the party.
+function Trust_Is_Leader()
+    if Is_Party_Leader and Is_Party_Leader() then
+        return true
+    end
+    if settings and settings.force_leader then
+        return true
+    end
+    local pty = windower.ffxi.get_party()
+    local humans = 0
+    if pty then
+        for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
+            local m = pty[key]
+            if m and m.name and not (m.mob and m.mob.is_npc) then
+                humans = humans + 1
+            end
+        end
+    end
+    return humans <= 1
+end
+-- The single request a follower sends: "Summon <Name> please!" (or Dismiss). The leader's Domo
+-- reads it and summons. One cooldown per name, so it is never spammed.
+function Trust_Ask_Leader(name, kind)
+    kind = kind or 'summon'
+    local key = kind .. ':' .. Lower(tostring(name))
+    if os.clock() - (last_trust_forward[key] or -99) < TRUST_FORWARD_COOLDOWN then
+        return
+    end
+    last_trust_forward[key] = os.clock()
+    local word = kind == 'dismiss' and 'Dismiss' or 'Summon'
+    local line = word .. ' ' .. tostring(name) .. ' please!'
+    Trust_Say('Only the leader can do that. Asking the party: ' .. line)
+    windower.send_command('input /p ' .. line)
+end
 local TRUST_ATTEMPT_WINDOW = 8
-local function Note_Trust_Attempt(spell)
+function Note_Trust_Attempt(spell)
     if spell and spell.type == 'Trust' then
         last_trust_attempt = { spell = spell, at = os.clock() }
     end
@@ -888,7 +954,7 @@ windower.register_event('incoming text', function(original)
     local attempt = last_trust_attempt
     last_trust_attempt = nil
     if not attempt or os.clock() - attempt.at > TRUST_ATTEMPT_WINDOW then
-        Trust_Say('Could not tell which trust you tried. Ask the leader with: /p trust summon <name>')
+        Trust_Say('Could not tell which trust you tried. Ask the leader with: /p Summon <name> please!')
         return
     end
     local spell = attempt.spell
@@ -900,12 +966,5 @@ windower.register_event('incoming text', function(original)
     then
         return
     end
-    local name = Party_Name_Of(spell)
-    local key = Lower(name)
-    if os.clock() - (last_trust_forward[key] or -99) < TRUST_FORWARD_COOLDOWN then
-        return
-    end
-    last_trust_forward[key] = os.clock()
-    Trust_Say('Only the leader can summon trusts. Asking the party for ' .. name .. '.')
-    windower.send_command('input /p trust summon ' .. name)
+    Trust_Ask_Leader(Party_Name_Of(spell))
 end)

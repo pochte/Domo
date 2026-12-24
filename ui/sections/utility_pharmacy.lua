@@ -1,5 +1,5 @@
 -- sections/utility_pharmacy.lua — Utility: Pharmacy
--- Auto-clear enfeebles, sneak/invis/deodorize.
+-- Auto-clear enfeebles, and the Healer profile (Sneak / Invisible / Deodorize are in the title bar).
 -- Helpers from UI_H (set by UI.lua before dofile)
 local H = UI_H or {}
 local Run = H.Run
@@ -40,16 +40,17 @@ UI_ZONE_PHARMACY = Zone_Group('pharmacy', 'Pharmacy', {
           dynamic_label = function()
               return (Pharmacy_Ignore_Poison and Pharmacy_Ignore_Poison()) and 'Ignore Poison: ON' or 'Ignore Poison: OFF'
           end },
-        { label = 'Sneak', tip = 'Sneak now: Monomi: Ichi / Sneak → Spectral Jig → Sneak Oil.',
-          run = function()
-              Run('sneak')
+        { label = 'Healer: OFF',
+          tip = 'ON: if you can heal, you heal the others in your party: Cure on any job that has it, Curing Waltz on main or sub DNC (COR/DNC too), Magic Fruit / Wild Carrot on BLU. Works with Domo stopped.',
+          run = function() Run('healer') end,
+          active = function() return Healer_On and Healer_On() end,
+          dynamic_label = function()
+              return (Healer_On and Healer_On()) and 'Healer: ON' or 'Healer: OFF'
           end },
-        { label = 'Invisible', tip = 'Invisible now: Tonko: Ni/Ichi / Invisible → Spectral Jig → Prism Powder.',
-          run = function()
-              Run('invis')
-          end },
-        { label = 'Deodorize', tip = 'stinky',
-          run = function()
-              Run('deodorize')
+        { label = 'Heal at: 70%',
+          tip = 'Heal party members who drop below this HP %. Click to cycle 50 / 60 / 70 / 80 / 90. You only heal yourself below 40%.',
+          run = function() Run('healer threshold') end,
+          dynamic_label = function()
+              return 'Heal at: ' .. tostring(Healer_Threshold and Healer_Threshold() or 70) .. '%'
           end },
 })

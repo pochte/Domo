@@ -3,7 +3,7 @@
 --   DNC main/sub  -> Spectral Jig first (sneak + invisible together)
 --   NIN main/sub  -> Monomi / Tonko
 --   Else          -> Sneak / Invisible white magic if known
---   Last          -> Sneak Oil / Prism Powder
+--   Last          -> Silent Oil / Prism Powder
 -- Does NOT require //domo start.
 local last_action_at = 0
 local ACTION_COOLDOWN = 1.5
@@ -235,10 +235,10 @@ function Domo_Do_Sneak()
         return
     end
     -- 4) Item
-    if Use_Item('Sneak Oil') then
+    if Use_Item('Silent Oil') then
         return
     end
-    Say('Sneak: nothing available (Spectral Jig / Monomi / Sneak / Sneak Oil)')
+    Say('Sneak: nothing available (Spectral Jig / Monomi / Sneak / Silent Oil)')
 end
 -- Invisible (job first -> tools -> item)
 function Domo_Do_Invisible()
@@ -269,6 +269,12 @@ function Domo_Do_Invisible()
     end
     Say('Invisible: nothing available (Spectral Jig / Tonko / Invisible / Prism Powder)')
 end
+-- Hover text for the buttons AND the title-bar icons (UI reads this, so they cannot drift apart).
+Domo_SneakInvis_Tips = {
+    sneak = 'Sneak. Tries in order: Sneak spell, Spectral Jig (DNC), Monomi: Ichi (NIN), then Silent Oil. Works with Domo stopped.',
+    invis = 'Invisible. Tries in order: Invisible spell, Spectral Jig (DNC), Tonko: Ni / Ichi (NIN), then Prism Powder. Works with Domo stopped.',
+    deodorize = 'Deodorize. Because someone is stinky (we will not say who). Casts it on the player you have targeted, otherwise on yourself. Works with Domo stopped.',
+}
 -- Deodorize: casts on the player character you have targeted, otherwise on yourself.
 function Domo_Do_Deodorize()
     if not Gate() then
@@ -285,6 +291,19 @@ function Domo_Do_Deodorize()
     end
     Cast_Self('Deodorize', target)
 end
+-- These three are things you ask for yourself (button or command), so the follower gate must
+-- never swallow them, even for a follower still waiting on its leader.
+local function With_Gate_Bypass(fn)
+    return function(...)
+        if Follower_Gate_Bypass then Follower_Gate_Bypass(true) end
+        local ok, err = pcall(fn, ...)
+        if Follower_Gate_Bypass then Follower_Gate_Bypass(false) end
+        if not ok then Say('Error: ' .. tostring(err)) end
+    end
+end
+Domo_Do_Sneak = With_Gate_Bypass(Domo_Do_Sneak)
+Domo_Do_Invisible = With_Gate_Bypass(Domo_Do_Invisible)
+Domo_Do_Deodorize = With_Gate_Bypass(Domo_Do_Deodorize)
 -- Auto-cancel Invisible right before NPC / door / chest interact.
 -- You cannot talk/open while Invisible; cancel one tick early, then
 -- re-send the same 0x01A interact so Enter still "works".

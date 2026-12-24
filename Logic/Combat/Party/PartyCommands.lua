@@ -26,6 +26,7 @@ local function Party_Say_Allowed(msg)
     if m == 'go home' or m == 'tnl' or m == 'session stats' then return true end
     if m:find('^trust dismiss ') or m:find('^trust summon ') then return true end
     if m:find('^please summon ') or m:find('^please dismiss ') then return true end
+    if m:find('^summon .+ please') or m:find('^dismiss .+ please') then return true end
     if m:find('^sync ') or m == 'sync off' then return true end
     if m:find(' is puller%.?$') then return true end
     if m:find('^next floor') then return true end
@@ -372,6 +373,13 @@ end
 -- Each run owns an id; bumping party_join_run_id (cancel, or a newer run)
 -- tells a running join to stop at its next check.
 local party_join_run_id = 0
+-- Extra seconds the join may run past its normal limit while it waits on the trusts'
+-- in-game recast timers (set by Party_Join_Run, read by the watchdog).
+local party_join_extra_wait = 0
+local function Fmt_Secs(sec)
+    sec = math.max(0, math.floor(tonumber(sec) or 0))
+    return string.format('%d:%02d', math.floor(sec / 60), sec % 60)
+end
 local function Join_Aborted(run_id)
     return run_id ~= party_join_run_id or not Start_Engine
 end
@@ -408,6 +416,7 @@ end
 local function Party_Join_Run(name, run_id)
     local cfg = Join_Config()
     Say('Got it — pausing pulls until ' .. name .. ' is in.')
+    Tell(name, 'please wait a sec!')
     -- 1. Let a fight in progress finish. "Engaged" only counts while <t> is
     -- a live monster: with trusts out the character can sit engaged on
     -- nothing, and that used to burn the whole fight_timeout.
@@ -483,7 +492,7 @@ local function Party_Join_Run(name, run_id)
     end
     -- Invite and wait for them to accept.
     if not Find_Party_Member(name) then
-        Tell(name, 'Invite sent out. See you soon.')
+        Tell(name, 'Inv sending!')
         windower.send_command('input /pcmd add ' .. name)
     end
     local waited = 0
@@ -625,11 +634,19 @@ local function Party_Join_Run(name, run_id)
     trust_recovery_casting = nil
     party_join_resummon_ok = true
     if #keep > 0 then
-        Say('Bringing back: ' .. table.concat(keep, ', '))
-        local deadline = os.clock() + 150
-        while not Join_Aborted(run_id) and os.clock() < deadline do
+        -- Trust spells sit on the game's own recast timer (240 s each in Windower's
+        -- resources, counted from when each was cast). Wait on that real timer instead of
+        -- a fixed number, then give the casts time to land. Fighting resumes after this.
+        local recast_left = (Trust_Max_Recast_Left and Trust_Max_Recast_Left(keep)) or 0
+        party_join_extra_wait = math.ceil(recast_left) + 150
+        Say('Bringing back: ' .. table.concat(keep, ', ') ..
+            (recast_left > 0 and (' (trust recast: ' .. Fmt_Secs(recast_left) .. ' left)') or ''))
+        local deadline = os.time() + math.ceil(recast_left) + 120
+        local last_report = os.time()
+        local all_up = false
+        while not Join_Aborted(run_id) and os.time() < deadline do
             local living = Get_Living_Trusts()
-            local all_up = true
+            all_up = true
             for _, n in ipairs(keep) do
                 if not living[n] then
                     all_up = false
@@ -639,7 +656,19 @@ local function Party_Join_Run(name, run_id)
             if all_up then
                 break
             end
+            if os.time() - last_report >= 30 then
+                last_report = os.time()
+                local left = (Trust_Max_Recast_Left and Trust_Max_Recast_Left(keep)) or 0
+                if left > 0 then
+                    Say('Waiting on the trust recast: ' .. Fmt_Secs(left) .. ' left.')
+                else
+                    Say('Waiting for the trusts to appear...')
+                end
+            end
             coroutine.sleep(1)
+        end
+        if not all_up and not Join_Aborted(run_id) then
+            Say('Not every trust is back yet. Domo keeps trying them in the background.')
         end
     end
     if Join_Aborted(run_id) then
@@ -718,8 +747,17 @@ function Party_Join_Begin(name)
         end
     end, 0)
     -- Watchdog: invalidate the run if it takes too long (rejoin hang safety).
+    -- The limit stretches by however long the trusts' recast timers need.
+    party_join_extra_wait = 0
     coroutine.schedule(function()
-        coroutine.sleep(180)
+        local waited = 0
+        while waited < 180 + (party_join_extra_wait or 0) do
+            coroutine.sleep(5)
+            waited = waited + 5
+            if run_id ~= party_join_run_id or not party_join_active then
+                return
+            end
+        end
         if run_id == party_join_run_id and party_join_active then
             Say('Party join timed out, resuming.')
             party_join_run_id = party_join_run_id + 1
@@ -1331,6 +1369,10 @@ local function Accept_Raise()
         }))
     end)
 end
+-- DeathLogic.lua registers this same hook (guarded by death_logic_raise_hook);
+-- only register it here if DeathLogic did not, otherwise Accept_Raise fires twice.
+if not death_logic_raise_hook then
+    death_logic_raise_hook = true
 windower.register_event('incoming chunk', function(id, data)
     if id ~= 0x0F9 or not Start_Engine or Opt('rez_enabled', true) == false then
         return
@@ -1345,6 +1387,7 @@ windower.register_event('incoming chunk', function(id, data)
     end
     coroutine.schedule(Accept_Raise, 1.2)
 end)
+end
 -- DOOM + DEBUFF CLEANSING (healers: WHM / SCH main or sub)
 local CLEANSE_SPELL = {
     ['doom'] = 'Cursna', ['curse'] = 'Cursna', ['poison'] = 'Poisona',
@@ -1538,8 +1581,10 @@ function Party_Print_Stats()
             end
             Stats_Out(line)
         end
-    -- MASTER LEVEL PROGRESSION (ML 0+)
+    -- MASTER LEVEL PROGRESSION. The status packet says "Master Level 0, 0 / 2500 EP" for any level
+    -- 99 job, mastered or not, so it only counts when the level is above 0 or EP really moved.
     elseif s.ml ~= nil and s.ml >= 0
+        and (s.ml > 0 or (s.ep_cur or 0) > 0 or (s.ep or 0) > 0)
         and s.ep_cur ~= nil
         and s.ep_req ~= nil
         and s.ep_req > 0 then
@@ -1569,7 +1614,8 @@ function Party_Print_Stats()
             local remaining = math.max(0, s.cp_req - s.cp_cur)
             local cp_hr = (s.cp or 0) * per_hr
             local line = string.format(
-                '[Domo] CP to next Job Point: %s / %s | Remaining: %s',
+                '[Domo] Level %d (no Master Level) | CP to next Job Point: %s / %s | Remaining: %s',
+                job_lvl,
                 Commas(s.cp_cur),
                 Commas(s.cp_req),
                 Commas(remaining)
@@ -1933,8 +1979,67 @@ function Party_Start()
     Party_Stats_Reset()
 end
 -- TargetLogic.lua reads these.
+-- PARTY COMMANDS WAIT FOR THE CURRENT ENEMY
+-- A command another player sends in party chat (hold, reset, trust summon, "im the
+-- leader", ...) is queued while a fight is on and runs once it is over. New pulls stay
+-- paused meanwhile (Party_Paused), so it runs before the next enemy. Your own /p
+-- commands and the UI buttons are not delayed.
+local pending_party_cmds = {}
+local PARTY_CMD_MAX_WAIT = 600     -- run it anyway if the "fight" never ends (stuck lock)
+local PARTY_CMD_QUIET_SECONDS = 2  -- fight must stay over this long (gap between mobs)
+local function Party_Fight_Active()
+    return Party_In_Combat and Party_In_Combat() or false
+end
+local function Defer_Party_Cmd(is_self, sender, text, fn)
+    if is_self or not Party_Fight_Active() then
+        fn()
+        return
+    end
+    for _, q in ipairs(pending_party_cmds) do
+        if q.text == text and string.lower(q.sender) == string.lower(sender) then
+            return
+        end
+    end
+    pending_party_cmds[#pending_party_cmds + 1] = { sender = sender, text = text, fn = fn, at = os.time() }
+    Say('"' .. text .. '" from ' .. sender .. ' will run after this enemy.')
+end
+function Party_Pending_Command_Count()
+    return #pending_party_cmds
+end
+if not party_cmd_flusher_started then
+    party_cmd_flusher_started = true
+    coroutine.schedule(function()
+        local quiet = 0
+        while true do
+            coroutine.sleep(1)
+            if #pending_party_cmds == 0 then
+                quiet = 0
+            else
+                if Party_Fight_Active() then
+                    quiet = 0
+                else
+                    quiet = quiet + 1
+                end
+                local oldest = pending_party_cmds[1].at
+                if quiet >= PARTY_CMD_QUIET_SECONDS or (os.time() - oldest) >= PARTY_CMD_MAX_WAIT then
+                    local batch = pending_party_cmds
+                    pending_party_cmds = {}
+                    quiet = 0
+                    for _, q in ipairs(batch) do
+                        Say('Fight over. Running "' .. q.text .. '" from ' .. q.sender .. '.')
+                        local ok, err = (Yield_Safe_Pcall or pcall)(q.fn)
+                        if not ok then
+                            Say('Command "' .. q.text .. '" failed: ' .. tostring(err))
+                        end
+                    end
+                end
+            end
+        end
+    end, 0)
+end
 function Party_Paused()
-    return (party_hold or regroup_active or go_home_active or rez_pause_active) and true or false
+    return (party_hold or regroup_active or go_home_active or rez_pause_active
+        or #pending_party_cmds > 0) and true or false
 end
 function Party_Hold_Combat()
     return (party_rez_busy or go_home_active) and true or false
@@ -1969,17 +2074,11 @@ PHRASE_HANDLERS.stop = function(sender)
     windower.ffxi.follow(0)
     windower.ffxi.run(false)
 end
--- Background: Leader only changes via explicit "The leader is <Name>" (or legacy "I'm the Leader").
-windower.register_event('chat message', function(message, sender, mode)
-    if mode ~= 4 or not message or not sender then
-        return
-    end
-    local text = tostring(message):match('^%s*(.-)%s*$') or ''
-    local explicit_leader = text:match('^[Tt]he [Ll]eader is%s+([%a]+)')
-    local legacy_leader = text:find("I'm the Leader", 1, true) or text:find("Im the Leader", 1, true)
-    if not explicit_leader and not legacy_leader then
-        return
-    end
+-- Background: Leader only changes via explicit "The leader is <Name>" or "I'm the leader"
+-- (any case, with or without the apostrophe: im the leader / i'm the leader / i am the leader).
+-- Applies a leader change (follower swap + lead handoff). Called straight away, or after the
+-- current enemy when another player asked mid-fight.
+local function Apply_Leader_Change(sender, explicit_leader, legacy_leader)
     local chosen = explicit_leader or sender
     local ok_pm, PlayMode = pcall(require, 'Logic/Combat/Jobs/PlayMode')
     if ok_pm and PlayMode and PlayMode.set_leader then
@@ -1995,6 +2094,28 @@ windower.register_event('chat message', function(message, sender, mode)
         windower.add_to_chat(2, '[Domo] You are now the leader.')
         return
     end
+    -- Somebody else says they lead: if Domo holds the lead, hand it over. They summon the
+    -- trusts from here, so Domo drops its own trust list and ends any join in progress.
+    if legacy_leader and Find_Party_Member(chosen)
+        and (Party_Is_Trusted(chosen)
+            or (party_join_name and string.lower(party_join_name) == string.lower(chosen)))
+    then
+        if Is_Self_Party_Leader() then
+            Say(chosen .. ' says they lead. Passing the lead; they handle the trusts.')
+            windower.send_command('input /pcmd leader ' .. chosen)
+        end
+        tracked_trusts = {}
+        trust_manual_queue = {}
+        trust_resummon_last = {}
+        trust_recovery_casting = nil
+        trust_recovery_pending = {}
+        trust_recovery_paused = false
+        if party_join_active then
+            party_join_run_id = party_join_run_id + 1
+            Party_Join_Reset()
+            Party_Join_Queue_Kick()
+        end
+    end
     if Semi_Auto_Active and Semi_Auto_Active() then
         return
     end
@@ -2006,6 +2127,25 @@ windower.register_event('chat message', function(message, sender, mode)
     end
     windower.send_command('input /assist ' .. chosen)
     windower.add_to_chat(2, '[Domo] Leader set to ' .. chosen .. '.')
+end
+windower.register_event('chat message', function(message, sender, mode)
+    if mode ~= 4 or not message or not sender then
+        return
+    end
+    local text = tostring(message):match('^%s*(.-)%s*$') or ''
+    local explicit_leader = text:match('^[Tt]he [Ll]eader is%s+([%a]+)')
+    local words = Phrase_Words(text)
+    local legacy_leader = words:find(' im the leader ', 1, true)
+        or words:find(' i m the leader ', 1, true)
+        or words:find(' i am the leader ', 1, true)
+    if not explicit_leader and not legacy_leader then
+        return
+    end
+    local me = windower.ffxi.get_player()
+    local is_self = me and string.lower(sender) == string.lower(me.name) or false
+    Defer_Party_Cmd(is_self, sender, text, function()
+        Apply_Leader_Change(sender, explicit_leader, legacy_leader)
+    end)
 end)
 PHRASE_HANDLERS.start = function(sender)
     limbus_floor_done = false
@@ -2137,6 +2277,14 @@ local function Trust_Phrase_Match(text)
     if please then
         -- match returns only one capture with `or`; re-parse cleanly
     end
+    -- "Summon <Name> please!" / "Dismiss <Name> please!" (what a follower sends)
+    do
+        local kind2, name2 = text:match('^%s*([SsDd]%a+)%s+(.-)%s+[Pp][Ll][Ee][Aa][Ss][Ee][%s!%.]*$')
+        kind2 = kind2 and kind2:lower()
+        if (kind2 == 'summon' or kind2 == 'dismiss') and name2 and name2 ~= '' then
+            return kind2, (name2:gsub('^["\']', ''):gsub('["\']$', ''))
+        end
+    end
     local pk, prest = low:match('^please%s+(summon)%s+(.+)$')
     if not pk then
         pk, prest = low:match('^please%s+(dismiss)%s+(.+)$')
@@ -2208,6 +2356,9 @@ local function Run_Trust_Command(kind, arg, sender)
             Say('Trust dismiss is not loaded.')
         end
     else
+        if Trust_Is_Leader and not Trust_Is_Leader() then
+            return          -- only the leader acts on a summon request
+        end
         if Trust_Summon then
             Trust_Summon(arg)
         else
@@ -2239,7 +2390,7 @@ windower.register_event('chat message', function(message, sender, mode, gm)
             Say('Ignored "' .. text .. '" from ' .. sender .. ' (not trusted).')
             return
         end
-        Run_Inv_Command(inv_name, sender)
+        Defer_Party_Cmd(is_self, sender, text, function() Run_Inv_Command(inv_name, sender) end)
         return
     end
     local trust_kind, trust_arg = Trust_Phrase_Match(text)
@@ -2248,7 +2399,7 @@ windower.register_event('chat message', function(message, sender, mode, gm)
             Say('Ignored "' .. text .. '" from ' .. sender .. ' (not trusted).')
             return
         end
-        Run_Trust_Command(trust_kind, trust_arg, sender)
+        Defer_Party_Cmd(is_self, sender, text, function() Run_Trust_Command(trust_kind, trust_arg, sender) end)
         return
     end
     -- Explicit role assignment: "set <PlayerName> follower|leader|puller|healer"
@@ -2261,6 +2412,7 @@ windower.register_event('chat message', function(message, sender, mode, gm)
                     Say('Ignored "' .. text .. '" from ' .. sender .. ' (not trusted).')
                     return
                 end
+                Defer_Party_Cmd(is_self, sender, text, function()
                 local clean_p = target_p:sub(1, 1):upper() .. target_p:sub(2):lower()
                 local ok_pm, PlayMode = pcall(require, 'Logic/Combat/Jobs/PlayMode')
                 local me = windower.ffxi.get_player()
@@ -2283,6 +2435,7 @@ windower.register_event('chat message', function(message, sender, mode, gm)
                     end
                     Say('Leader set to ' .. clean_p .. '.')
                 end
+                end)
                 return
             end
         end
@@ -2309,21 +2462,23 @@ windower.register_event('chat message', function(message, sender, mode, gm)
                 Say('Ignored "' .. text .. '" from ' .. sender .. ' (not trusted).')
                 return
             end
-            if sync_off then
-                if Is_Self_Party_Leader and Is_Self_Party_Leader() then
-                    Clear_Level_Sync()
-                else
-                    Say('Only the party leader can turn Level Sync off.')
+            Defer_Party_Cmd(is_self, sender, text, function()
+                if sync_off then
+                    if Is_Self_Party_Leader and Is_Self_Party_Leader() then
+                        Clear_Level_Sync()
+                    else
+                        Say('Only the party leader can turn Level Sync off.')
+                    end
+                    return
                 end
-                return
-            end
-            if Level_Sync_With_Trust_Recovery then
-                Level_Sync_With_Trust_Recovery(sync_name, sender)
-            elseif Is_Self_Party_Leader and Is_Self_Party_Leader() then
-                Set_Level_Sync(sync_name)
-            else
-                windower.send_command('input /p sync ' .. sync_name)
-            end
+                if Level_Sync_With_Trust_Recovery then
+                    Level_Sync_With_Trust_Recovery(sync_name, sender)
+                elseif Is_Self_Party_Leader and Is_Self_Party_Leader() then
+                    Set_Level_Sync(sync_name)
+                else
+                    windower.send_command('input /p sync ' .. sync_name)
+                end
+            end)
             return
         end
     end
@@ -2333,7 +2488,11 @@ windower.register_event('chat message', function(message, sender, mode, gm)
                 Say('Ignored "' .. text .. '" from ' .. sender .. ' (not trusted).')
                 return
             end
-            handler(sender)
+            if name == 'tnl' then
+                handler(sender)    -- exp report is harmless: runs any time, even mid-fight
+            else
+                Defer_Party_Cmd(is_self, sender, text, function() handler(sender) end)
+            end
             return
         end
     end
@@ -2342,8 +2501,79 @@ end)
 -- Called by Domo.lua's //domo handler before its own commands. Return true
 -- when the command was handled here. Add new //domo commands below, and new
 -- party-chat phrases as PHRASE_HANDLERS.<name> (+ DEFAULT_PHRASES entry).
+-- //domo reset: put this character's Domo back to a clean idle state. Clears the flags that
+-- make every helper think "busy" (isBusy, casting, pending cast), leftover join runs and queued
+-- party commands, trust recovery leftovers and chest locks. It does not touch Hold/Start.
+function Domo_Reset_State()
+    local before = string.format('isBusy=%s casting=%s pending_cast=%s join=%s queued_cmds=%d gate_idle=%s',
+        tostring(isBusy), tostring(isCasting), tostring(pending_cast ~= nil), tostring(party_join_active and true or false),
+        #pending_party_cmds, tostring(Follower_Idle and Follower_Idle() or false))
+    isBusy = 0
+    isCasting = false
+    pending_cast = nil
+    cast_stuck_since = nil
+    pending_party_cmds = {}
+    if party_join_active then
+        party_join_run_id = party_join_run_id + 1
+        Party_Join_Reset()
+        Party_Join_Queue_Kick()
+    end
+    trust_recovery_casting = nil
+    trust_recovery_pending = {}
+    trust_recovery_paused = false
+    if type(CU) == 'table' and type(CU.commands) == 'table' and CU.commands.chest then
+        pcall(CU.commands.chest, {}, 'forget')
+    end
+    if Follower_Gate_Refresh then
+        Follower_Gate_Refresh()
+    end
+    Say('Reset to idle. Was: ' .. before)
+end
+-- //domo why: lists everything that can keep Domo from starting a fight right now.
+function Domo_Why()
+    local p = windower.ffxi.get_player()
+    local t = windower.ffxi.get_mob_by_target('t')
+    local prof = active_profile
+    Say(string.format('Engine %s | job %s | auto_engage %s | status %s | target %s (%s%%)',
+        Start_Engine and 'RUNNING' or 'STOPPED', tostring(p and p.main_job),
+        tostring(prof and prof.auto_engage), tostring(p and p.status),
+        tostring(t and t.name), tostring(t and t.hpp)))
+    local holds = {}
+    if party_hold then holds[#holds + 1] = 'Hold (someone said hold, or Stop/Resume was not sent)' end
+    if regroup_active then holds[#holds + 1] = 'regroup' end
+    if go_home_active then holds[#holds + 1] = 'go home' end
+    if rez_pause_active then holds[#holds + 1] = 'waiting on a raise' end
+    if #pending_party_cmds > 0 then
+        holds[#holds + 1] = #pending_party_cmds .. ' party command(s) queued until the fight ends'
+    end
+    if trust_recovery_paused then holds[#holds + 1] = 'trust recovery' end
+    if party_join_active then holds[#holds + 1] = 'party join in progress' end
+    if Weakness_Pause_Active and Weakness_Pause_Active() then holds[#holds + 1] = 'weakness' end
+    if Danger_Hold_Active and Danger_Hold_Active() then holds[#holds + 1] = 'danger hold' end
+    if Follower_Idle and Follower_Idle() then holds[#holds + 1] = 'follower waiting for its leader to start' end
+    Say('Pulls held by: ' .. (#holds > 0 and table.concat(holds, ', ') or 'nothing'))
+    Say(string.format('Busy: isBusy=%s casting=%s pending_cast=%s | locked_target=%s | Targeting_Paused=%s',
+        tostring(isBusy), tostring(isCasting), tostring(pending_cast ~= nil), tostring(combat_locked_target_id),
+        tostring(Targeting_Paused and Targeting_Paused())))
+    if #holds > 0 or (isBusy or 0) > 0 or isCasting or pending_cast then
+        Say('Try //domo reset to clear stuck flags.')
+    end
+end
 function Party_Command(command, args, raw_args)
-    if command == 'trash' or command == 'sell' or command == 'trade' or command == 'cleanup' then
+    if command == 'reset' then
+        Domo_Reset_State()
+        return true
+    end
+    if command == 'why' then
+        Domo_Why()
+        return true
+    end
+    if command == 'healer' then
+        if Healer_Command then Healer_Command(args) else Say('Healer is not loaded.') end
+        return true
+    end
+    if command == 'trash' or command == 'sell' or command == 'trade' or command == 'cleanup'
+        or command == 'mimic' or command == 'chest' then
         if Cleanup_Command then
             local a = {}
             for i = 2, #(raw_args or {}) do

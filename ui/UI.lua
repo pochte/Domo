@@ -401,6 +401,14 @@ local T = {}                      -- texts
 local layout = { buttons = {}, headers = {}, tabs = {}, height = 100 }
 local hover = nil                 -- button index under the mouse
 local hover_tab = nil             -- tab index under the mouse
+local hover_ticon = nil           -- title-bar icon under the mouse ('invis' | 'sneak' | 'deodorize')
+local TITLE_ICON_ORDER = { 'invis', 'sneak', 'deodorize' }
+local TITLE_ICON_SIZE = 18
+local TITLE_ICON_TIPS = {
+    invis = 'Invisible: same as the Invisible button.',
+    sneak = 'Sneak: same as the Sneak button.',
+    deodorize = 'Deodorize: same as the Deodorize button.',
+}
 local pressed = nil               -- what the left button went down on
 local drag = nil                  -- { dx, dy } while dragging
 local resize_drag = nil           -- { start_x, start_y, start_scale } corner resize
@@ -797,21 +805,7 @@ local function Resolve_Trust_Slots()
                             if name then
                                 name = name:gsub('^["\']', ''):gsub('["\']$', ''):match('^%s*(.-)%s*$')
                             end
-                            local is_leader = (Is_Party_Leader and Is_Party_Leader())
-                                or (settings and settings.force_leader)
-                            if not is_leader then
-                                local pty = windower.ffxi.get_party()
-                                local humans = 0
-                                if pty then
-                                    for _, key in ipairs({ 'p0', 'p1', 'p2', 'p3', 'p4', 'p5' }) do
-                                        local m = pty[key]
-                                        if m and m.name and not (m.mob and m.mob.is_npc) then
-                                            humans = humans + 1
-                                        end
-                                    end
-                                end
-                                if humans <= 1 then is_leader = true end
-                            end
+                            local is_leader = Trust_Is_Leader and Trust_Is_Leader()
                             if not name or name == '' then
                                 windower.add_to_chat(167, '[Domo] Trust button has no name.')
                                 return
@@ -831,12 +825,11 @@ local function Resolve_Trust_Slots()
                                     end
                                     windower.add_to_chat(2, '[Domo] Summon: ' .. name)
                                 end
+                            elseif is_dismiss then
+                                if Trust_Ask_Leader then Trust_Ask_Leader(name, 'dismiss') end
                             else
-                                local ask = is_dismiss
-                                    and string.format('Please dismiss "%s"', name)
-                                    or string.format('Please summon "%s"', name)
-                                windower.send_command('input /p ' .. ask)
-                                windower.add_to_chat(2, '[Domo] Asked party: ' .. ask)
+                                -- follower: quiet try first, then "Summon <Name> please!"
+                                if Trust_Summon then Trust_Summon(name) end
                             end
                         end
                     else
@@ -1074,6 +1067,18 @@ local function Resolve_Job_Settings()
                 settings.job_brd_aria = not aria
                 quiet_save()
             end, function() return Job_BRD_Aria and Job_BRD_Aria() end)
+            local requiem = (Job_BRD_Requiem and Job_BRD_Requiem()) and true or false
+            local lullaby = (Job_BRD_Lullaby and Job_BRD_Lullaby()) and true or false
+            add('Requiem: ' .. (requiem and 'ON' or 'OFF'), 'Foe Requiem (damage over time) on each enemy, highest tier you have. Turn off for mobs it is bad against.', function()
+                if not settings then return end
+                settings.job_brd_requiem = not requiem
+                quiet_save()
+            end, function() return Job_BRD_Requiem and Job_BRD_Requiem() end)
+            add('Lullaby: ' .. (lullaby and 'ON' or 'OFF'), 'Horde/Foe Lullaby (sleep) on each enemy. Situational, so off by default.', function()
+                if not settings then return end
+                settings.job_brd_lullaby = not lullaby
+                quiet_save()
+            end, function() return Job_BRD_Lullaby and Job_BRD_Lullaby() end)
         elseif j == 'NIN' then
             local utsu = (Job_NIN_Utsusemi and Job_NIN_Utsusemi()) and true or false
             local el = (Job_NIN_Element and Job_NIN_Element()) or 'Auto'
@@ -1105,6 +1110,9 @@ local function Resolve_Job_Settings()
             end)
             add('Roll 2: ' .. r2, 'Secondary Phantom Roll.', function()
                 Job_Cycle('job_cor_roll2', JobSettings_Cor_Rolls and JobSettings_Cor_Rolls() or { 'Chaos' })
+            end)
+            add("Bolter's Roll", "One Bolter's Roll (Double-Up only if the number is poor). Works with Domo stopped. Same as //domo bolters.", function()
+                if Domo_Do_Bolters then Domo_Do_Bolters() end
             end)
         elseif j == 'SCH' then
             local cur = (Job_BLM_Element and Job_BLM_Element()) or 'Auto'
@@ -1235,6 +1243,13 @@ local function Target_At(x, y)
     end
     local bx, by = (x - pos.x) / scale, (y - pos.y) / scale
     if by <= TITLE_H then
+        if layout.title_icons then
+            for name, r in pairs(layout.title_icons) do
+                if Inside(r, bx, by) then
+                    return 'ticon', name
+                end
+            end
+        end
         if bx >= BASE_W - CLOSE_X - 8 then
             return 'close'
         elseif bx >= BASE_W - MIN_X - 8 then
@@ -1332,6 +1347,26 @@ local function Layout(skip_compute)
     -- title row: Domo (left) | status (right-aligned before min) | - | x
     T.title:size(Font_Size(11))
     T.title:pos(pos.x + TITLE_X * s, pos.y + TITLE_Y * s)
+    -- sneak / invisible / deodorize icons sit right after the "Domo JOB ML" text, on every tab
+    do
+        local tw = T.title:extents() or 0
+        if tw < 40 then
+            local ok, cur = pcall(function() return T.title:text() end)
+            tw = #(ok and type(cur) == 'string' and cur or 'Domo') * 6.5 * s    -- not drawn yet; Settle fixes it
+        end
+        local x = TITLE_X + tw / s + 8
+        local y = TITLE_Y - 2
+        layout.title_icons = {}
+        for _, name in ipairs(TITLE_ICON_ORDER) do
+            layout.title_icons[name] = { x = x, y = y, w = TITLE_ICON_SIZE, h = TITLE_ICON_SIZE }
+            local img = O.title_icons and O.title_icons[name]
+            if img then
+                img:pos(pos.x + x * s, pos.y + y * s)
+                img:size(TITLE_ICON_SIZE * s, TITLE_ICON_SIZE * s)
+            end
+            x = x + TITLE_ICON_SIZE + 4
+        end
+    end
     T.status:size(Font_Size(9))
     T.status:pos(pos.x + (BASE_W - STATUS_RIGHT) * s, pos.y + (TITLE_Y + 2) * s)
     T.minimize:size(Font_Size(11))
@@ -1454,6 +1489,9 @@ local function Layout(skip_compute)
         O[key]:visible(shown)
     end
     T.title:visible(shown)
+    for _, img in pairs(O.title_icons or {}) do
+        img:visible(shown)
+    end
     T.status:visible(shown)
     T.minimize:visible(shown)
     T.close:visible(shown)
@@ -1502,6 +1540,15 @@ function Toggle_Game_Mute()
     end
     if Render then Render() end
 end
+-- Zoning resets the game's music, so the button goes back to OFF with it (display only).
+windower.register_event('zone change', function()
+    if game_muted then
+        game_muted = false
+        if Render then
+            pcall(Render)
+        end
+    end
+end)
 -- Panel scale ±1% (saved with position). Mouse wheel still steps by 5%.
 function Bump_UI_Scale(delta)
     scale = math.max(0.55, math.min(2.0, (scale or 1.0) + (delta or 0)))
@@ -1636,6 +1683,8 @@ local function Tip_For_Hover()
         return 'b' .. hover, text
     elseif hover_tab then
         return 't' .. hover_tab, TAB_TIPS[hover_tab]
+    elseif hover_ticon then
+        return 'i' .. hover_ticon, (Domo_SneakInvis_Tips and Domo_SneakInvis_Tips[hover_ticon]) or TITLE_ICON_TIPS[hover_ticon]
     end
     return nil
 end
@@ -1644,7 +1693,7 @@ local function Update_Tooltip()
         return
     end
     local key, text
-    if shown and not minimized and not drag then
+    if shown and (not minimized or hover_ticon) and not drag then
         key, text = Tip_For_Hover()
     end
     if not key or not text or text == '' then
@@ -1816,6 +1865,14 @@ local function Activate(kind, idx)
         end
         Render()
         Save_Pos()
+    elseif kind == 'ticon' then
+        if idx == 'invis' and Domo_Do_Invisible then
+            Domo_Do_Invisible()
+        elseif idx == 'sneak' and Domo_Do_Sneak then
+            Domo_Do_Sneak()
+        elseif idx == 'deodorize' and Domo_Do_Deodorize then
+            Domo_Do_Deodorize()
+        end
     elseif kind == 'minimize' then
         minimized = not minimized
         hover, hover_tab = nil, nil
@@ -1956,16 +2013,17 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
         if inside then
             local hb = (target == 'button') and idx or nil
             local ht = (target == 'tab') and idx or nil
-            if hb ~= hover or ht ~= hover_tab then
-                hover, hover_tab = hb, ht
+            local hi = (target == 'ticon') and idx or nil
+            if hb ~= hover or ht ~= hover_tab or hi ~= hover_ticon then
+                hover, hover_tab, hover_ticon = hb, ht, hi
                 Update_Hover()
                 Update_Tooltip()
-                if (hover or hover_tab) and Schedule_Tip_Wake then
+                if (hover or hover_tab or hover_ticon) and Schedule_Tip_Wake then
                     Schedule_Tip_Wake()
                 end
             end
-        elseif hover or hover_tab then
-            hover, hover_tab = nil, nil
+        elseif hover or hover_tab or hover_ticon then
+            hover, hover_tab, hover_ticon = nil, nil, nil
             Update_Hover()
             Update_Tooltip()
         end
@@ -2083,6 +2141,10 @@ local function Create()
     O.track = Make_Image(ASSETS .. 'BarBG.png', 128, 64)
     O.fill = Make_Image(ASSETS .. 'Bar.png', 102, 64)
     T.title = Make_Text('Domo', 12)
+    O.title_icons = {}
+    for _, name in ipairs(TITLE_ICON_ORDER) do
+        O.title_icons[name] = Make_Image(ASSETS .. 'icons\\' .. name .. '.png', TITLE_ICON_SIZE, TITLE_ICON_SIZE)
+    end
     T.status = Make_Text('', 11, true)
     T.close = Make_Text('x', 12)
     T.close:color(190, 190, 200)

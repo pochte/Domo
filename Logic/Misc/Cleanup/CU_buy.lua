@@ -87,7 +87,8 @@ local function Save_Routes()
     end
     f:write('-- Learned by //domo buy learn. Delete a block to forget that route.\nreturn {\n')
     for key, r in pairs(buy_routes) do
-        f:write(string.format('    [%q] = { units = %d, steps = {\n', key, r.units))
+        f:write(string.format('    [%q] = { units = %d, currency = %q, cost = %d, npc = %q, steps = {\n',
+            key, r.units, tostring(r.currency or 'gil'), math.floor(tonumber(r.cost) or 0), tostring(r.npc or '')))
         for _, s in ipairs(r.steps) do
             f:write(string.format('        { opt = %d, u1 = %d, auto = %s, u2 = %d },\n',
                 s.opt, s.u1, s.auto and 'true' or 'false', s.u2))
@@ -437,22 +438,39 @@ local function Report_Spend(job, bought)
         cur, exact and '' or '~', Format_Number(spent), Format_Number(bought), job.name,
         left and string.format(' (%s left)', Format_Number(left)) or ''))
 end
+-- Leave the NPC menu / shop window open by a finished (or cancelled) buy so the character is
+-- free again. Escape is pressed until the game reports normal status, at most 3 times.
+local function Exit_Menu()
+    for _ = 1, 3 do
+        local me = windower.ffxi.get_mob_by_target('me')
+        if not me or me.status == 0 then return end
+        windower.send_command('setkey escape down')
+        Nap(0.15)
+        windower.send_command('setkey escape up')
+        Nap(0.6)
+    end
+end
 local function Shop_Purchase(job, npc, slot, price)
     local cap = Capacity(job.id, job.stack)
     local count = job.want == 'fill' and cap or job.want
     if count > cap then
-        Warn(string.format('Ran out of Inventory space. Please make room to buy remaining %d of %d %s.', math.max(0, count - cap), count, job.name))
-        if job.want ~= 'fill' then return end
+        if job.want ~= 'fill' then
+            Warn(string.format('Only room for %d of the %d %s. Buying what fits; make room for the rest.', cap, count, job.name))
+        end
         count = cap
     end
     local unit = (job.saved and job.saved.cost) or price
     local afford, what = Afford(job, unit)
+    if afford and afford < 1 then
+        Warn('Out of ' .. tostring(what) .. '. Nothing more to buy.')
+        return
+    end
     if afford and count > afford then
         if job.want ~= 'fill' then
-            Warn(string.format('Not enough %s for %d %s (can pay for %d).', what, count, job.name, afford))
-            return
+            Warn(string.format('Not enough %s for %d %s. Buying the %d you can pay for.', what, count, job.name, afford))
+        else
+            Say(string.format('Limited by %s: can pay for %d.', what, afford))
         end
-        Say(string.format('Limited by %s: can pay for %d.', what, afford))
         count = afford
     elseif not afford and job.saved and job.saved.currency ~= 'gil' then
         Say('Your ' .. job.saved.currency .. ' balance is unknown; buying until the server says stop.')
@@ -551,9 +569,14 @@ local function Event_Purchase(job, npc)
         if Cancelled(job) then return end
         if c > 1 then
             local me = windower.ffxi.get_mob_by_target('me')
-            while me and me.status ~= 0 and not Cancelled(job) do
+            local waited = 0
+            while me and me.status ~= 0 and not Cancelled(job) and waited < 6 do
                 Nap(0.5)
+                waited = waited + 0.5
                 me = windower.ffxi.get_mob_by_target('me')
+            end
+            if me and me.status ~= 0 and not Cancelled(job) then
+                Exit_Menu()      -- the menu never closed on its own
             end
             if not Wait_Event(job, npc) then
                 Warn('The NPC stopped answering. Stopping.')
@@ -578,21 +601,33 @@ local function Event_Purchase(job, npc)
     Say(string.format('Done. %s: %d -> %d.', job.name, before, after))
     Report_Spend(job, after - before)
 end
-local function Run_Job(job)
+-- One poke at the NPC and one purchase pass. Returns 'stop' when nothing more can be done
+-- (no NPC, wrong shop, no answer), nil otherwise.
+local function Run_Once(job)
     local me = windower.ffxi.get_mob_by_target('me')
     if me and me.status ~= 0 then
-        Warn('Not while engaged or busy.')
-        return
+        if me.status == 1 or me.status == 2 or me.status == 3 then   -- fighting or KO
+            Warn('Not while fighting or KO.')
+            return 'stop'
+        end
+        -- A menu or event left open (often after learning by hand) used to block every buy.
+        Say('Closing the open menu first ...')
+        Exit_Menu()
+        me = windower.ffxi.get_mob_by_target('me')
+        if me and me.status ~= 0 then
+            Warn('Still stuck in a menu or busy (status ' .. tostring(me.status) .. '). Close it and try again.')
+            return 'stop'
+        end
     end
     local npc, why = Pick_NPC(job)
     if not npc then
         Warn(why)
-        return
+        return 'stop'
     end
     job.start_gil = Gil()
     if job.saved and job.saved.currency ~= 'gil' then
         Refresh_Balances()
-        if Cancelled(job) then return end
+        if Cancelled(job) then return 'stop' end
         job.start_bal = balances[job.saved.currency]
     end
     job.slot, job.price, job.last_list, job.event_menu = nil, nil, nil, nil
@@ -606,20 +641,76 @@ local function Run_Job(job)
         Nap(0.2)
     end
     job.listening = false
-    if Cancelled(job) then return end
+    if Cancelled(job) then return 'stop' end
     if job.slot then
         Shop_Purchase(job, npc, job.slot, job.price)
     elseif job.event_menu then
         Event_Purchase(job, npc)
     elseif job.last_list then
         Warn(string.format('This is not the %s you were looking for.', job.name))
+        return 'stop'
     elseif job.route then
         Warn('The NPC did not answer. Move closer and try again.')
+        return 'stop'
     elseif job.saved then
-        Warn(npc.name .. ' did not open a normal shop. Teach Domo its menu once: //domo buy learn ' .. job.name .. ' <how many you buy by hand>')
+        Warn(npc.name .. ' did not open a normal shop. Teach Domo its menu once: target it, //domo learn on, and buy by hand.')
+        return 'stop'
     else
-        Warn(npc.name .. ' did not open a normal shop. Special NPCs: //domo buy learn ' .. job.name .. ' <units>')
+        Warn(npc.name .. ' did not open a normal shop. Teach Domo once: target it, //domo learn on, and buy by hand.')
+        return 'stop'
     end
+end
+-- Keeps buying until the goal is reached, or a pass brings nothing (out of currency or space,
+-- or the NPC stopped answering). A server that drops part of a burst just means another round.
+local MAX_ROUNDS = 6
+local function Run_Job(job)
+    local goal = (job.want ~= 'fill') and job.want or nil
+    local start = Have_Count(job.id)
+    local rounds = 0
+    for round = 1, MAX_ROUNDS do
+        rounds = round
+        local before = Have_Count(job.id)
+        if goal then
+            local remaining = goal - (before - start)
+            if remaining <= 0 then break end
+            job.want = remaining
+        elseif round > 1 and Capacity(job.id, job.stack) <= 0 then
+            break
+        end
+        local stopped = Run_Once(job)
+        if Cancelled(job) then return end
+        local gained = Settle_Count(job) - before
+        if stopped == 'stop' or gained <= 0 then break end
+        if goal and (Have_Count(job.id) - start) >= goal then break end
+        if not goal and Capacity(job.id, job.stack) <= 0 then break end
+        if round < MAX_ROUNDS then
+            if goal then
+                Say(string.format('Have %d of %d so far. Buying the rest ...', Have_Count(job.id) - start, goal))
+            else
+                Say('Room left. Buying more ...')
+            end
+        end
+    end
+    if Cancelled(job) then return end
+    local total = Have_Count(job.id) - start
+    if rounds > 1 or (goal and total < goal) then
+        if goal and total < goal then
+            Warn(string.format('Stopped at %d of %d %s (out of currency or space, or the NPC stopped answering).', total, goal, job.name))
+        else
+            Say(string.format('Finished: %d %s bought in %d rounds.', total, job.name, rounds))
+        end
+    end
+end
+local function Route_Saved(r)
+    if r and (r.currency or r.cost) then
+        local cost = tonumber(r.cost)
+        return {
+            currency = r.currency or 'gil',
+            cost = (cost and cost > 0) and cost or nil,
+            npcs = (r.npc and r.npc ~= '') and { r.npc } or nil,
+        }
+    end
+    return nil
 end
 function Buy_Start(name, want, nocap)
     if buy_job then
@@ -639,7 +730,7 @@ function Buy_Start(name, want, nocap)
     local job = {
         id = id, name = item.en, key = key, want = want, nocap = nocap and true or false,
         stack = Stack_Of(item),
-        saved = buy_data.items[key],
+        saved = buy_data.items[key] or Route_Saved(buy_routes[key]),
         route = buy_routes[key],
     }
     buy_job = job
@@ -649,6 +740,7 @@ function Buy_Start(name, want, nocap)
         local ok, err = Run_Protected(Run_Job, job)
         if not ok then Warn('Buy error: ' .. tostring(err)) end
         if buy_job == job then buy_job = nil end
+        Run_Protected(Exit_Menu)
     end, 0)
     return true
 end
@@ -718,6 +810,34 @@ function Buy_Save_Target_NPC()
     table.remove(saved_npcs)
     return false
 end
+-- UI hooks (the buttons in the Buy group call these)
+function Buy_Remember_Merchant()
+    return Buy_Save_Target_NPC()
+end
+function Buy_Load_Saved_Merchants()
+    if #saved_npcs == 0 then
+        Say('No remembered merchants yet. Target one and press Remember Merchant.')
+        return false
+    end
+    Say('Remembered merchants (' .. #saved_npcs .. '):')
+    for i, name in ipairs(saved_npcs) do
+        Say(string.format('  %d. %s', i, name))
+    end
+    local ok, name = Buy_Is_Target_Saved_NPC()
+    if name and ok then
+        Say('Target matches the list: ' .. name .. ' - ready for Buy.')
+    else
+        Say('Target a remembered merchant (or stand near one) and press Buy: Start.')
+    end
+    return true
+end
+-- One button: stop if running, else start/repeat.
+function Buy_Toggle()
+    if Buy_Is_Running() then
+        return Buy_Stop()
+    end
+    return Buy_Repeat_Last()
+end
 function Buy_Stop()
     if buy_job then
         buy_job = nil
@@ -743,7 +863,7 @@ function Buy_Repeat_Last()
     if buy_stack_amount >= 80 then
         want = 'fill'
     elseif buy_stack_amount >= 1 then
-        local item = Find_Item(buy_last.name)
+        local _, item = Find_Item(buy_last.name)     -- Find_Item returns id, item
         local stack = item and Stack_Of(item) or 1
         want = buy_stack_amount * stack
     end
@@ -755,10 +875,147 @@ function Buy_Last_Text()
     return buy_last.name, (buy_last.want == 'fill') and 'fill' or ('x' .. tostring(buy_last.want))
 end
 function Buy_Is_Learning() return buy_learn ~= nil end
+-- SIMPLE LEARN MODE:  //domo learn on
+-- Target the vendor, turn Learn on, and buy what you want by hand. Domo remembers the vendor,
+-- records the menu choices you make, and works out WHAT you bought and HOW MANY from what
+-- arrived in your inventory. It finishes by itself a few seconds after the last item lands.
+-- Then Buy: Start (or //domo buy start) repeats that purchase; the Amount slider sets how
+-- many stacks (80 = fill the inventory).
+local function Inventory_Counts()
+    local out = {}
+    local inv = windower.ffxi.get_items(0)
+    if inv then
+        for i = 1, (inv.max or 80) do
+            local it = inv[i]
+            if it and it.id and it.id > 0 and it.count and it.id ~= 65535 then
+                out[it.id] = (out[it.id] or 0) + it.count
+            end
+        end
+    end
+    return out
+end
+local KNOWN_CURRENCIES = { 'Cruor', 'Sparks of Eminence', 'Unity Accolades' }
+local function Copy_Balances()
+    local t = {}
+    for _, k in ipairs(KNOWN_CURRENCIES) do t[k] = balances[k] end
+    return t
+end
+-- What did the purchase cost, and in what? Compares the wallet before and after.
+local function Detect_Currency(l, units)
+    local gil_drop = (l.gil or 0) - Gil()
+    if gil_drop > 0 then
+        return 'gil', math.max(1, math.floor(gil_drop / units + 0.5))
+    end
+    local best, best_drop
+    for _, k in ipairs(KNOWN_CURRENCIES) do
+        local was, now = l.bal and l.bal[k], balances[k]
+        if was and now and was - now > 0 and (not best_drop or was - now > best_drop) then
+            best, best_drop = k, was - now
+        end
+    end
+    if best then
+        return best, math.max(1, math.floor(best_drop / units + 0.5))
+    end
+    return nil
+end
+local function Finalize_Learn(l)
+    buy_learn = nil
+    local item = l.cand_id and res.items[l.cand_id]
+    if not item then
+        Warn('Nothing arrived in your inventory, so nothing was learned. Target the NPC and try again: //domo learn on')
+        coroutine.schedule(function() Run_Protected(Exit_Menu) end, 0)
+        return
+    end
+    local key = Lower(item.en)
+    local units = l.cand_gain
+    local route = #l.steps > 0
+    local currency, cost
+    Run_Protected(Refresh_Balances)
+    currency, cost = Detect_Currency(l, units)
+    if route then
+        buy_routes[key] = { units = units, steps = l.steps, currency = currency or 'gil', cost = cost or 0, npc = l.npc }
+        Save_Routes()
+    end
+    buy_last = { name = item.en, want = units, nocap = false }
+    Save_Last()
+    Say(string.format('Learned: %s x%d from %s (%s%s). Buy: Start repeats it. The Amount slider sets stacks, 80 = fill.',
+        item.en, units, l.npc, route and (#l.steps .. ' menu steps') or 'normal shop',
+        currency and string.format(', %s %s each', Format_Number(cost), currency) or ''))
+    coroutine.schedule(function() Run_Protected(Exit_Menu) end, 0)
+end
+local function Learn_Poll(l)
+    Run_Protected(Refresh_Balances)          -- wallet snapshot for the cost / currency check
+    l.bal = Copy_Balances()
+    l.gil = Gil()
+    while buy_learn == l do
+        coroutine.sleep(1)
+        if buy_learn ~= l then return end
+        if os.clock() - l.started > 300 then
+            buy_learn = nil
+            Warn('Learn mode timed out after 5 minutes.')
+            return
+        end
+        local now = Inventory_Counts()
+        local best_id, best_gain
+        for id, n in pairs(now) do
+            local gain = n - (l.before[id] or 0)
+            if gain > 0 and (not best_gain or gain > best_gain) then
+                best_id, best_gain = id, gain
+            end
+        end
+        if best_id then
+            if best_id ~= l.cand_id or best_gain ~= l.cand_gain then
+                l.cand_id, l.cand_gain, l.cand_at = best_id, best_gain, os.clock()
+            elseif os.clock() - l.cand_at >= 3 then
+                Finalize_Learn(l)
+                return
+            end
+        end
+    end
+end
+function Buy_Learn_On()
+    if buy_learn then
+        Say('Already learning. Buy what you want by hand, or //domo learn off to cancel.')
+        return false
+    end
+    if buy_job then
+        Warn('Stop the running purchase first (//domo buy stop).')
+        return false
+    end
+    local npc = windower.ffxi.get_mob_by_target('t')
+    if not Is_Npc(npc) then
+        Warn('Target the vendor first, then turn Learn on.')
+        return false
+    end
+    Buy_Save_Target_NPC()
+    local l = { auto = true, npc = tostring(npc.name), steps = {}, before = Inventory_Counts(), started = os.clock(), gil = Gil() }
+    buy_learn = l
+    Say('Learning ' .. l.npc .. '. Buy what you want by hand; Domo notices what arrives and finishes by itself. (//domo learn off cancels)')
+    coroutine.schedule(function() Learn_Poll(l) end, 0)
+    return true
+end
+function Buy_Learn_Off()
+    local l = buy_learn
+    if not l then
+        Say('Not learning.')
+        return
+    end
+    if l.cand_id then
+        -- something already arrived: keep it. (Runs in its own coroutine: it waits on the wallet.)
+        coroutine.schedule(function() Finalize_Learn(l) end, 0)
+    else
+        buy_learn = nil
+        Say('Learn mode cancelled.')
+    end
+end
 function Buy_Learn_Done()
     local l = buy_learn
     if not l then
-        Say('Not learning. //domo buy learn <item> <units>')
+        Say('Not learning. Target a vendor and use //domo learn on.')
+        return
+    end
+    if l.auto then
+        Buy_Learn_Off()
         return
     end
     buy_learn = nil
@@ -777,7 +1034,8 @@ local function Usage()
     Say('  2. Set the Amount slider (1 = 1 stack; 80 = fill inventory).')
     Say('  3. Click Buy Repeat to buy from a saved NPC; click Stop to cancel.')
     Say('  Unrecognised NPCs need Learn Mode: //domo buy learn <item> <units>, buy once by hand, then click Learn Done.')
-    Say('  Commands: start | repeat | stop | list | learn <item> <units> | learn done | sniff')
+    Say('  Easy teaching: target the vendor, //domo learn on, buy by hand. Then //domo buy start repeats it.')
+    Say('  Commands: start | repeat | stop | list | learn on|off | sniff')
 end
 function Buy_Help() Usage() end
 local function List_Saved()
@@ -830,6 +1088,16 @@ function Buy_Command(raw_args)
     end
     if sub == 'learn' then
         local a3 = raw_args[3] and Lower(raw_args[3])
+        if a3 == 'on' or a3 == 'start' then
+            Buy_Learn_On()
+            return
+        elseif a3 == 'off' or a3 == 'cancel' then
+            Buy_Learn_Off()
+            return
+        elseif a3 == 'status' then
+            Say(buy_learn and 'Learn mode is ON.' or 'Learn mode is OFF.')
+            return
+        end
         if a3 == 'done' or a3 == 'stop' then
             Buy_Learn_Done()
             return

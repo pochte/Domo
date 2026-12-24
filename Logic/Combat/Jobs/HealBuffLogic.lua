@@ -416,6 +416,10 @@ function Debuff_Pending()
             names = type(debuff.name) == 'table' and debuff.name or {debuff.name}
             require_no_pet = debuff.require_no_pet
         end
+        -- optional on/off switch: when = function() return true/false end
+        if type(debuff) == 'table' and type(debuff.when) == 'function' and not debuff.when() then
+            names = nil
+        end
         -- A Blaze Luopan blocks a new Geo-Frailty in Buff_Tick, so don't report
         -- it as pending or combat/nuking yields to a cast that can't happen.
         local geo_blocked = current_job == 'GEO'
@@ -452,9 +456,8 @@ function Debuff_Pending()
 end
 -- buff logic
 function Buff_Tick()
-    if BRD_May_Sing and not BRD_May_Sing() then
-        return
-    end
+    -- A bard that is fighting skips buff songs but may still put debuff songs on the enemy.
+    local brd_hold = BRD_May_Sing and not BRD_May_Sing()
     if not settings.buffs_active or not active_profile then return end
     if pending_cast and os.clock() - pending_cast.sent_at > 10 then
         pending_cast = nil
@@ -494,6 +497,10 @@ function Buff_Tick()
                     require_no_pet = debuff.require_no_pet
                     use_ability_before = debuff.use_ability_before
                     use_ability_after = debuff.use_ability_after
+                end
+                -- optional on/off switch: when = function() return true/false end
+                if type(debuff) == 'table' and type(debuff.when) == 'function' and not debuff.when() then
+                    names = nil
                 end
                 if names and names[1] then
                     local spell_key = tostring(mob_id)
@@ -585,6 +592,7 @@ function Buff_Tick()
             end
         end
     end
+    if brd_hold then return end
     -- DISPEL
     if active_profile.dispel then
         local dispel_cfg = active_profile.dispel
@@ -661,19 +669,26 @@ function Buff_Tick()
     -- Entrust still blocks self-buffs (same as before).
     if not Has_Buff_Named('Entrust') then
         local due = {}
-        for _, buff in ipairs(active_profile.self_buffs or {}) do
-            local names
-            if type(buff.name) == 'table' then
-                names = buff.name
-            elseif buff.fallback then
-                names = { buff.name, buff.fallback }
-            else
-                names = { buff.name }
+        for _, buff in ipairs(Job_Self_Buffs and Job_Self_Buffs() or active_profile.self_buffs or {}) do
+            -- In-game (Job tab) choices beat the profile: RDM Enspell, WHM Bar spell ...
+            local bname = buff.name
+            if type(bname) ~= 'table' and Job_Override_Name then
+                bname = Job_Override_Name(bname, current_job)
             end
-            local key = names[1]
+            local names
+            if bname == nil then
+                names = nil          -- the Job tab says "None" for this one
+            elseif type(bname) == 'table' then
+                names = bname
+            elseif buff.fallback then
+                names = { bname, buff.fallback }
+            else
+                names = { bname }
+            end
+            local key = names and names[1]
             local interval = (buff.interval or 20) * 60
-            local last = self_buff_last_cast[key]
-            local buff_ok = true
+            local last = key and self_buff_last_cast[key]
+            local buff_ok = names ~= nil
             if buff.require_buff and not buffactive[buff.require_buff] then
                 buff_ok = false
             end
@@ -870,6 +885,8 @@ function Buff_Tick()
             end
         end
     end
+    -- BARD SONG ROTATION (brd_logic.lua): once per song family, highest tier first
+    if BRD_Song_Tick and BRD_Song_Tick() then return end
     -- PARTY BUFFS
     if active_profile.party_buffs then
         local me_zone = windower.ffxi.get_info().zone

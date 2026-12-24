@@ -241,12 +241,24 @@ UI_SEC_UTILITY_CLEANUP = {
                 }
             },
             {
-                label = 'Learn Done',
+                label = 'Learn: OFF',
                 cleanup_grp = 'buy',
-                visible = function() return Buy_Is_Learning and Buy_Is_Learning() end,
-                tip = 'Finish //domo buy learn <item> <units> after you bought by hand.',
+                tip = 'Teach Buy a vendor: target the NPC, turn Learn ON, then buy what you want by hand. Domo saves the NPC and what you bought, then finishes by itself. After that Buy: Start repeats it. Same as //domo learn on / off.',
                 run = function()
-                    if Buy_Learn_Done then Buy_Learn_Done() end
+                    if Buy_Is_Learning and Buy_Is_Learning() then
+                        if Buy_Learn_Off then Buy_Learn_Off() end
+                    elseif Buy_Learn_On then
+                        Buy_Learn_On()
+                    end
+                end,
+                active = function()
+                    return Buy_Is_Learning and Buy_Is_Learning()
+                end,
+                dynamic_label = function()
+                    if Buy_Is_Learning and Buy_Is_Learning() then
+                        return 'Learn: ON'
+                    end
+                    return 'Learn: OFF'
                 end
             },
         },

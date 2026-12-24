@@ -20,6 +20,8 @@
 --      character stops, the leader changes, or the leader leaves the party.
 --   3. A leader who is not in your party, or is out of sight, has not started.
 --
+-- Only botting is held back: utility features (chests, cleanup, buy, warp, pharmacy,
+-- sneak/invisible, trust summons, crafting...) always work, see UTILITY_SOURCES below.
 -- Every follower tick checks Follower_Idle(): the targeting, movement,
 -- combat, buff, cure, rest, trust, party, burst and skillchain loops. As a
 -- second line of defence, action commands and movement are also refused at
@@ -113,6 +115,12 @@ function Follower_Idle()
     if bypass_depth > 0 then
         return false
     end
+    -- A stopped Domo is not following anybody. Without this, a leader name left in
+    -- settings.assist kept the gate shut forever and the command net below silently
+    -- dropped every /ma, /ja, /item and /target (Pharmacy, chests, trusts, trades...).
+    if not Start_Engine then
+        return false
+    end
     if not Follower_Leader_Name() then
         return false
     end
@@ -123,6 +131,10 @@ function Follower_Idle()
     cache_value = not Leader_Started()
     cache_until = now + 0.2
     return cache_value
+end
+-- Forget the cached answer (used by //domo reset).
+function Follower_Gate_Refresh()
+    cache_until = 0
 end
 -- Lets one explicit job (Go Home) use items while a follower is idle.
 function Follower_Gate_Bypass(on)
@@ -143,7 +155,8 @@ function Follower_Gate_Report()
     local how = leader_state and ('announced ' .. leader_state)
         or (observed_latch and 'seen engaged (no announcement heard)' or 'no announcement, not seen engaged')
     windower.add_to_chat(2, '[Domo] Leader ' .. name .. ': ' .. how .. '. This character is '
-        .. (Follower_Idle() and 'idle.' or 'free to act.'))
+        .. (Follower_Idle() and 'idle.' or 'free to act.')
+        .. (Start_Engine and '' or ' (Domo is stopped, so nothing is held back.)'))
 end
 -- CHAT PROTOCOL
 local function In_Party()
@@ -257,13 +270,64 @@ local function Blocks_Command(command)
     local verb = text:match('^/(%a+)')
     return verb ~= nil and BLOCKED_VERBS[verb] == true
 end
+local last_block_note = 0
+local function Note_Blocked(command)
+    if Debug and Debug.enabled then
+        Debug.Tag('GATE', 'held back: ' .. tostring(command))
+    end
+    local now = os.clock()
+    if now - last_block_note < 15 then
+        return
+    end
+    last_block_note = now
+    windower.add_to_chat(2, "[Domo] Held back '" .. tostring(command) .. "': waiting for "
+        .. tostring(Follower_Leader_Name() or '?') .. " to start. (//domo leaderstate, or //domo reset)")
+end
+-- Only the BOTTING side (targeting, combat, following) is held back for an idle follower.
+-- Utility features (chests, cleanup, buy, warp, pharmacy, sneak/invisible, trust summons,
+-- crafting, gathering...) work whether or not Domo is running or waiting on a leader. The net
+-- cannot tell who is calling, so it looks at the files on the call stack: a command that
+-- comes out of one of these utility files is let through.
+local UTILITY_SOURCES = {
+    'logic/misc/',                       -- cleanup, buy, trash, sell, mount, crafting
+    'logic/zonelogic/abyssea/abysseachest',
+    'logic/zonelogic/escha/',
+    'logic/zonelogic/mountlogic',
+    'logic/combat/jobs/pharmacylogic',
+    'logic/combat/jobs/sneakinvislogic',
+    'logic/combat/jobs/gatherlogic',
+    'logic/combat/jobs/voidwalkerlogic',
+    'logic/combat/party/warplogic',
+    'logic/combat/party/npcsummon',      -- (trust summons: the queue runs while Domo is stopped;
+                                         --  auto-resummon is bot logic and stays gated)
+    'logic/sniffer',
+}
+local function Called_From_Utility()
+    if not (debug and debug.getinfo) then
+        return false
+    end
+    for level = 3, 16 do
+        local info = debug.getinfo(level, 'S')
+        if not info then
+            break
+        end
+        local src = string.lower(tostring(info.source or '')):gsub('\\', '/')
+        for _, pattern in ipairs(UTILITY_SOURCES) do
+            if src:find(pattern, 1, true) then
+                return true
+            end
+        end
+    end
+    return false
+end
 local function Install_Action_Net()
     if Follower_Gate_Net_Installed then
         return
     end
     local raw_send = windower.send_command
     windower.send_command = function(command, ...)
-        if Blocks_Command(tostring(command or '')) and Follower_Idle() then
+        if Blocks_Command(tostring(command or '')) and Follower_Idle() and not Called_From_Utility() then
+            Note_Blocked(command)
             return
         end
         return raw_send(command, ...)
@@ -271,7 +335,8 @@ local function Install_Action_Net()
     if windower.chat and windower.chat.input then
         local raw_input = windower.chat.input
         windower.chat.input = function(command, ...)
-            if Blocks_Command(tostring(command or '')) and Follower_Idle() then
+            if Blocks_Command(tostring(command or '')) and Follower_Idle() and not Called_From_Utility() then
+                Note_Blocked(command)
                 return
             end
             return raw_input(command, ...)

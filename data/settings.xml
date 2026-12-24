@@ -8,15 +8,15 @@
         <autotarget>false</autotarget>
         <bcnm_trade>true</bcnm_trade>
         <buffs_active>true</buffs_active>
-        <chest_blue>false</chest_blue>
-        <chest_blue_ignore>true</chest_blue_ignore>
-        <chest_gold>false</chest_gold>
-        <chest_gold_giant>false</chest_gold_giant>
+        <chest_blue>true</chest_blue>
+        <chest_blue_ignore>false</chest_blue_ignore>
+        <chest_gold>true</chest_gold>
+        <chest_gold_giant>true</chest_gold_giant>
         <chest_gold_giant_ignore>false</chest_gold_giant_ignore>
-        <chest_gold_ignore>true</chest_gold_ignore>
-        <chest_red>false</chest_red>
-        <chest_red_ignore>true</chest_red_ignore>
-        <cleanup_enabled>true</cleanup_enabled>
+        <chest_gold_ignore>false</chest_gold_ignore>
+        <chest_red>true</chest_red>
+        <chest_red_ignore>false</chest_red_ignore>
+        <cleanup_enabled>false</cleanup_enabled>
         <cure_active>true</cure_active>
         <danger_zones>true</danger_zones>
         <default_role />
@@ -29,8 +29,8 @@
         <gather_harvesting>false</gather_harvesting>
         <gather_logging>false</gather_logging>
         <gather_mining>false</gather_mining>
+        <healer_mode>true</healer_mode>
         <job_blm_element>Auto</job_blm_element>
-        <job_brd_song_slots>5</job_brd_song_slots>
         <job_brd_songs>Honor March,Knight&apos;s Minne V,Valor Minuet V,Mage&apos;s Ballad III</job_brd_songs>
         <job_cor_light_shot>true</job_cor_light_shot>
         <job_cor_roll1>Fighter&apos;s</job_cor_roll1>
@@ -43,6 +43,7 @@
         <job_pup_frame>Valoredge</job_pup_frame>
         <job_pup_head>Valoredge</job_pup_head>
         <job_pup_maneuver>Melee</job_pup_maneuver>
+        <job_ranged_ws_mode>Melee</job_ranged_ws_mode>
         <job_rdm_element>Fire</job_rdm_element>
         <job_rdm_enspell>Enthunder</job_rdm_enspell>
         <job_run_rune>Ignis</job_run_rune>
@@ -81,14 +82,6 @@
         <auto_trash_enabled>false</auto_trash_enabled>
         <autotarget>true</autotarget>
         <bcnm_trade>false</bcnm_trade>
-        <chest_blue>true</chest_blue>
-        <chest_blue_ignore>false</chest_blue_ignore>
-        <chest_gold>true</chest_gold>
-        <chest_gold_giant>true</chest_gold_giant>
-        <chest_gold_ignore>false</chest_gold_ignore>
-        <chest_red>true</chest_red>
-        <chest_red_ignore>false</chest_red_ignore>
-        <cleanup_enabled>false</cleanup_enabled>
         <cure_active>false</cure_active>
         <danger_zones>false</danger_zones>
         <default_role>leader</default_role>
@@ -104,6 +97,7 @@
         <job_geo_entrust>Indi-Haste</job_geo_entrust>
         <job_impact_enabled>false</job_impact_enabled>
         <job_nin_element>Aero</job_nin_element>
+        <job_nin_utsusemi>false</job_nin_utsusemi>
         <job_rdm_element>Auto</job_rdm_element>
         <job_rdm_enspell>Enaero</job_rdm_enspell>
         <job_run_rune>Auto</job_run_rune>
@@ -124,14 +118,8 @@
         <trust_lowmp>false</trust_lowmp>
     </baelfire>
     <ullona>
-        <assist>Antiochus</assist>
+        <assist>Nefrpitou</assist>
         <auto_trash_enabled>false</auto_trash_enabled>
-        <chest_blue>true</chest_blue>
-        <chest_blue_ignore>false</chest_blue_ignore>
-        <chest_gold_giant>true</chest_gold_giant>
-        <chest_gold_ignore>false</chest_gold_ignore>
-        <chest_red_ignore>false</chest_red_ignore>
-        <danger_zones>false</danger_zones>
         <default_role>follower</default_role>
         <drop_crystals_enabled>false</drop_crystals_enabled>
         <escha_chests>false</escha_chests>
@@ -141,12 +129,12 @@
         <job_cor_roll1>Chaos</job_cor_roll1>
         <job_cor_roll2>Fighter&apos;s</job_cor_roll2>
         <job_geo_entrust>Indi-Haste</job_geo_entrust>
-        <job_impact_enabled>false</job_impact_enabled>
         <job_nin_element>Aero</job_nin_element>
+        <job_nin_utsusemi>false</job_nin_utsusemi>
         <job_rdm_element>Auto</job_rdm_element>
         <job_rdm_enspell>Enaero</job_rdm_enspell>
         <job_run_rune>Auto</job_run_rune>
-        <job_smn_avatar>Cait Sith</job_smn_avatar>
+        <job_smn_mode>Normal</job_smn_mode>
         <job_thf_th_mode>false</job_thf_th_mode>
         <job_whm_barspell>Baraera</job_whm_barspell>
         <job_whm_barspell_status>Barblindra</job_whm_barspell_status>

@@ -73,6 +73,24 @@ function Job_Override_Name(name, job)
     end
     return name
 end
+-- The self-buff list every buff loop should walk: the profile's entries plus Job-tab choices the
+-- profile has no entry for (WHM bar-status spell). Combine with Job_Override_Name per entry.
+function Job_Self_Buffs()
+    local base = (active_profile and active_profile.self_buffs) or {}
+    local out = {}
+    for _, b in ipairs(base) do out[#out + 1] = b end
+    if current_job == 'WHM' and Job_WHM_Barspell_Status then
+        local st = Job_WHM_Barspell_Status()
+        if st and st ~= 'None' then
+            local have = false
+            for _, b in ipairs(base) do
+                if b.name == st then have = true end
+            end
+            if not have then out[#out + 1] = { name = st, interval = 4.5 } end
+        end
+    end
+    return out
+end
 function JobSettings_Enspells() return ENSPELLS end
 function JobSettings_Barspells() return BARSPELLS_ELEMENT end
 function JobSettings_Barspells_Status() return BARSPELLS_STATUS end
@@ -232,6 +250,16 @@ function Job_COR_Roll2()
     local v = S() and S().job_cor_roll2
     return (v and v ~= '') and v or 'Chaos'
 end
+-- The Phantom Rolls picked in the Job tab, as full ability names. COR_Roll_Tick (keeps them up)
+-- and Get_Needed_Buffs (what the engage check waits for) both call this; it used to be missing,
+-- so both silently fell back to the profile's fixed Fighter's / Chaos Roll.
+function Job_COR_Roll_Buff_Names()
+    local out = {}
+    local r1, r2 = Job_COR_Roll1(), Job_COR_Roll2()
+    if r1 and r1 ~= '' then out[#out + 1] = r1 .. ' Roll' end
+    if r2 and r2 ~= '' and r2 ~= r1 then out[#out + 1] = r2 .. ' Roll' end
+    return out
+end
 function Job_COR_Light_Shot()
     if S() and S().job_cor_light_shot == false then return false end
     return true
@@ -269,10 +297,22 @@ function Job_BRD_Honor_March()
     if S() and S().job_brd_honor_march == false then return false end
     return true  -- default on if they have it; profile may still lack instrument
 end
+-- Debuff songs. Requiem (damage over time) is on by default; turn it off for mobs that it
+-- hurts you against. Lullaby (sleep) is situational, so it is off by default.
+function Job_BRD_Requiem()
+    if S() and S().job_brd_requiem == false then return false end
+    return true
+end
+function Job_BRD_Lullaby()
+    return S() and S().job_brd_lullaby and true or false
+end
 function Job_BRD_Aria()
     return S() and S().job_brd_aria and true or false
 end
 -- Built song list for combat: guided set + toggles.
+-- Order follows the modern Bard guide (BG-Wiki, Funkworkz): two Marches are the best pair, then
+-- Minuet V and a second Minuet for the melee. Madrigal is safe to skip nowadays (accuracy is
+-- easy to cap), so it is only a late filler. Ballad is the last filler, for mage support.
 function Job_BRD_Songs()
     local slots = Job_BRD_Song_Slots()
     local songs = {}
@@ -284,21 +324,19 @@ function Job_BRD_Songs()
         songs[#songs + 1] = name
     end
     if Job_BRD_Honor_March() then
-        push('Honor March')
-    else
-        push('Victory March')
+        push('Honor March')       -- needs the Marsyas, see the Honor March toggle
     end
+    push('Victory March')
     push('Valor Minuet V')
-    push('Blade Madrigal')
     if Job_BRD_Aria() then
         push('Aria of Passion')
     end
+    push('Valor Minuet IV')
     if slots >= 5 then
         push("Sentinel's Scherzo")
     end
-    -- Fill remaining with ballad for mage support
+    push('Blade Madrigal')
     push("Mage's Ballad III")
-    push("Mage's Ballad II")
     return songs
 end
 function Job_BRD_Toggle_Song(name)

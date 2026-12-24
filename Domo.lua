@@ -56,6 +56,14 @@ function Load_Profile_Logic(profile)
 if not profile then
 return
 end
+-- NIN / MNK / GEO helpers work for main OR sub job, so every job loads them.
+-- (They had been pasted into the BRD block, so they only loaded when playing BRD.)
+if not loaded_job_logic.COMMON then
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/nin_logic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/mnk_logic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/geo_logic.lua')
+loaded_job_logic.COMMON = true
+end
 -- DNC logic
 if profile == 'DNC' and not loaded_job_logic.DNC then
 dofile(windower.addon_path .. 'Logic/Combat/Jobs/dnc_logic.lua')
@@ -73,9 +81,6 @@ loaded_job_logic.THF = true
 end
 if profile == 'BRD' and not loaded_job_logic.BRD then
 dofile(windower.addon_path .. 'Logic/Combat/Jobs/brd_logic.lua')
-dofile(windower.addon_path .. 'Logic/Combat/Jobs/nin_logic.lua')
-dofile(windower.addon_path .. 'Logic/Combat/Jobs/mnk_logic.lua')
-dofile(windower.addon_path .. 'Logic/Combat/Jobs/geo_logic.lua')
 loaded_job_logic.BRD = true
 end
 -- SMN avatar / pet rotation
@@ -181,7 +186,7 @@ JOB_PROFILES = {}
 local profile_list = {
     'WHM', 'RDM', 'BLM', 'SCH', 'GEO', 'SMN', 'BLU',
     'WAR', 'MNK', 'THF', 'DNC', 'NIN', 'SAM', 'DRG',
-    'PLD', 'RUN',
+    'PLD', 'DRK', 'RUN',
     'BRD', 'COR', 'RNG',
     'BST', 'PUP',
     'DEFAULT',
@@ -289,6 +294,11 @@ function Apply_Job_Mode_Default(job)
         return
     end
     if settings.role_set_by_user then
+        return
+    end
+    -- The job default is a ONE-TIME starting point for a character that has never had a mode.
+    -- After that only the Modes buttons change it (job changes, Start and Stop never do).
+    if settings.default_role and settings.default_role ~= '' then
         return
     end
     local mage = MAGE_MODE_JOBS and MAGE_MODE_JOBS[job]
@@ -414,9 +424,10 @@ dofile(windower.addon_path .. 'Logic/Misc/Cleanup/CleanupLogic.lua')
 if windower.file_exists(windower.addon_path .. 'Logic/ZoneLogic/Abyssea/abysseaChest.lua') then
     dofile(windower.addon_path .. 'Logic/ZoneLogic/Abyssea/abysseaChest.lua')
 end
--- //domo buy <count> <item>: buys from the NPC shop you open. Own file, loaded safely.
-pcall(dofile, windower.addon_path .. 'Logic/Misc/BuyLogic.lua')
+-- //domo buy is part of Logic/Misc/Cleanup/CU_buy.lua (loaded by CleanupLogic.lua).
 dofile(windower.addon_path .. 'Logic/Combat/Jobs/PharmacyLogic.lua')
+pcall(dofile, windower.addon_path .. 'Logic/ZoneLogic/Sortie/SortieWarp.lua')
+pcall(dofile, windower.addon_path .. 'Logic/Combat/Jobs/HealerLogic.lua')
 dofile(windower.addon_path .. 'Logic/Combat/Jobs/SneakInvisLogic.lua')
 dofile(windower.addon_path .. 'Logic/Combat/Jobs/GatherLogic.lua')
 -- Voidwalker mode (adapted from the VoidWalker addon). Own file, loaded safely.
@@ -642,9 +653,9 @@ function Domo_Do_Start(opts)
             settings.semi_auto = false
             settings.autotarget = true
         elseif settings.assist == '' and not settings.semi_auto and not settings.autotarget then
-            settings.autotarget = true
-            settings.force_leader = true
-            windower.add_to_chat(207, '[Domo] No mode selected -- defaulting to leader.')
+            -- Start never changes your mode (only the Modes buttons do). A mage that is waiting
+            -- for a leader used to get flipped to Leader here.
+            windower.add_to_chat(207, '[Domo] Waiting for a leader. Pick Leader or Follower in the Modes section if you want to change that.')
         end
         Update_Job_Profile()
         if Start_Rest_Monitor then
@@ -762,6 +773,23 @@ return
 end
 if UI_Command and UI_Command(command, args) then
 return
+end
+if command == 'chest' or command == 'chests' then
+    local sub = args[2] or 'status'
+    if sub == 'toggle' then
+        if Cleanup_Toggle_Enabled then Cleanup_Toggle_Enabled() end
+    elseif sub == 'open' then
+        if Cleanup_Open_Target_Chest then Cleanup_Open_Target_Chest(true) end
+    else
+        local p = windower and windower.ffxi and windower.ffxi.get_player()
+        windower.add_to_chat(2, string.format('[Domo] Chests: enabled=%s tick=%s status=%s busy=%s cast=%s',
+            tostring(cleanup_enabled),
+            tostring(CU and CU.chest_tick ~= nil),
+            tostring(p and p.status or 'nil'),
+            tostring(isBusy or 0),
+            tostring(isCasting or false)))
+    end
+    return
 end
 if command == 'mount' then
     if Mount_Command then Mount_Command(args) end
@@ -885,12 +913,23 @@ if command == 'vw' or command == 'voidwalker' then
     end
     return
 end
+-- //domo learn on | off | done   (teach Buy a vendor by buying once by hand)
+if command == 'learn' then
+    if Buy_Command then
+        local forwarded = { 'buy', 'learn' }
+        for i = 2, #raw_args do forwarded[#forwarded + 1] = raw_args[i] end
+        Buy_Command(forwarded)
+    else
+        windower.add_to_chat(167, '[Domo] Buy is not loaded (Logic/Misc/Cleanup/CU_buy.lua).')
+    end
+    return
+end
 -- //domo buy <count> <item name>
 if command == 'buy' then
     if Buy_Command then
         Buy_Command(raw_args)
     else
-        windower.add_to_chat(167, '[Domo] Buy is not loaded (Logic/Misc/BuyLogic.lua).')
+        windower.add_to_chat(167, '[Domo] Buy is not loaded (Logic/Misc/Cleanup/CU_buy.lua).')
     end
     return
 end
@@ -1108,6 +1147,10 @@ if command == 'gather' then
     windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming|fishing [on|off]')
     return
 end
+if command == 'bolters' or command == 'bolter' then
+    if Domo_Do_Bolters then Domo_Do_Bolters() else windower.add_to_chat(167, '[Domo] COR logic is not loaded for this job yet.') end
+    return
+end
 if command == 'pharmacy' or command == 'pharm' then
     if not Pharmacy_Toggle and not Pharmacy_Set then
         windower.add_to_chat(167, '[Domo] Pharmacy not loaded (Logic/Combat/Jobs/PharmacyLogic.lua missing?)')
@@ -1260,12 +1303,10 @@ if command == 'debug' then
 local state = args[2]
 if state == 'on' then
 Debug.Set_Enabled(true)
-windower.add_to_chat(207, '[Domo] Debug: ON')
 elseif state == 'off' then
 Debug.Set_Enabled(false)
-windower.add_to_chat(207, '[Domo] Debug: OFF')
 else
-windower.add_to_chat(207, '[Domo] Debug is ' .. (Debug.enabled and 'ON' or 'OFF'))
+windower.add_to_chat(207, '[Domo] Debug is ' .. Debug.Status() .. '. Use //domo debug on | off.')
 end
 return
 end
@@ -1603,7 +1644,7 @@ end
 function Buffs_Due_Now()
 if not settings.buffs_active or not active_profile then return false end
 local now = os.clock()
-for _, buff in ipairs(active_profile.self_buffs or {}) do
+for _, buff in ipairs(Job_Self_Buffs and Job_Self_Buffs() or active_profile.self_buffs or {}) do
 local name = buff.name
 if Job_Override_Name then name = Job_Override_Name(buff.name, current_job) end
 if name then
@@ -1690,7 +1731,7 @@ return
 end
 end
 -- 3. SELF BUFFS
-for _, buff in ipairs(active_profile.self_buffs or {}) do
+for _, buff in ipairs(Job_Self_Buffs and Job_Self_Buffs() or active_profile.self_buffs or {}) do
 -- Settings beat the profile: e.g. the RDM Enspell wheel replaces the profile's Enfire II.
 local buff_name = buff.name
 if Job_Override_Name then buff_name = Job_Override_Name(buff.name, current_job) end
@@ -2194,6 +2235,7 @@ if not Domo_Utility_Ticks_Started then
             if Nin_Tick_Utsusemi then pcall(Nin_Tick_Utsusemi) end
             if Mnk_Tick then pcall(Mnk_Tick) end
             if Pharmacy_Tick then pcall(Pharmacy_Tick) end
+            if Healer_Tick then pcall(Healer_Tick) end
             if Gather_Tick then pcall(Gather_Tick) end
             coroutine.sleep(1.2)
         end

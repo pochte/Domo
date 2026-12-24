@@ -509,6 +509,17 @@ end
 --   90% or lower     normal
 -- Leader and Semi-Auto modes are never limited. A mob that regenerates back
 -- above 99% mid-fight does not stop a fight the follower already joined.
+-- Follower_Gate_Applies called Is_Enemy_Target, which was never defined anywhere,
+-- so any follower nuke raised 'attempt to call global Is_Enemy_Target (a nil value)'.
+if not Is_Enemy_Target then
+	function Is_Enemy_Target(target)
+		return target ~= nil
+			and target.id ~= nil
+			and target.spawn_type == 16
+			and type(target.hpp) == 'number'
+			and target.hpp > 0
+	end
+end
 local follower_opened_id = nil
 local function Follower_Gate_Applies(target)
 	if (settings.assist or '') == '' then

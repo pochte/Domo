@@ -96,3 +96,85 @@ function BRD_May_Sing()
     end
     return true
 end
+
+-- SONG ROTATION ---------------------------------------------------------------------------
+-- Casts the songs Job_BRD_Songs() picked (slots + Honor March / Aria toggles) on <me>; a
+-- party song covers everyone in range, so each song family is cast once, not once per
+-- member. Each family tries its highest tier first and falls back down the list when a tier
+-- is unknown, out of MP or on recast. A song is recast when its buff is missing, or after
+-- SONG_REFRESH seconds. A song cannot overwrite itself while more than its base 2 minutes
+-- remain, so refreshing late avoids "no effect" casts and refreshing at all keeps 4-minute
+-- songs from lapsing.
+local SONG_REFRESH = 200
+local song_last_cast = {}
+-- Each series lists a song's tiers, highest first. A planned song starts at the tier it asks for
+-- and falls down its own series if that tier is unknown, out of MP or on recast.
+local SONG_SERIES = {
+    { 'Honor March' },
+    { 'Victory March', 'Advancing March' },
+    { 'Valor Minuet V', 'Valor Minuet IV', 'Valor Minuet III', 'Valor Minuet II', 'Valor Minuet' },
+    { 'Blade Madrigal', 'Sword Madrigal' },
+    { "Archer's Prelude", "Hunter's Prelude" },
+    { "Mage's Ballad III", "Mage's Ballad II", "Mage's Ballad" },
+    { "Army's Paeon VI", "Army's Paeon V", "Army's Paeon IV", "Army's Paeon III", "Army's Paeon II", "Army's Paeon" },
+    { "Knight's Minne V", "Knight's Minne IV", "Knight's Minne III", "Knight's Minne II", "Knight's Minne" },
+    { "Sentinel's Scherzo" },
+    { 'Aria of Passion' },
+    { "Goddess's Hymnus" },
+}
+local SONG_LOOKUP = {}      -- song name -> { series index, tier index }
+for si, series in ipairs(SONG_SERIES) do
+    for ti, name in ipairs(series) do
+        SONG_LOOKUP[name] = { si, ti }
+    end
+end
+-- One plan entry per planned song (Minuet V and Minuet IV are two entries, so both get sung).
+function BRD_Song_Plan()
+    local plan, seen = {}, {}
+    for _, name in ipairs(Selected_Songs()) do
+        if not seen[name] then
+            seen[name] = true
+            local at = SONG_LOOKUP[name]
+            local tiers = {}
+            if at then
+                for ti = at[2], #SONG_SERIES[at[1]] do
+                    tiers[#tiers + 1] = SONG_SERIES[at[1]][ti]
+                end
+            else
+                tiers[1] = name
+            end
+            plan[#plan + 1] = { key = name, first = name, tiers = tiers }
+        end
+    end
+    return plan
+end
+-- Returns true when it sent a cast (so Buff_Tick stops for this tick).
+function BRD_Song_Tick()
+    local p = windower.ffxi.get_player()
+    if not p or p.main_job ~= 'BRD' or p.status == 1 then
+        return false
+    end
+    if (isBusy or 0) > 0 or isCasting or pending_cast then
+        return false
+    end
+    local now = os.clock()
+    for _, entry in ipairs(BRD_Song_Plan()) do
+        local last = song_last_cast[entry.key]
+        local due = (not Has_Song_Buff(entry.first)) or (not last) or (now - last >= SONG_REFRESH)
+        if due then
+            for _, name in ipairs(entry.tiers) do
+                local spell = res.spells:with('name', name)
+                if spell and Cast_Spell_On(name, '<me>') then
+                    pending_cast = {
+                        store = song_last_cast,
+                        key = entry.key,
+                        spell_id = spell.id,
+                        sent_at = now,
+                    }
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end

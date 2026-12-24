@@ -81,7 +81,7 @@ UI_SEC_SETTINGS = {
                   return (BatchCSilenceSlider and BatchCSilenceSlider.silence_mode) and 'Silence Mode: ON' or 'Silence Mode: OFF'
               end },
             { label = 'Debug Log', On_Off('debug', function() return Debug and Debug.enabled end),
-              tip = 'Turn debug logging on or off.' },
+              tip = 'Start/stop a debug session (30 min max). Stopping saves debug/sessions/debug_<date>_<time>_domo-<version>.zip - send that file.' },
             { label = 'Mute Game', tip = 'Mutes FFXI sound via Windower Sound off, remembering your previous setting.',
               mute_toggle = true },
             { label = 'Mirror Clicks: OFF',
@@ -162,18 +162,24 @@ UI_SEC_SETTINGS = {
             end
             -- 1. Sortie [+] (kept intact)
             add_all((UI_H and UI_H.Zone_Group or Zone_Group)('sw_sortie', 'Sortie', {
-                { label = 'Basement Blitzer', tip = 'Superwarp Sortie: Basement Blitzer.',
-                  run = function() windower.send_command('sw so blitzer') end },
-                { label = 'Sortie Entrance', tip = 'Superwarp Sortie: Entrance.',
-                  run = function() windower.send_command('sw so entrance') end },
-                { label = 'Sortie A', tip = 'Superwarp Sortie: Sector A.',
-                  run = function() windower.send_command('sw so a') end },
-                { label = 'Sortie B', tip = 'Superwarp Sortie: Sector B.',
-                  run = function() windower.send_command('sw so b') end },
-                { label = 'Sortie C', tip = 'Superwarp Sortie: Sector C.',
-                  run = function() windower.send_command('sw so c') end },
-                { label = 'Sortie D', tip = 'Superwarp Sortie: Sector D.',
-                  run = function() windower.send_command('sw so d') end },
+                { label = 'Basement Blitzer',
+                  tip = 'Warp through the Bitzer or Gadget you are standing next to (sw so port). Works at basement Bitzers and boss-room Gadgets.',
+                  run = function()
+                      if Sortie_Warp then Sortie_Warp('port') else windower.send_command('sw so port') end
+                  end },
+                { label = 'Sortie Entrance',
+                  tip = 'Smart: at a Device it warps to the entrance Device (sw so 0); at a Bitzer or Gadget it ports instead.',
+                  run = function()
+                      if Sortie_Warp then Sortie_Warp('smart') else windower.send_command('sw so 0') end
+                  end },
+                { label = 'Sortie A', tip = 'Superwarp Sortie: Sector A (stand at a Device).',
+                  run = function() if Sortie_Warp then Sortie_Warp('a') else windower.send_command('sw so a') end end },
+                { label = 'Sortie B', tip = 'Superwarp Sortie: Sector B (stand at a Device).',
+                  run = function() if Sortie_Warp then Sortie_Warp('b') else windower.send_command('sw so b') end end },
+                { label = 'Sortie C', tip = 'Superwarp Sortie: Sector C (stand at a Device).',
+                  run = function() if Sortie_Warp then Sortie_Warp('c') else windower.send_command('sw so c') end end },
+                { label = 'Sortie D', tip = 'Superwarp Sortie: Sector D (stand at a Device).',
+                  run = function() if Sortie_Warp then Sortie_Warp('d') else windower.send_command('sw so d') end end },
             }))
             -- 2. Common Visit [+]
             add_all((UI_H and UI_H.Zone_Group or Zone_Group)('sw_common', 'Common Visit', {
@@ -182,11 +188,11 @@ UI_SEC_SETTINGS = {
                 { label = 'Selbina', tip = 'Superwarp Home Point: Selbina #1.',
                   run = function() windower.send_command('sw hp Selbina 1') end },
                 { label = "N. San d'Oria E", tip = "Superwarp Home Point: Northern San d'Oria Entrance.",
-                  run = function() windower.send_command("sw hp Northern San d'Oria e") end },
+                  run = function() windower.send_command("sw hp Northern San d'Oria entrance") end },
                 { label = "S. San d'Oria E", tip = "Superwarp Home Point: Southern San d'Oria Entrance.",
-                  run = function() windower.send_command("sw hp Southern San d'Oria e") end },
+                  run = function() windower.send_command("sw hp Southern San d'Oria entrance") end },
                 { label = 'Port Jeuno E', tip = 'Superwarp Home Point: Port Jeuno Entrance.',
-                  run = function() windower.send_command('sw hp Port Jeuno e') end },
+                  run = function() windower.send_command('sw hp Port Jeuno entrance') end },
                 { label = "Ru'Lude Gardens 2", tip = "Superwarp Home Point: Ru'Lude Gardens #2.",
                   run = function() windower.send_command("sw hp Ru'Lude Gardens 2") end },
                 { label = 'Temenos Entrance', tip = "Superwarp Home Point: Al'Taieu #1 (Temenos Entrance).",
@@ -204,8 +210,8 @@ UI_SEC_SETTINGS = {
                   run = function() windower.send_command('sw hp Norg 1') end },
                 { label = 'Rabao', tip = 'Superwarp Home Point: Rabao #1.',
                   run = function() windower.send_command('sw hp Rabao 1') end },
- { label = 'KRT', tip = "Superwarp Home Point: King Ranperre's Tomb #1.",
-                  run = function() windower.send_command("sw hp \"King Ranperre's Tomb\" 1") end },
+ { label = 'KRT', tip = "Superwarp Survival Guide: King Ranperre's Tomb (it has no Home Point).",
+                  run = function() windower.send_command("sw sg King Ranperre's Tomb") end },
             }))
             -- 3. Rem Tale Farm [+] (Macrocosmic Orb SKCNM battlefields + hover drop tooltips)
             add_all((UI_H and UI_H.Zone_Group or Zone_Group)('sw_remtale', 'Rem Tale Farm', {
@@ -222,14 +228,17 @@ UI_SEC_SETTINGS = {
                   tip = "Rem's Tale Ch. 4 (Legs) — Legion XI Comitatensis II. Warps to Quicksand Caves HP #1.",
                   run = function() windower.send_command('sw hp Quicksand Caves 1') end },
                 { label = 'Horlais Peak (Feet/5)',
-                  tip = "Rem's Tale Ch. 5 (Feet) — Dismemberment Brigade II. Warps to Ghelsba Outpost / Horlais Peak HP #1.",
-                  run = function() windower.send_command('sw hp Horlais Peak 1') end },
+                  tip = "Rem's Tale Ch. 5 (Feet) — Dismemberment Brigade II. Superwarp has no Home Point near Ghelsba / Horlais Peak, so this warps to Southern San d'Oria (Entrance), the nearest one it supports. Travel from there.",
+                  run = function()
+                      windower.add_to_chat(2, "[Domo] No Superwarp Home Point near Horlais Peak. Warping to Southern San d'Oria (Entrance); travel from there.")
+                      windower.send_command("sw hp Southern San d'Oria entrance")
+                  end },
                 { label = 'Waughroon Shrine (Feet/5)',
-                  tip = "Rem's Tale Ch. 5 (Feet) — Grimshell Shocktroopers II. Warps to Palborough Mines / Waughroon Shrine HP #1.",
-                  run = function() windower.send_command('sw hp Waughroon Shrine 1') end },
+                  tip = "Rem's Tale Ch. 5 (Feet) — Grimshell Shocktroopers II. Warps to the Palborough Mines Home Point (Superwarp has none inside Waughroon Shrine).",
+                  run = function() windower.send_command('sw hp Palborough Mines 1') end },
                 { label = "Balga's Dais (Feet/5)",
-                  tip = "Rem's Tale Ch. 5 (Feet) — Divine Punishers II. Warps to Giddeus / Balga's Dais HP #1.",
-                  run = function() windower.send_command("sw hp Balga's Dais 1") end },
+                  tip = "Rem's Tale Ch. 5 (Feet) — Divine Punishers II. Warps to the Giddeus Home Point (Superwarp has none inside Balga's Dais).",
+                  run = function() windower.send_command("sw hp Giddeus 1") end },
                 {
                     label = 'Trade BCNM Orb',
                     tip = 'Trades your single Macrocosmic / BCNM orb to the targeted or nearest Burning Circle.',
