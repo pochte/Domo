@@ -34,6 +34,7 @@ function Pull_Active(mob_id)
     return (info.count or 0) < max_tries
 end
 function Try_Ranged_Pull(mob, distance)
+    if settings and settings.engage == false then return false end
     -- Camp puller: dedicated pull priority (ra / spell / JA), 30-yalm camp limit.
     if Is_Camp_Puller and Is_Camp_Puller() and Camp_Puller_Try_Pull then
         local used = Camp_Puller_Try_Pull(mob, distance)
@@ -147,6 +148,7 @@ end
 -- ENGAGE_FAILSAFE_SEC without entering combat — stops NIN/profile pull
 -- edits from leaving a character staring forever.
 function Force_Melee_Smack(mob)
+    if settings and settings.engage == false then return false end
     if not mob or not mob.id then
         return false
     end
@@ -220,6 +222,15 @@ end
 if not mob or not mob.id then
 Debug.Log('ENGAGE FAILED - INVALID TARGET')
 return false
+end
+-- Global Engage toggle: suppress automatic combat engagement for every job.
+-- Buffs, cures, rolls, songs, bubbles, summons and other non-combat logic run elsewhere.
+if settings and settings.engage == false then
+    pending_target_id = nil
+    pending_target_time = 0
+    windower.ffxi.follow(0)
+    Debug.State('ENGAGE DISABLED BY USER')
+    return false
 end
 -- FOLLOWER HP GATE
 -- Followers must never engage a target until the leader has damaged it.
@@ -299,7 +310,7 @@ Select_Target(mob)
 -- The caller must retry after the target actually changes.
 return false
 end
--- AUTO ENGAGE DISABLED (unless mage engage mode wants TP)
+-- Profile auto-engage defaults are overridden by the universal Engage switch.
 if active_profile and active_profile.auto_engage == false
     and not (Mage_Engage_Enabled and Mage_Engage_Enabled())
 then

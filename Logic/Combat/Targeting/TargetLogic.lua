@@ -16,7 +16,7 @@
 -- TRUSTS: Finish the current fight, then pause new targeting until
 -- TrustLogic.lua confirms all tracked trusts are alive.
 --
--- This file is now only the loader. The code lives in Logic/Targeting/:
+-- This file is now only the loader. The code lives in Logic/Combat/Targeting/:
 --   State.lua          Shared target, combat-lock and damage-tracking state
 --   Core.lua           Small shared helpers
 --   Origin.lua         The hunting origin

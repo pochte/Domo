@@ -7,6 +7,23 @@
 -- engaged_since is global (Combat's stuck-target Provoke timer).
 engaged_since = nil
 provoke_last_try = 0
+-- Group Role is a combat-priority selector, independent of operating Mode.
+local PlayMode = require('Logic/Combat/Jobs/PlayMode')
+local BatchATrustGuard = require('Logic/Combat/Party/BatchATrustGuard')
+local BatchAMB = require('Logic/Combat/BatchAMB')
+function Combat_BatchA_PreTick(target)
+    local role = PlayMode and PlayMode.get_role and PlayMode.get_role() or 'dps'
+    -- Healer role suppresses the offensive rotation. The existing Cure and
+    -- Buff monitors continue to run independently and provide the support work.
+    if role == 'healer' then return true end
+    if settings and settings.engage == false then return false end
+    -- Preserve the shared Impact action as a normal magic action for roles
+    -- that are allowed to contribute damage.
+    if target and BatchAMB and BatchAMB.try_cast_impact and BatchAMB.try_cast_impact(target) then
+        return true
+    end
+    return false
+end
 -- ACTION ORDER (buffs, nukes, skillchains):
 --   Skillchain -> Magic Burst -> buffs that came due meanwhile -> ordinary nukes.
 --  * While a skillchain / burst window is open on the target, buffs wait (Buff_Tick yields)
@@ -58,6 +75,7 @@ and player.status == 1
 and target
 and engaged_since
 and (os.clock() - engaged_since) >= (active_profile.stuck_threshold or 10)
+and not (settings and settings.engage == false)
 then
 -- Provoke is an enemy-only ability. Never route it through the generic
 -- Cast_Ability helper (it resolved to a party member / the mob's claimer,
@@ -83,12 +101,19 @@ end
 -- FOLLOWER HP GATE
 -- This must run before EVERY offensive action, including finishers.
 if Follower_Hold_Fire and Follower_Hold_Fire(target) then return end
+-- Engage OFF suppresses offensive combat actions while support/job logic runs elsewhere.
+if settings and settings.engage == false then return end
+-- Group Role combat priorities run after the operating-mode safety gates.
+if Combat_BatchA_PreTick and Combat_BatchA_PreTick(target) then return end
 -- Nearly dead target: just kill it.
-if Try_Finisher and Try_Finisher() then return end
+if not (PlayMode and PlayMode.is_nuker and PlayMode.is_nuker())
+    and Try_Finisher and Try_Finisher() then return end
 -- SEMI-AUTO (Semi_Auto_Hold_Fire in PlayMode.lua): the player starts every
 -- fight. Nothing offensive is opened on a mob that is not engaged and not
 -- already claimed by the party.
 if Semi_Auto_Hold_Fire and Semi_Auto_Hold_Fire(target) then return end
+-- Buff Group Role gives due self-buffs first access to the action window.
+if PlayMode and PlayMode.is_buff and PlayMode.is_buff() and Buffs_Should_Go_First() then return end
 local magic_burst_ok = active_profile and active_profile.magic_burst
 if magic_burst_ok and active_profile.magic_burst_requires_buff then
 magic_burst_ok = buffactive[active_profile.magic_burst_requires_buff]
@@ -107,24 +132,19 @@ end
 -- Free nuking is independent of the magic-burst gate. In particular, GEO
 -- must still free-nuke when a burst-only prerequisite buff is absent.
 if not Buffs_Should_Go_First() and Try_Free_Nuke and Try_Free_Nuke() then return end
--- Jobs that never melee (auto_engage = false: BLM, GEO, SCH) stop here
--- unless mage engage mode is on (they want TP / weaponskills).
+-- Nuke Group Role contributes through the magic-burst/free-nuke paths above,
+-- but does not fall through into physical weaponskills or melee job rotations.
+if PlayMode and PlayMode.is_nuker and PlayMode.is_nuker() then return end
+-- Jobs whose profiles normally stay at casting range can still use TP/WS
+-- when the universal Engage switch is green. The shared gate above handles OFF.
 -- Melee jobs with magic burst (e.g. NIN) continue to their WS logic.
 if active_profile and active_profile.auto_engage == false
     and not (Mage_Engage_Enabled and Mage_Engage_Enabled())
 then
 return
 end
--- A melee job must not open a new chain on top of a window it is about to
--- burst; the opener would replace the skillchain mid-cast.
-if magic_burst_ok
-and Burst_Window_Open
-and Get_Burst_Spell
-and Burst_Window_Open(target)
-and Get_Burst_Spell(target)
-then
-return
-end
+-- Never start a WS over a live burst window.
+if Burst_Window_Open and Burst_Window_Open(target) and Get_Burst_Spell and Get_Burst_Spell(target) then return end
 -- THF: TH proc chain, Mug under 50%, /DNC Waltz while HP is falling.
 if Try_THF_Actions and Try_THF_Actions(target) then
 return
@@ -137,52 +157,9 @@ if active_profile
 and active_profile.dnc_rotation
 and current_job == 'DNC'
 then
-if Try_DNC_Actions() then 
--- [BatchA_HealerAndGuardHook]
-local PlayMode = require('Logic/Combat/Jobs/PlayMode')
-local BatchATrustGuard = require('Logic/Combat/Party/BatchATrustGuard')
-local BatchAMB = require('Logic/Combat/BatchAMB')
-function Combat_BatchA_PreTick(target)
-    if PlayMode and PlayMode.is_healer and PlayMode.is_healer() then
-        if HealBuffLogic and HealBuffLogic.try_heal and HealBuffLogic.try_heal() then return true end
-        if HealBuffLogic and HealBuffLogic.try_buff and HealBuffLogic.try_buff() then return true end
-        if JobLogic and JobLogic.try_debuff and JobLogic.try_debuff() then return true end
-        if BatchAMB and BatchAMB.is_end_of_chain_ready() and MagicBurst and MagicBurst.try_burst then
-            MagicBurst.try_burst()
-        end
-        return true
-    end
-    if target and BatchAMB and BatchAMB.try_cast_impact(target) then
-        return true
-    end
-    return false
+if Try_DNC_Actions() then return end
 end
-return end
-end
-if target
-and target.distance
-and math.sqrt(target.distance) <= 3
-and player.vitals.tp >= 3000
-and isBusy == 0
-and not isCasting
--- With an ordered chain, a window that is open belongs to
--- SC_Monitor; do not smash the opener on top of it.
-and not (Get_WS_Chain() and sc_active and sc_active(target.id))
-and starter
-and starter[1]
-and active_profile
-and active_profile.use_weaponskills ~= false
-then
-if current_job == 'DNC' and Try_DNC_Pre_WS_Flourish() then
-return
-end
-windower.send_command(
-'input /ws "' .. starter[1] .. '" <t>'
-)
-isBusy = Action_Delay
-dnc_flourish_pending = true
-return
-end
+-- Weaponskill starts are handled once, below, using the selected behaviour and shared TP threshold.
 if player.status ~= 1
 and (not active_profile or active_profile.auto_engage ~= false)
 then
@@ -254,13 +231,20 @@ end
 TurnToTarget()
 if target and target.distance and math.sqrt(target.distance) <= 3 then
 local tp = player.vitals.tp
--- Close-only / party closer: fire closer when a skillchain window is open.
-if sc_active and sc_active(target.id)
-and tp >= 1000
-and active_profile
-and active_profile.use_weaponskills ~= false
+local ws_behavior = Get_WS_Mode and Get_WS_Mode() or 'smart'
+local sequence_open = WS_Sequence_Window_Open and WS_Sequence_Window_Open(target.id) or (sc_active and sc_active(target.id))
+-- Mage Engage is opt-in. Below 70% MP, spend TP on Myrkr/Spirit Taker
+-- when learned; otherwise fall back to the best available damage WS.
+local mage_engage = Mage_Engage_Enabled and Mage_Engage_Enabled()
+local mage_profile = active_profile and active_profile.auto_engage == false
+-- Spam WS normally yields to live chains. If the chain has reached its final
+-- continuation stage, contribute a compatible closer when one is available.
+if ws_behavior == 'spam'
+and tp >= Get_WS_TP_Threshold()
+and sc_active and sc_active(target.id)
+and not (sc_burst_window and sc_burst_window(target.id) and not sc_ready(target.id))
 then
-local closer = Pick_WS_Closer and Pick_WS_Closer()
+local closer = Pick_Spam_WS_Closer and Pick_Spam_WS_Closer(target.id)
 if closer then
 windower.send_command('input /ws "' .. closer .. '" <t>')
 isBusy = Action_Delay
@@ -268,28 +252,48 @@ dnc_flourish_pending = true
 return
 end
 end
--- Mage engage mode: TP weaponskills (club/staff single or AOE lists).
-if Mage_Engage_Enabled and Mage_Engage_Enabled()
-and tp >= 1000
+-- Spam WS never cuts across a live skillchain or burst window. Mage recovery
+-- takes precedence over damage WS, but never stalls when no recovery WS exists.
+if ws_behavior == 'spam'
+and tp >= Get_WS_TP_Threshold()
+and not sequence_open
+and active_profile
+and (active_profile.use_weaponskills ~= false or (mage_profile and mage_engage))
+and (not mage_profile or player.status == 1)
+then
+local spam_ws
+if mage_profile and mage_engage then
+local mpp = player.vitals.mpp or ((player.vitals.mpmax and player.vitals.mpmax > 0) and (player.vitals.mp / player.vitals.mpmax * 100)) or 100
+if mpp < 70 then spam_ws = Pick_Mage_Recovery_WS and Pick_Mage_Recovery_WS() end
+spam_ws = spam_ws or (Pick_Mage_Damage_WS and Pick_Mage_Damage_WS())
+else
+spam_ws = Pick_Strongest_WS and Pick_Strongest_WS()
+end
+if spam_ws then
+windower.send_command('input /ws "' .. spam_ws .. '" <t>')
+isBusy = Action_Delay
+dnc_flourish_pending = true
+return
+end
+end
+-- Mage Engage allows a normally non-melee profile to generate TP. No Chain
+-- always suppresses offensive WS participation, regardless of this toggle.
+if ws_behavior ~= 'none'
+and mage_engage
+and tp >= Get_WS_TP_Threshold()
 and player.status == 1
+and not sequence_open
 then
 local mage_ws = Pick_Mage_WS and Pick_Mage_WS()
 if mage_ws then
--- Close-only mages still wait for a window when closers are defined
--- unless AOE/engage spam is intended.
-local close_only = active_profile and (active_profile.ws_close_only or active_profile.ws_sc_starter == false)
-if close_only and sc_active and not sc_active(target.id) and not (AOE_Mode_Enabled and AOE_Mode_Enabled()) then
--- hold TP for the close
-else
 windower.send_command('input /ws "' .. mage_ws .. '" <t>')
 isBusy = Action_Delay
 return
 end
 end
-end
 -- Normal opener (never when close-only / no starter).
-if sc_active
-and not sc_active(target.id)
+if (ws_behavior == 'smart' or ws_behavior == 'preset')
+and not sequence_open
 and starter
 and tp >= starter[2]
 and active_profile

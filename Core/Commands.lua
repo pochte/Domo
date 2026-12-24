@@ -1,596 +1,521 @@
 -- ============================================================================
--- Core/Commands.lua
--- //domo command router and help output.
+-- Logic/Combat/Jobs/BuffLogic.lua
+-- Buff_Tick (SMN tick dispatch, dispel, mob-specific spells, JAs,
+-- self/entrust/party buffs) & Buff_Monitor.
 -- ============================================================================
--- COMMANDS
-windower.register_event('addon command', function(...)
-local raw_args = {...}
-local args = {}
-for i, v in ipairs(raw_args) do
-args[i] = string.lower(tostring(v))
-end
-local command = args[1]
-if not command or command == 'help' then
-print('Domo commands:')
-print('//domo start')
-print('//domo stop')
-print('//domo reload')
-print('//domo save')
-print('//domo show')
-print('//domo debug on/off')
-print('//domo leader')
-print('//domo semiauto   (you pick targets, walk and engage; Domo fights once you are engaged)')
-print('//domo follower [player|<t>]   (no name: party leader, then whoever invited you, then your target)')
-print('//domo autotarget on/off')
-print('//domo nm on/off          (NM Hunt: name+ID on target; known PHs auto-engage)')
-print('//domo nm ph list|add|remove     (add current <t> or <id>: once = session, again = saved)')
-print('//domo nm name list|add|remove   (add current <t> name: once = session, again = saved)')
-print('//domo tod                 (NM times of death; //domo tod remove <name> | add [<name>] | clear)')
-print('//domo buy <item> <count|fill>  (target a merchant, or a saved NPC item; buy stop | last | list | learn)')
-print('//domo vw                (Voidwalker mode: vw nav | vw status | vw step <yalms> | vw tier <pattern>)')
-print('//domo npc               (summon preferred trusts; npc save | clear | list | slots <n>)')
-print('//domo target <name>')
-print('//domo fight')
-print('//domo buffs on/off')
-print('//domo cure on/off')
-print('//domo rest on/off')
-print('//domo range <yalms>')
-print('//domo burstmode   (BLM/SCH: nuke only during magic burst)')
-print('//domo freenuke    (BLM/SCH: tier IV and lower on the target, V/VI for burst)')
-print('//domo chainmode   (fire the full ordered ws_sc_chain)')
-print('//domo partychain  (continue any open skillchain with the best weaponskill)')
-print('//domo openmode    (opener + closers only)')
-print('//domo retrust')
-print('//domo join <name>   (same as them telling you the phrase)')
-print('//domo join cancel')
-print('//domo trusted add <name> | remove <name> | list')
-print('//domo trust all   (anyone who knows the phrase may request an invite)')
-print('//domo joinmode list   (trusted-list phrase invites)')
-print('//domo sync <name>   (level sync to that party member)')
-print('//domo sync off')
-print('//domo ui   (show/hide the button panel; //domo ui reset)')
-print('//domo location free|camp   (Free Roam or Camp Mode)')
-print('//domo camp                 (save current position as camp and enable Camp Mode)')
-print('//domo stuck                (emergency regroup on leader; new camp after fight)')
-print('//domo mount set "Mount Name" | hotkey ^e | toggle | status')
-if Party_Command_Help then
-Party_Command_Help()
-end
-return
-end
--- Give the party module first refusal for its commands (tnl, trust, party,
--- join and sync). Commands it does not own return false and continue below.
-if Party_Command and Party_Command(command, args, raw_args) then
-return
-end
-if UI_Command and UI_Command(command, args) then
-return
-end
-if command == 'mount' then
-    if Mount_Command then Mount_Command(args) end
-    return
-end
-if command == 'start' then
--- Group-wide start: any //domo start (or party "start") fully resets and
--- restarts the bot cycle. If this character initiated it, broadcast so the
--- rest of the party does the same. from_party avoids an echo loop.
-local from_party = (args[2] == 'fromparty')
-Domo_Do_Start({ from_party = from_party, announce = not from_party })
-return
-end
-if command == 'stop' then
-Domo_Notify_Stop()
-Start_Engine = false
-return
-end
-if command == 'reload' then
--- Full addon reload (all files), not just config. Saves settings first,
--- and restarts afterward only if the engine was running.
-windower.add_to_chat(2, '....Reloading Domo....')
-local player = windower.ffxi.get_player()
-if player then
-config.save(settings, player.name)
-end
-local restart = Start_Engine and '; wait 3; Domo start' or ''
-windower.send_command('wait 0.5; lua reload Domo' .. restart)
-return
-end
-if command == 'save' then
-Domo_Save_Player_Settings(false)
-return
-end
-if command == 'reloadjob' or command == 'jobreload' then
-Reload_Job_Profile()
-return
-end
-if command == 'show' then
-Update_Job_Profile()
-windower.add_to_chat(11, 'Main job: ' .. tostring(current_job))
-windower.add_to_chat(11, 'Mode: ' .. tostring(Get_Play_Mode and Get_Play_Mode() or 'leader'))
-windower.add_to_chat(11, 'Autotarget: ' .. tostring(settings.autotarget))
-windower.add_to_chat(11, 'NM Hunt: ' .. tostring(settings.show_mob_id))
-windower.add_to_chat(11, 'Spell: ' .. settings.spell)
-windower.add_to_chat(11, 'Use Spell: ' .. tostring(settings.spell_active))
-windower.add_to_chat(11, 'Weaponskill: ' .. settings.weaponskill)
-windower.add_to_chat(11, 'Use Weaponskill: ' .. tostring(settings.weaponskill_active))
-windower.add_to_chat(11, 'WS mode: ' .. Get_WS_Mode_Text())
-local nuke_text = Get_Nuke_Mode_Text and Get_Nuke_Mode_Text()
-if nuke_text then
-windower.add_to_chat(11, 'Nuke mode: ' .. nuke_text)
-end
-windower.add_to_chat(11, 'Target: ' .. settings.target)
-windower.add_to_chat(11, 'Buffs: ' .. tostring(settings.buffs_active))
-windower.add_to_chat(11, 'Auto Cure: ' .. tostring(settings.cure_active))
-windower.add_to_chat(11, 'Rest: ' .. tostring(settings.rest_active))
-windower.add_to_chat(11, 'Food: ' .. tostring(settings.food_active ~= false)
-    .. '  selected: ' .. tostring(settings.selected_food ~= '' and settings.selected_food or '(profile default)'))
-windower.add_to_chat(11, 'Location: ' .. tostring(location_mode or 'free') ..
-    (emergency_regroup and ' (emergency regroup)' or ''))
-if origin_x then
-windower.add_to_chat(11, 'Origin/Camp: (' ..
-    math.floor(origin_x) .. ', ' .. math.floor(origin_y) ..
-    ') radius ' .. tostring(origin_radius))
-end
-return
-end
-if command == 'autotarget' then
-settings.autotarget = (args[2] == 'on')
-windower.add_to_chat(3, 'Autotarget: ' .. tostring(settings.autotarget))
-if settings.semi_auto and settings.autotarget then
-windower.add_to_chat(207, '[Domo] Semi-Auto ignores autotarget. Use //domo leader to hunt automatically.')
-end
-Domo_Save_Player_Settings(true)
-return
-end
--- NM Hunt: announce Targeting name + ID whenever <t> changes.
--- Known PH IDs (Logic/Misc/KnownPHs.lua) also get "PH selected! Engaging".
--- Works while the addon is loaded — does not require //domo start.
--- NM time-of-death tracker: //domo tod [remove <name> | add [<name>] | clear]
--- //domo npc [save | clear | list | slots <n>]: summon preferred trusts
-if command == 'npc' then
-    if Npc_Command then
-        Npc_Command(raw_args)
-    else
-        windower.add_to_chat(167, '[Domo] Summon NPC is not loaded (Logic/Combat/Party/NpcSummon.lua).')
+local function Domo_Run_SMN_Tick()
+    if current_job ~= 'SMN' or not SMN_Tick then
+        return false
     end
-    return
-end
--- //domo bd: Battle Distance values (also the Settings tab section)
-if command == 'bd' or command == 'distance' then
-    if Bd_Command then Bd_Command(args) end
-    return
-end
--- //domo danger [on|off|status]: keep away from the monsters listed in Logic/Misc/DangerMobs.lua
-if command == 'danger' then
-    if Danger_Command then Danger_Command(args) end
-    return
-end
--- //domo mirror [on|off]: send UI clicks to your other game windows; //domo reload: reload Domo
-if command == 'mirror' then
-    if Mirror_Command then Mirror_Command(args) end
-    return
-end
--- //domo sniff [seconds] [0xID ...]: packet research tool (changes nothing)
-if command == 'sniff' then
-    if Sniffer_Command then
-        Sniffer_Command(raw_args)
-    else
-        windower.add_to_chat(167, '[Domo] Sniffer is not loaded (Logic/Sniffer.lua).')
+    local runner = Yield_Safe_Pcall or pcall
+    local ok, acted = runner(SMN_Tick)
+    if not ok then
+        if windower and windower.add_to_chat then
+            windower.add_to_chat(167, '[Domo][SMN] SMN_Tick error: ' .. tostring(acted))
+        end
+        return false
     end
-    return
+    return acted and true or false
 end
--- //domo vw [on|off|nav|status]: Voidwalker mode
-if command == 'vw' or command == 'voidwalker' then
-    if Voidwalker_Command then
-        Voidwalker_Command(raw_args)
-    else
-        windower.add_to_chat(167, '[Domo] Voidwalker is not loaded (Logic/Combat/Jobs/VoidwalkerLogic.lua).')
-    end
-    return
-end
--- //domo buy <count> <item name>
-if command == 'buy' then
-    if Buy_Command then
-        Buy_Command(raw_args)
-    else
-        windower.add_to_chat(167, '[Domo] Buy is not loaded (Logic/Misc/Crafting/BuyLogic.lua).')
-    end
-    return
-end
-if command == 'tod' then
-    if Tod_Command then
-        Tod_Command(args)
-    else
-        windower.add_to_chat(167, '[Domo] ToD tracker is not loaded (Logic/Combat/Targeting/TodTracker.lua).')
-    end
-    return
-end
-if command == 'nm' or command == 'showid' or command == 'nmhunt' then
-    local sub = args[2]
-    if sub == 'help' or sub == 'commands' then
-        if Nm_Command_Reminder then Nm_Command_Reminder() end
+
+function Buff_Tick()
+    if BRD_May_Sing and not BRD_May_Sing() then
         return
     end
-    if sub == 'ph' then
-        local act = args[3]
-        if act == 'list' then
-            -- Shows the PHs of the zone you are in. //domo nm ph list all shows every zone.
-            -- A mob id is 0x1000000 + zone * 4096 + index, so the zone is read from the id.
-            local show_all = (args[4] == 'all')
-            local info_now = windower.ffxi.get_info()
-            local zone_now = info_now and info_now.zone
-            local zone_name = (zone_now and res.zones[zone_now] and res.zones[zone_now].en) or tostring(zone_now)
-            local ids = {}
-            if Known_PHs then
-                for id in pairs(Known_PHs) do
-                    if show_all or math.floor((id - 16777216) / 4096) == zone_now then
-                        ids[#ids + 1] = id
+    if not settings.buffs_active or not active_profile then return end
+    if pending_cast and os.clock() - pending_cast.sent_at > 10 then
+        pending_cast = nil
+    end
+    if isBusy > 0 or isCasting or pending_cast then return end
+    -- A skillchain or magic burst in progress goes first; buffs resume right after it.
+    if Combat_Sequence_Active and Combat_Sequence_Active() then return end
+    local player = windower.ffxi.get_player()
+    if not player then return end
+    local now = os.clock()
+    Update_Job_Profile()
+    -- SMN owns its avatar rotation, wards, rage pacts, Favor, and Siphon.
+    if Domo_Run_SMN_Tick() then
+        return
+    end
+    -- 1. DEBUFF LOGIC :Once per mob
+    if active_profile.debuffs then
+        Ensure_Debuff_Target()
+        local target = windower.ffxi.get_mob_by_target('t')
+        local pet = windower.ffxi.get_mob_by_target('pet')
+        if Geo_Refresh_Frailty_Record then
+            Geo_Refresh_Frailty_Record(target, pet)
+        end
+        if target
+            and target.hpp
+            and target.hpp > 0
+            and not Is_Blacklisted(target.name)
+        then
+            local mob_id = target.id or target.index or target.name
+            for _, debuff in ipairs(active_profile.debuffs) do
+                local names
+                local target_spec
+                local require_no_pet
+                local use_ability_before
+                local use_ability_after
+                if type(debuff) == 'string' then
+                    names = {debuff}
+                    target_spec = '<t>'
+                elseif type(debuff) == 'table' then
+                    names = type(debuff.name) == 'table'
+                        and debuff.name or {debuff.name}
+                    target_spec = debuff.target or '<t>'
+                    require_no_pet = debuff.require_no_pet
+                    use_ability_before = debuff.use_ability_before
+                    use_ability_after = debuff.use_ability_after
+                end
+                if names and names[1] then
+                    local spell_key = tostring(mob_id)
+                        .. ':' .. tostring(names[1])
+                    local before_key = 'before:' .. spell_key
+                    local pet_ok = not (require_no_pet and pet)
+                    if not debuff_last_cast[spell_key] then
+                        -- GEO needs a fresh Luopan for each new enemy. Preserve
+                        -- a Blaze-enhanced pet; only an unbuffed pet may be
+                        -- removed with Luopan-ending abilities.
+                        if current_job == 'GEO'
+                            and names[1] == 'Geo-Frailty'
+                            and pet
+                            and Geo_Handle_Luopan_Before_Frailty
+                        then
+                            local acted = Geo_Handle_Luopan_Before_Frailty(pet)
+                            if acted then return end
+                            pet_ok = false
+                        end
+                        if pet_ok then
+                        if use_ability_before
+                            and not debuff_last_cast[before_key]
+                            and Can_Cast_Ability(use_ability_before)
+                        then
+                            Cast_Ability(use_ability_before)
+                            if current_job == 'GEO'
+                                and (use_ability_before == 'Blaze of Glory'
+                                    or use_ability_before == 'Bolster')
+                            then
+                                geo_blaze_pending = true
+                                geo_blaze_pending_since = os.clock()
+                            end
+                            debuff_last_cast[before_key] = os.clock()
+                            return
+                        end
+                        local fired = false
+                        for _, name in ipairs(names) do
+                            local spell = res.spells:with('name', name)
+                            if spell and Cast_Spell_On(name, target_spec) then
+                                local cast_time = os.clock()
+                                pending_cast = {
+                                    store = debuff_last_cast,
+                                    key = spell_key,
+                                    spell_id = spell.id,
+                                    sent_at = cast_time,
+                                    geo_summon = current_job == 'GEO'
+                                        and name == 'Geo-Frailty',
+                                    geo_blaze = current_job == 'GEO'
+                                        and name == 'Geo-Frailty'
+                                        and geo_blaze_pending,
+                                }
+                                if current_job == 'GEO' and name == 'Geo-Frailty' then
+                                    geo_blaze_pending = false
+                                    geo_blaze_pending_since = nil
+                                end
+                                if use_ability_after then
+                                    Schedule_Follow_Up(
+                                        use_ability_after,
+                                        require_no_pet or current_job == 'GEO'
+                                    )
+                                end
+                                fired = true
+                                break
+                            end
+                            local ability = res.job_abilities:with('name', name)
+                            if ability and Cast_Ability_On(name, target_spec) then
+                                debuff_last_cast[spell_key] = os.clock()
+                                if use_ability_after then
+                                    local follow_up = use_ability_after
+                                    coroutine.schedule(function()
+                                        coroutine.sleep(2.5)
+                                        if Can_Cast_Ability(follow_up) then
+                                            Cast_Ability(follow_up)
+                                        end
+                                    end, 0)
+                                end
+                                fired = true
+                                break
+                            end
+                        end
+                        if fired then return end
+                        end -- pet_ok
                     end
                 end
             end
-            table.sort(ids)
-            windower.add_to_chat(2, show_all and '[Domo] Known PHs (all zones):' or ('[Domo] Known PHs in ' .. zone_name .. ':'))
-            for _, id in ipairs(ids) do
-                local info = Known_PHs[id]
-                windower.add_to_chat(2, string.format(
-                    '  %d  %s  %s',
-                    id,
-                    tostring(info.nm or '?'),
-                    tostring(info.note or '')
-                ))
-            end
-            if #ids == 0 then
-                windower.add_to_chat(207, show_all
-                    and '[Domo] (none - edit Logic/Misc/KnownPHs.lua or //domo nm ph add)'
-                    or ('[Domo] No known PHs in ' .. zone_name .. '. //domo nm ph list all shows every zone.'))
-            end
-            return
         end
-        if act == 'add' then
-            -- //domo nm ph add <id> [NM Name...]
-            -- //domo nm ph add                 (uses current <t>)
-            Known_PHs = Known_PHs or {}
-            local id_arg = tonumber(args[4])
-            if id_arg then
-                local nm_name = table.concat(raw_args, ' ', 5):gsub('^%s*(.-)%s*$', '%1')
-                local nm_use = (nm_name ~= '' and nm_name) or (Known_PHs[id_arg] and Known_PHs[id_arg].nm) or 'PH'
-                local result = User_Known_Add_PH and User_Known_Add_PH(id_arg, nm_use)
-                if result then
-                    User_Known_Report('PH', string.format('%s (ID %d)', nm_use, id_arg), result)
+    end
+    -- DISPEL
+    if active_profile.dispel then
+        local dispel_cfg = active_profile.dispel
+        local dispel_ok = true
+        if dispel_cfg.require_buff and not buffactive[dispel_cfg.require_buff] then
+            dispel_ok = false
+        end
+        local last = dispel_last_cast[dispel_cfg.spell]
+        local interval = dispel_cfg.interval or 20
+        if dispel_ok and (not last or now - last >= interval) then
+            local target = windower.ffxi.get_mob_by_target('t')
+            if target
+                and target.name
+                and target.hpp
+                and target.hpp > 0
+                and not Is_Blacklisted(target.name)
+                and Is_Dispel_Whitelisted(target.name)
+            then
+                local spell = res.spells:with('name', dispel_cfg.spell)
+                if spell and Cast_Spell_On(dispel_cfg.spell, '<t>') then
+                    windower.add_to_chat(207, '[Domo] Safety-cast ' .. dispel_cfg.spell .. ' on ' .. target.name .. '.')
+                    pending_cast = {
+                        store = dispel_last_cast,
+                        key = dispel_cfg.spell,
+                        spell_id = spell.id,
+                        sent_at = now,
+                    }
                     return
                 end
-                -- UserKnown.lua missing: old session-only behaviour.
-                Known_PHs[id_arg] = { nm = nm_use, note = 'added in-game' }
-                windower.add_to_chat(3, string.format(
-                    '[Domo] PH added for this session: %s ID %d (UserKnown.lua is missing, so it cannot be saved)',
-                    nm_use,
-                    id_arg
-                ))
-                return
             end
-            local t = windower.ffxi.get_mob_by_target('t')
-            if not t or not t.id then
-                windower.add_to_chat(167, '[Domo] Usage: //domo nm ph add <id> [NM Name]  or target a mob and //domo nm ph add')
-                return
-            end
-            local result = User_Known_Add_PH and User_Known_Add_PH(t.id, t.name or 'PH')
-            if result then
-                User_Known_Report('PH', string.format('%s (ID %d)', tostring(t.name), t.id), result)
-                return
-            end
-            -- UserKnown.lua missing: old session-only behaviour.
-            Known_PHs[t.id] = Known_PHs[t.id] or {
-                nm = t.name or 'PH',
-                note = 'added in-game',
-            }
-            windower.add_to_chat(3, string.format(
-                '[Domo] PH added for this session: %s ID %d (UserKnown.lua is missing, so it cannot be saved)',
-                tostring(t.name),
-                t.id
-            ))
-            return
         end
-        if act == 'remove' or act == 'del' or act == 'delete' then
-            local id, why = User_Known_Remove_PH and User_Known_Remove_PH(args[4])
-            if id then
-                windower.add_to_chat(3, string.format('[Domo] PH removed: %s (ID %d)', tostring(why), id))
-            elseif why == 'builtin' then
-                windower.add_to_chat(207, '[Domo] That PH is built into Logic/Misc/KnownPHs.lua - edit that file to remove it.')
-            else
-                windower.add_to_chat(167, '[Domo] Usage: //domo nm ph remove <id>  (only PHs you added can be removed)')
-            end
-            return
-        end
-        windower.add_to_chat(2, '[Domo] //domo nm ph list | add [<id> [NM Name]] | remove <id>')
-        return
     end
-    -- Known NM names → "NM TARGETED!" when selected (no reliable ID gauge).
-    if sub == 'name' or sub == 'names' then
-        local act = args[3]
-        if act == 'list' then
-            windower.add_to_chat(2, '[Domo] Known NM names:')
-            local n = 0
-            if Known_NMs then
-                for name, info in pairs(Known_NMs) do
-                    n = n + 1
-                    windower.add_to_chat(2, string.format(
-                        '  %s  %s',
-                        tostring(name),
-                        tostring(info and info.note or '')
-                    ))
+    -- MOB-SPECIFIC SPELLS
+    if active_profile.mob_spells then
+        local target = windower.ffxi.get_mob_by_target('t')
+        if target and target.name and target.hpp and target.hpp > 0 then
+            for _, entry in ipairs(active_profile.mob_spells) do
+                if string.lower(target.name) == string.lower(entry.mob_name) then
+                    local names = type(entry.names) == 'table' and entry.names or {entry.names}
+                    local key = 'mobspell:' .. entry.mob_name .. ':' .. names[1]
+                    local last = mob_spell_last_cast[key]
+                    local interval = entry.interval or 1
+                    if not last or now - last >= interval then
+                        for _, name in ipairs(names) do
+                            local spell = res.spells:with('name', name)
+                            if spell and Cast_Spell_On(name, entry.target or '<t>') then
+                                pending_cast = {
+                                    store = mob_spell_last_cast,
+                                    key = key,
+                                    spell_id = spell.id,
+                                    sent_at = now,
+                                }
+                                return
+                            end
+                        end
+                    end
                 end
             end
-            if n == 0 then
-                windower.add_to_chat(207, '[Domo] (none — edit Logic/Misc/KnownPHs.lua or //domo nm name add)')
-            end
+        end
+    end
+    -- JOB ABILITIES
+    for _, ability_name in ipairs(active_profile.job_abilities or {}) do
+        if Can_Cast_Ability(ability_name) then
+            Cast_Ability(ability_name)
             return
         end
-        if act == 'add' then
-            local t = windower.ffxi.get_mob_by_target('t')
-            if not t or not t.name or t.name == '' then
-                windower.add_to_chat(167, '[Domo] Target the NM first, then //domo nm name add')
-                return
-            end
-            Known_NMs = Known_NMs or {}
-            local result = User_Known_Add_NM and User_Known_Add_NM(t.name)
-            if result then
-                User_Known_Report('NM', '"' .. t.name .. '"', result)
-                return
-            end
-            -- UserKnown.lua missing: old session-only behaviour.
-            Known_NMs[t.name] = Known_NMs[t.name] or { note = 'added in-game' }
-            windower.add_to_chat(3, string.format(
-                '[Domo] NM name added for this session: "%s" (UserKnown.lua is missing, so it cannot be saved)',
-                t.name
-            ))
-            return
-        end
-        if act == 'remove' or act == 'del' or act == 'delete' then
-            local wanted = table.concat(raw_args or args, ' ', 4)
-            local removed, why = User_Known_Remove_NM and User_Known_Remove_NM(wanted)
-            if removed then
-                windower.add_to_chat(3, '[Domo] NM removed: "' .. removed .. '"')
-            elseif why == 'builtin' then
-                windower.add_to_chat(207, '[Domo] That NM is built into Logic/Misc/KnownPHs.lua - edit that file to remove it.')
+    end
+    -- SELF BUFFS
+    if not Has_Buff_Named('Entrust') then
+        local due = {}
+        for _, buff in ipairs(active_profile.self_buffs or {}) do
+            local names
+            if type(buff.name) == 'table' then
+                names = buff.name
+            elseif buff.fallback then
+                names = { buff.name, buff.fallback }
             else
-                windower.add_to_chat(167, '[Domo] No NM you added matches "' .. wanted .. '". //domo nm name list shows them.')
+                names = { buff.name }
             end
-            return
+            local key = names[1]
+            local interval = (buff.interval or 20) * 60
+            local last = self_buff_last_cast[key]
+            local buff_ok = true
+            if buff.require_buff and not buffactive[buff.require_buff] then
+                buff_ok = false
+            end
+            if buff_ok and (not last or now - last >= interval) then
+                local already = false
+                for _, name in ipairs(names) do
+                    if Has_Buff_Named(name) then
+                        already = true
+                        break
+                    end
+                end
+                due[#due + 1] = { names = names, key = key, missing = not already }
+            end
         end
-        windower.add_to_chat(2, '[Domo] //domo nm name list | add | remove <name>')
-        return
-    end
-    if sub == 'on' or sub == '1' or sub == 'true' then
-        settings.show_mob_id = true
-    elseif sub == 'off' or sub == '0' or sub == 'false' then
-        settings.show_mob_id = false
-    else
-        settings.show_mob_id = not settings.show_mob_id
-    end
-    windower.add_to_chat(3, '[Domo] NM Hunt: ' .. (settings.show_mob_id and 'ON' or 'OFF')
-        .. ' (target ID in chat; known PHs auto-engage; no //domo start needed)')
-    if settings.show_mob_id and NM_Hunt_Announce_Current then
-        NM_Hunt_Announce_Current()
-    end
-    Domo_Save_Player_Settings(true)
-    return
-end
-if command == 'gather' then
-    local kind = args[2] and string.lower(tostring(args[2])) or ''
-    local a = args[3] and string.lower(tostring(args[3])) or ''
-    if kind == 'mining' or kind == 'mine' then
-        if a == 'on' then Gather_Set('mining', true)
-        elseif a == 'off' then Gather_Set('mining', false)
-        else Gather_Toggle('mining') end
-        return
-    end
-    if kind == 'logging' or kind == 'log' then
-        if a == 'on' then Gather_Set('logging', true)
-        elseif a == 'off' then Gather_Set('logging', false)
-        else Gather_Toggle('logging') end
-        return
-    end
-    if kind == 'harvesting' or kind == 'harvest' then
-        if a == 'on' then Gather_Set('harvesting', true)
-        elseif a == 'off' then Gather_Set('harvesting', false)
-        else Gather_Toggle('harvesting') end
-        return
-    end
-    if kind == 'clamming' or kind == 'clam' then
-        if a == 'on' then Gather_Set('clamming', true)
-        elseif a == 'off' then Gather_Set('clamming', false)
-        else Gather_Toggle('clamming') end
-        return
-    end
-    if kind == 'fishing' or kind == 'fish' then
-        if a == 'on' then Gather_Set('fishing', true)
-        elseif a == 'off' then Gather_Set('fishing', false)
-        else Gather_Toggle('fishing') end
-        return
-    end
-    windower.add_to_chat(2, '[Domo] //domo gather mining|logging|harvesting|clamming|fishing [on|off]')
-    return
-end
-if command == 'pharmacy' or command == 'pharm' then
-    if not Pharmacy_Toggle and not Pharmacy_Set then
-        windower.add_to_chat(167, '[Domo] Pharmacy not loaded (Logic/Combat/Jobs/PharmacyLogic.lua missing?)')
-        return
-    end
-    local a = args[2] and string.lower(tostring(args[2])) or ''
-    if a == 'party' then
-        local b = args[3] and string.lower(tostring(args[3])) or ''
-        if Pharmacy_Party_Set then
-            Pharmacy_Party_Set(b == 'on' or (b ~= 'off' and not (Pharmacy_Party_On and Pharmacy_Party_On())))
+        table.sort(due, function(a, b)
+            if a.missing ~= b.missing then
+                return a.missing
+            end
+            return false
+        end)
+        for _, entry in ipairs(due) do
+            for _, name in ipairs(entry.names) do
+                local spell = res.spells:with('name', name)
+                if spell and Cast_Spell_On(name, '<me>') then
+                    pending_cast = {
+                        store = self_buff_last_cast,
+                        key = entry.key,
+                        spell_id = spell.id,
+                        sent_at = now,
+                    }
+                    return
+                end
+            end
         end
-        return
     end
-    if a == 'poison' then
-        local b = args[3] and string.lower(tostring(args[3])) or ''
-        if Pharmacy_Ignore_Poison_Set then
-            Pharmacy_Ignore_Poison_Set(b == 'on' or (b ~= 'off' and not (Pharmacy_Ignore_Poison and Pharmacy_Ignore_Poison())))
-        end
-        return
-    end
-    if a == 'on' or a == '1' or a == 'true' then
-        Pharmacy_Set(true)
-    elseif a == 'off' or a == '0' or a == 'false' then
-        Pharmacy_Set(false)
-    else
-        Pharmacy_Toggle()
-    end
-    return
-end
-if command == 'deodorize' or command == 'deodorise' then
-    if Domo_Do_Deodorize then Domo_Do_Deodorize() end
-    return
-end
-if command == 'sneak' then
-    if Domo_Do_Sneak then
-        Domo_Do_Sneak()
-    else
-        windower.add_to_chat(167, '[Domo] Sneak helper not loaded (Logic/Combat/Jobs/SneakInvisLogic.lua missing?)')
-    end
-    return
-end
-if command == 'invis' or command == 'invisible' then
-    if Domo_Do_Invisible then
-        Domo_Do_Invisible()
-    else
-        windower.add_to_chat(167, '[Domo] Invisible helper not loaded (Logic/Combat/Jobs/SneakInvisLogic.lua missing?)')
-    end
-    return
-end
-if command == 'target' then
-settings.target = args[2] or ''
-Domo_Save_Player_Settings(true)
-return
-end
-if command == 'buffs' then
-settings.buffs_active = (args[2] ~= 'off')
-windower.add_to_chat(3, 'Buffs: ' .. tostring(settings.buffs_active))
-Domo_Save_Player_Settings(true)
-return
-end
-if command == 'cure' then
-settings.cure_active = (args[2] ~= 'off')
-windower.add_to_chat(3, 'Auto Cure: ' .. tostring(settings.cure_active))
-Domo_Save_Player_Settings(true)
-return
-end
--- Food: on|off | clear | list | <item name>
-if command == 'food' then
-    local sub = args[2] and string.lower(tostring(args[2])) or ''
-    if sub == 'on' or sub == 'off' then
-        settings.food_active = (sub == 'on')
-        windower.add_to_chat(3, '[Domo] Food: ' .. tostring(settings.food_active))
-        Domo_Save_Player_Settings(true)
-        return
-    end
-    if sub == 'clear' or sub == 'default' then
-        settings.selected_food = ''
-        windower.add_to_chat(3, '[Domo] Food selection cleared — using profile default.')
-        Domo_Save_Player_Settings(true)
-        return
-    end
-    if sub == 'list' or sub == '' then
-        local list = Scan_Inventory_Foods and Scan_Inventory_Foods() or {}
-        if #list == 0 then
-            windower.add_to_chat(207, '[Domo] No food items found in inventory.')
+    -- SOFT REGEN
+    if active_profile.regen then
+        local rg = active_profile.regen
+        local spell_names
+        if type(rg.spell) == 'table' then
+            spell_names = rg.spell
+        elseif rg.fallback then
+            spell_names = { rg.spell, rg.fallback }
         else
-            windower.add_to_chat(2, '[Domo] Food in inventory:')
-            for _, e in ipairs(list) do
-                local mark = (settings.selected_food or '') ~= ''
-                    and string.lower(settings.selected_food) == string.lower(e.name)
-                    and '  <selected>' or ''
-                windower.add_to_chat(2, '  ' .. e.name .. ' x' .. tostring(e.count) .. mark)
+            spell_names = { rg.spell or 'Regen IV' }
+        end
+        local min_hpp = rg.min_hpp or 75
+        local max_hpp = rg.max_hpp or 99
+        local interval = (rg.interval or 1.5) * 60
+        local range = rg.range or 20
+        local include_self = rg.self ~= false
+        local me_zone = windower.ffxi.get_info().zone
+        local party = windower.ffxi.get_party()
+        if party then
+            local best
+            for _, key in ipairs({'p0','p1','p2','p3','p4','p5'}) do
+                local m = party[key]
+                if m and m.name and m.hp and m.hp > 0 and m.hpp
+                    and m.hpp >= min_hpp and m.hpp <= max_hpp
+                    and m.zone == me_zone
+                    and m.mob and m.mob.id and not m.mob.is_npc
+                    and m.mob.distance and math.sqrt(m.mob.distance) <= range
+                    and (include_self or key ~= 'p0')
+                then
+                    local cache_key = 'regen:' .. m.name
+                    local last = party_buff_last_cast[cache_key]
+                    if not last or now - last >= interval then
+                        if not best or m.hpp < best.hpp then
+                            best = { name = m.name, hpp = m.hpp, key = cache_key }
+                        end
+                    end
+                end
+            end
+            if best then
+                for _, spell_name in ipairs(spell_names) do
+                    local spell = res.spells:with('name', spell_name)
+                    local target = (best.name == player.name) and '<me>' or best.name
+                    if spell and Cast_Spell_On(spell_name, target) then
+                        pending_cast = {
+                            store = party_buff_last_cast,
+                            key = best.key,
+                            spell_id = spell.id,
+                            sent_at = now,
+                        }
+                        return
+                    end
+                end
             end
         end
-        local cur = Get_Food and Get_Food() or nil
-        windower.add_to_chat(2, '[Domo] Active food: ' .. tostring(cur or 'none')
-            .. '  auto-eat: ' .. tostring(settings.food_active ~= false))
-        return
     end
-    -- Treat the rest of the line as an item name.
-    local name = table.concat(raw_args, ' ', 2)
-    name = (name or ''):gsub('^["\'](.*)["\']$', '%1'):match('^%s*(.-)%s*$') or ''
-    if name ~= '' then
-        settings.selected_food = name
-        settings.food_active = true
-        windower.add_to_chat(3, '[Domo] Will eat: ' .. name)
-        Domo_Save_Player_Settings(true)
-    else
-        windower.add_to_chat(167, '[Domo] //domo food on|off|list|clear|"Item Name"')
+    -- SELF ABILITIES
+    local self_ability_list = {}
+    for _, ab in ipairs(active_profile.self_abilities or {}) do
+        self_ability_list[#self_ability_list + 1] = ab
     end
-    return
+    do
+        local sub = player.sub_job
+        if haste_samba_active and sub and subjob_abilities and subjob_abilities[sub] then
+            for _, ab in ipairs(subjob_abilities[sub]) do
+                self_ability_list[#self_ability_list + 1] = ab
+            end
+        end
+    end
+    for _, ab in ipairs(self_ability_list) do
+        local interval = (ab.interval or 20) * 60
+        local last = self_ability_last_cast[ab.name]
+        local due = not last or now - last >= interval
+        if due then
+            local pet_ok = true
+            local mp_ok = true
+            local pet = windower.ffxi.get_mob_by_target('pet')
+            if ab.require_pet and not pet then
+                pet_ok = false
+            elseif ab.max_pet_hpp and pet and pet.hpp and pet.hpp > ab.max_pet_hpp then
+                pet_ok = false
+            elseif ab.min_pet_hpp and pet and pet.hpp and pet.hpp < ab.min_pet_hpp then
+                pet_ok = false
+            end
+            if ab.max_mp_percent and player.vitals and player.vitals.mpp then
+                if player.vitals.mpp > ab.max_mp_percent then
+                    mp_ok = false
+                end
+            end
+            local blaze_safe = true
+            if current_job == 'GEO'
+                and pet
+                and Geo_Pet_Is_Blaze
+                and Geo_Pet_Is_Blaze(pet)
+                and (ab.name == 'Concentric Pulse'
+                    or ab.name == 'Radial Arcana'
+                    or ab.name == 'Mending Halation')
+            then
+                blaze_safe = false
+            end
+            local gates_ok = true
+            if Self_Ability_Gates_Ok then
+                gates_ok = Self_Ability_Gates_Ok(ab, player)
+            end
+            if pet_ok and mp_ok and blaze_safe and gates_ok and Can_Cast_Ability(ab.name) then
+                Cast_Ability(ab.name)
+                self_ability_last_cast[ab.name] = now
+                return
+            elseif due and not gates_ok then
+                self_ability_last_cast[ab.name] = now
+            end
+        end
+    end
+    -- ENTRUST BUFFS
+    if active_profile.entrust_buffs then
+        local me_zone = windower.ffxi.get_info().zone
+        local party = windower.ffxi.get_party()
+        local earlier_target_exists = false
+        local has_brd = Party_Has_BRD and Party_Has_BRD(party)
+        for _, eb in ipairs(active_profile.entrust_buffs) do
+            local spell_name = eb.spell
+            if current_job == 'GEO' and spell_name == 'Indi-Haste' and has_brd then
+                spell_name = 'Indi-Wilt'
+            end
+            local interval = (eb.interval or 1) * 60
+            local last = entrust_last_cast[spell_name]
+            local candidate = Find_Entrust_Target(eb, party, me_zone, now)
+            local skip = eb.fallback and earlier_target_exists
+            if candidate and not eb.fallback then earlier_target_exists = true end
+            local ent = eb.ability or 'Entrust'
+            if skip then
+                Entrust_Debug(spell_name .. ':skip', spell_name .. ' skipped (fallback; a mage target exists)')
+            elseif last and now - last < interval then
+                Entrust_Debug(spell_name .. ':cd', spell_name .. ' on interval, ' .. math.ceil(interval - (now - last)) .. 's left')
+            elseif not candidate then
+                Entrust_Debug(spell_name .. ':nt', 'no valid target in range for ' .. tostring(spell_name) .. ' | party: ' .. Entrust_Party_Summary(party, me_zone))
+            else
+                local armed = Has_Buff_Named(ent)
+                if not armed then
+                    local ok = Can_Cast_Ability(ent)
+                    Entrust_Debug(spell_name .. ':ja', 'target ' .. candidate .. '; ' .. ent .. ' not active; Can_Cast_Ability=' .. tostring(ok) .. (ok and '' or (' (' .. Ability_Block_Reason(ent) .. ')')))
+                    if ok then
+                        Cast_Ability(ent)
+                        return
+                    end
+                else
+                    local spell = res.spells:with('name', spell_name)
+                    local ok = spell and Cast_Spell_On(spell_name, candidate)
+                    Entrust_Debug(spell_name .. ':sp', ent .. ' active; Cast_Spell_On(' .. spell_name .. ', ' .. candidate .. ')=' .. tostring(ok and true or false) .. (spell and '' or ' (spell not in res)'))
+                    if ok then
+                        entrust_last_target[spell_name] = { name = candidate, at = now }
+                        pending_cast = {
+                            store = entrust_last_cast,
+                            key = spell_name,
+                            spell_id = spell.id,
+                            sent_at = now,
+                        }
+                        return
+                    end
+                end
+            end
+        end
+    end
+    -- PARTY BUFFS
+    if active_profile.party_buffs then
+        local me_zone = windower.ffxi.get_info().zone
+        local party = windower.ffxi.get_party()
+        for _, pb in ipairs(active_profile.party_buffs) do
+            local spell_name = pb.spell
+            local interval = (pb.interval or 6) * 60
+            local range = pb.range or 20
+            local targets = {}
+            if pb.targets == 'ALL_PLAYERS' then
+                if party then
+                    for _, key in ipairs({'p0','p1','p2','p3','p4','p5'}) do
+                        local m = party[key]
+                        if m
+                            and m.name
+                            and m.mob
+                            and m.mob.id
+                            and m.zone == me_zone
+                            and not m.mob.is_npc
+                            and (pb.self or key ~= 'p0')
+                            and not Is_Haste_Blacklisted(m.name)
+                            and m.mob.distance
+                            and math.sqrt(m.mob.distance) <= range
+                        then
+                            targets[#targets + 1] = m.name
+                        end
+                    end
+                end
+            elseif type(pb.targets) == 'table' and pb.targets.jobs then
+                if party then
+                    for _, key in ipairs({'p0','p1','p2','p3','p4','p5'}) do
+                        local m = party[key]
+                        if m
+                            and m.name
+                            and m.mob
+                            and m.mob.id
+                            and m.zone == me_zone
+                            and not m.mob.is_npc
+                            and (pb.self or key ~= 'p0')
+                            and m.mob.distance
+                            and math.sqrt(m.mob.distance) <= range
+                        then
+                            for _, job in ipairs(pb.targets.jobs) do
+                                if Get_Party_Member_Job(m) == job then
+                                    targets[#targets + 1] = m.name
+                                    break
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            for _, tname in ipairs(targets) do
+                local cache_key = spell_name .. ':' .. tname
+                local last = party_buff_last_cast[cache_key]
+                if not last or now - last >= interval then
+                    local spell = res.spells:with('name', spell_name)
+                    if spell and Cast_Spell_On(spell_name, tname) then
+                        pending_cast = {
+                            store = party_buff_last_cast,
+                            key = cache_key,
+                            spell_id = spell.id,
+                            sent_at = now,
+                        }
+                        return
+                    end
+                end
+            end
+        end
+    end
 end
-if command == 'range' then
-local value = tonumber(args[2])
-if value then
-origin_radius = value
-windower.add_to_chat(
-2,
-'Origin radius set to ' .. origin_radius .. ' yalms'
-)
-else
-windower.add_to_chat(2, 'Current radius: ' .. origin_radius)
-end
-return
-end
-if command == 'location' then
-local mode = args[2]
-if not mode then
-windower.add_to_chat(2, 'Location mode: ' .. tostring(location_mode or 'free'))
-return
-end
-if Set_Location_Mode then
-Set_Location_Mode(mode)
-end
-return
-end
-if command == 'camp' then
-if Set_Camp then
-Set_Camp()
-end
-return
-end
-if command == 'stuck' then
-if Camp_Regroup then
-Camp_Regroup()
-end
-return
-end
-if command == 'debug' then
-local state = args[2]
-if state == 'on' then
-Debug.Set_Enabled(true)
-windower.add_to_chat(207, '[Domo] Debug: ON')
-elseif state == 'off' then
-Debug.Set_Enabled(false)
-windower.add_to_chat(207, '[Domo] Debug: OFF')
-else
-windower.add_to_chat(207, '[Domo] Debug is ' .. (Debug.enabled and 'ON' or 'OFF'))
-end
-return
-end
-if command == 'leader' then
-settings.assist = ''
-settings.semi_auto = false
-settings.autotarget = true
-settings.force_leader = true
-settings.role_set_by_user = true
-settings.default_role = 'leader'
-Domo_Save_Player_Settings(true)
--- Force leader hunting: clear stale assist-only targeting so Targeting()
--- falls through to the autotarget branch.
-if not combat_locked_target_id then
-    managed_target_id = nil
-    support_return_target_id = nil
-    pending_target_id = nil
-    pending_target_time = 0
-    engage_sent_target_id = nil
-    combat_lock_time = nil
-    combat_started = false
-end
--- Quiet: mode is shown on the UI Role button.
-return
+function Buff_Monitor()
+    while Start_Engine do
+        if not (Follower_Idle and Follower_Idle()) then
+            if Safe_Tick then
+                Safe_Tick('Buff_Tick', Buff_Tick)
+            elseif Yield_Safe_Pcall then
+                Yield_Safe_Pcall(Buff_Tick)
+            else
+                pcall(Buff_Tick)
+            end
+        end
+        coroutine.sleep(1)
+    end
 end

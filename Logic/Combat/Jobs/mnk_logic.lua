@@ -49,7 +49,8 @@ local function Mid_Skillchain()
         local step = sc_get_step(t.id)
         local chain = Get_WS_Chain and Get_WS_Chain()
         if step and chain and #chain > 0 and step < #chain then
-            return true
+            local next_entry = chain[step + 1]
+            return not Resolve_Preset_WS or Resolve_Preset_WS(next_entry, t.id) ~= nil
         end
     end
     return false

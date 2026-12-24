@@ -138,6 +138,40 @@ local function Spell_Ready(spell, player, recasts, known)
 	end
 	return true
 end
+-- One Impact attempt per distinct packet-backed burst window and target.
+-- Domo does not inspect or manage the Twilight/Crepuscular Cloak; GearSwap
+-- remains responsible for equipping it when Impact is attempted.
+local impact_attempted_windows = {}
+local TWILIGHT_IMPACT_JOBS = { WHM=true, BLM=true, RDM=true, DRK=true, SMN=true, SCH=true, GEO=true }
+local function Impact_Window_Key(target, property)
+	local _, _, _, since_go = sc_burst_window(target.id)
+	local window_start = os.clock() - (since_go or 0)
+	return tostring(target.id) .. ':' .. tostring(property) .. ':' .. tostring(math.floor(window_start * 4))
+end
+local function Impact_Attempted(target, property)
+	return impact_attempted_windows[Impact_Window_Key(target, property)] ~= nil
+end
+local function Try_Impact_Once(target, property)
+	local player = windower.ffxi.get_player()
+	if not target or not player or not player.vitals or not TWILIGHT_IMPACT_JOBS[player.main_job]
+		or not (settings and settings.job_impact_enabled) then return false end
+	local key = Impact_Window_Key(target, property)
+	if impact_attempted_windows[key] then return false end
+	impact_attempted_windows[key] = os.clock()
+	for old_key, attempted_at in pairs(impact_attempted_windows) do
+		if os.clock() - attempted_at > 45 then impact_attempted_windows[old_key] = nil end
+	end
+	local spell = res.spells:with('name', 'Impact')
+	local recasts = windower.ffxi.get_spell_recasts()
+	local known = windower.ffxi.get_spells()
+	-- If unavailable, consume this window's attempt and continue to normal burst.
+	if not Spell_Ready(spell, player, recasts, known)
+		or player.vitals.mp < (spell and spell.mp_cost or math.huge) then return false end
+	windower.send_command('input /ma "Impact" <t>')
+	burst_gap_until = os.clock() + burst_gap
+	isBusy = 1
+	return true
+end
 -- Resolve an item name to its id once and cache it.
 local item_id_cache = {}
 local function Item_Id(name)
@@ -279,9 +313,16 @@ function Get_Burst_Spell(target)
 	local check_tools = active_profile.check_tools ~= false
 	for _, family in ipairs(Burst_Families(property, target)) do
 		local candidates = active_profile.burst_spells[family]
-		-- Spell lists are ordered strongest first.
+		-- Spell lists are ordered strongest first. Impact is a one-shot special
+		-- attempt controlled by the Job-tab toggle, never a retry candidate.
 		for _, spell_name in ipairs(candidates or {}) do
-			local spell = res.spells:with('name', spell_name)
+			local impact_blocked = false
+			if spell_name == 'Impact' then
+				impact_blocked = not (settings and settings.job_impact_enabled)
+					or not TWILIGHT_IMPACT_JOBS[player.main_job]
+					or Impact_Attempted(target, property)
+			end
+			local spell = not impact_blocked and res.spells:with('name', spell_name) or nil
 			if spell
 				and Spell_Ready(spell, player, recasts, known)
 				and mp >= spell.mp_cost
@@ -307,19 +348,17 @@ end
 -- Burst must wait until the END of a 3/4-step chain (not mid-chain).
 -- Independent of current TP: low TP must not open a mid-chain burst window.
 function Chain_Complete(target)
-	if not target then
-		return true
-	end
+	if not target then return true end
 	local chain = Get_WS_Chain and Get_WS_Chain()
-	if not chain or #chain == 0 then
-		return true
-	end
+	if not chain or #chain == 0 then return true end
 	local step = sc_get_step and sc_get_step(target.id)
 	-- No step yet: not our chain / no window for us — do not block bursts.
-	if not step then
-		return true
-	end
-	return step >= #chain
+	if not step then return true end
+	if step >= #chain then return true end
+	-- If the next preset entry cannot be produced with the currently equipped
+	-- weapon / learned WS list, stop holding the burst window for an impossible step.
+	if Resolve_Preset_WS and not Resolve_Preset_WS(chain[step + 1], target.id) then return true end
+	return false
 end
 function Chain_Wants_Window(target)
 	local player = windower.ffxi.get_player()
@@ -332,18 +371,23 @@ function Chain_Wants_Window(target)
 		-- Still inside a planned chain: hold the window for remaining WS,
 		-- even if TP is not ready yet (avoids mid-chain magic bursts).
 		if step and step < #chain then
-			return true
+			local next_entry = chain[step + 1]
+			return not Resolve_Preset_WS or Resolve_Preset_WS(next_entry, target.id) ~= nil
 		end
 		return false
 	end
 	local tp = player.vitals.tp or 0
-	if ws_mode == 'party'
+	if (Get_WS_Mode and Get_WS_Mode() == 'smart')
 		and active_profile
-		and active_profile.use_weaponskills
+		and (active_profile.use_weaponskills ~= false
+			or (active_profile.auto_engage == false and Mage_Engage_Enabled and Mage_Engage_Enabled()))
 		and sc_rank_ws
 		and tp >= 1000
 	then
 		local ranked = sc_rank_ws(target.id, Get_Party_Prefer and Get_Party_Prefer())
+		for i = #ranked, 1, -1 do
+			if not Knows_WS or not Knows_WS(ranked[i].name) then table.remove(ranked, i) end
+		end
 		return ranked[1] ~= nil
 	end
 	return false
@@ -373,6 +417,10 @@ function Try_Magic_Burst()
 	-- This job's own chain keeps the window until it has finished.
 	if Chain_Wants_Window(target) then
 		return false
+	end
+	local window_property = Burst_Window_Property(target)
+	if window_property and Try_Impact_Once(target, window_property) then
+		return true
 	end
 	local spell_name = Get_Burst_Spell(target)
 	if not spell_name then
@@ -853,17 +901,18 @@ function Try_Finisher()
 	if active_profile.use_weaponskills == false then
 		return false
 	end
+	local mode = Get_WS_Mode and Get_WS_Mode() or 'smart'
 	local starter = Get_WS_Starter()
-	if not starter or not starter[1] then
-		return false
-	end
-	if player.vitals.tp < (finisher_tp or 1000) then
-		return false
-	end
+	local finisher_ws = mode == 'spam' and Pick_Strongest_WS and Pick_Strongest_WS()
+		or (starter and starter[1])
+	if not finisher_ws then return false end
+	local required_tp = mode == 'spam' and Get_WS_TP_Threshold and Get_WS_TP_Threshold()
+		or (finisher_tp or 1000)
+	if player.vitals.tp < required_tp then return false end
 	if not target.distance or math.sqrt(target.distance) > 3 then
 		return false
 	end
-	windower.send_command('input /ws "' .. starter[1] .. '" <t>')
+	windower.send_command('input /ws "' .. finisher_ws .. '" <t>')
 	isBusy = Action_Delay
 	dnc_flourish_pending = true
 	return true

@@ -13,7 +13,7 @@
 -- hides it. Click the status ("STOPPED" / "RUNNING") to start or stop this
 -- character. Section headers collapse when clicked.
 --
--- Buttons that cycle (Role, Nukes, Skillchain, Skin) move to the next option
+-- Buttons that cycle (Role, Magic Burst, Skillchain, Skin) move to the next option
 -- on every left click; right-click does nothing.
 -- Buttons that only the real party leader can use are dimmed and greyed when
 -- you are not the leader; hover them to see why.
@@ -283,18 +283,57 @@ local ROLE_CYCLE = Cycle_Button('Mode', 'Click to change: Semi-Auto, Leader, or 
     end
     return (settings.assist or '') ~= '' and 'follower' or 'leader'
 end)
-local NUKE_CYCLE = Cycle_Button('Nukes', 'Click to change: Free Nuke, Burst Only, or Off.', {
+-- Group Role controls combat priorities; Leader / Follower / Semi remain
+-- exclusively in the primary Mode selector above.
+local GROUP_ROLE_LOGIC = require('Logic/Combat/Jobs/PlayMode')
+local function Set_Group_Role(role)
+    if not GROUP_ROLE_LOGIC.is_role_available(role) then return end
+    local previous_role = GROUP_ROLE_LOGIC.get_role()
+    if not GROUP_ROLE_LOGIC.set_role(role, true) then return end
+    settings.group_role = role
+    settings.party_role = role -- compatibility mirror for older settings readers
+    local player = windower.ffxi.get_player()
+    if role == 'puller' and player then
+        camp_puller_name = player.name
+        if Camp_Assign_Puller then Camp_Assign_Puller(player.name)
+        elseif Party_Say then Party_Say(player.name .. ' is puller.') end
+    elseif previous_role == 'puller' and player and camp_puller_name == player.name then
+        camp_puller_name = nil
+        if Party_Say then Party_Say(player.name .. ' is no longer puller.') end
+    end
+    if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+end
+local GROUP_ROLE_CYCLE = Cycle_Button('Group Role', 'DPS: normal rotation. Nuke: magic damage and no physical WS rotation. Buff: give due buffs priority. Puller: assign camp pull duty. Healer: support-only combat role. Available roles depend on job. Leader/Follower/Semi are selected separately in Mode.', {
+    { key = 'dps', label = 'DPS', run = function() Set_Group_Role('dps') end },
+    { key = 'nuke', label = 'Nuke', run = function() Set_Group_Role('nuke') end,
+      available = function() return GROUP_ROLE_LOGIC.is_role_available('nuke') end },
+    { key = 'buff', label = 'Buff', run = function() Set_Group_Role('buff') end,
+      available = function() return GROUP_ROLE_LOGIC.is_role_available('buff') end },
+    { key = 'puller', label = 'Puller', run = function() Set_Group_Role('puller') end,
+      available = function() return GROUP_ROLE_LOGIC.is_role_available('puller') end },
+    { key = 'healer', label = 'Healer', run = function() Set_Group_Role('healer') end,
+      available = function() return GROUP_ROLE_LOGIC.is_role_available('healer') end },
+}, function() return GROUP_ROLE_LOGIC.get_role() end)
+local NUKE_CYCLE = Cycle_Button('Magic Burst', 'Click to change: Free Nuke, Burst Only, or Off.', {
     { key = 'free',  label = 'Free Nuke', run = function() Set_Nuke_Mode('free') end,
       available = function() return active_profile and active_profile.free_nuke end },
     { key = 'burst', label = 'Burst Only', run = function() Set_Nuke_Mode('burst') end },
     { key = 'off',   label = 'Off', run = function() Set_Nuke_Mode('off') end },
 }, function() return nuke_mode end)
-local WS_CYCLE = Cycle_Button('Skillchain', 'Click to change: Full Chain, Party Chain, or Opener Only.', {
-    { key = 'chain', label = 'Full Chain', run = function() Run('chainmode') end,
-      available = function() return Raw_WS_Chain and Raw_WS_Chain() end },
-    { key = 'party', label = 'Party Chain', run = function() Run('partychain') end },
-    { key = 'open',  label = 'Opener Only', run = function() Run('openmode') end },
-}, function() return ws_mode end)
+local WS_CYCLE = Cycle_Button('WS Behaviour', 'Smart Chain follows the preferred skillchain priority; Preset Chain follows your saved five-step sequence or the profile sequence; Spam WS uses the highest-priority available WS and waits through live chains; No Chain disables WS participation.', {
+    { key = 'smart', label = 'Smart Chain', run = function() Set_WS_Mode('smart') end },
+    { key = 'preset', label = 'Preset Chain', run = function() Set_WS_Mode('preset') end,
+      available = function() return Has_Configured_WS_Chain and Has_Configured_WS_Chain() end },
+    { key = 'spam', label = 'Spam WS', run = function() Set_WS_Mode('spam') end },
+    { key = 'none', label = 'No Chain', run = function() Set_WS_Mode('none') end },
+}, function() return Get_WS_Mode and Get_WS_Mode() or 'smart' end)
+local WS_TP_CYCLE = Cycle_Button('WS TP', 'Shared minimum TP for fresh skillchain starts and Spam WS. Preset chain steps may set their own TP.', {
+    { key = 1000, label = '1000', run = function() Set_WS_TP_Threshold(1000) end },
+    { key = 1500, label = '1500', run = function() Set_WS_TP_Threshold(1500) end },
+    { key = 2000, label = '2000', run = function() Set_WS_TP_Threshold(2000) end },
+    { key = 2500, label = '2500', run = function() Set_WS_TP_Threshold(2500) end },
+    { key = 3000, label = '3000', run = function() Set_WS_TP_Threshold(3000) end },
+}, function() return Get_WS_TP_Threshold and Get_WS_TP_Threshold() or 1000 end)
 local SKIN_CYCLE = Cycle_Button('Skin', 'Click to change the panel look: FFXI or FFXIV.', {
     { key = 1, label = 'FFXI',  run = function() Apply_Skin(1) end },
     { key = 2, label = 'FFXIV', run = function() Apply_Skin(2) end },
@@ -367,8 +406,10 @@ UI_H = {
     Radius_Tip = Radius_Tip,
     With_Target = With_Target,
     ROLE_CYCLE = ROLE_CYCLE,
+    GROUP_ROLE_CYCLE = GROUP_ROLE_CYCLE,
     NUKE_CYCLE = NUKE_CYCLE,
     WS_CYCLE = WS_CYCLE,
+    WS_TP_CYCLE = WS_TP_CYCLE,
     SKIN_CYCLE = SKIN_CYCLE,
     cleanup_collapsed = cleanup_collapsed,
     Accordion_Open_Group = Accordion_Open_Group,
@@ -543,24 +584,35 @@ local function Mute_Label()
     return game_muted and 'Mute Game: ON' or 'Mute Game: OFF'
 end
 local function Current_Label(b)
+    local label
     if b.dynamic_label then
         local ok, v = pcall(b.dynamic_label)
-        if ok and v then return v end
+        if ok and v then label = v end
     end
-    if b.start_stop then
-        return Start_Engine and 'Running' or 'Stopped'
+    if label == nil then
+        if b.start_stop then
+            label = Start_Engine and 'Running' or 'Stopped'
+        elseif b.scale_bar then
+            label = Scale_Bar_Label()
+        elseif b.mute_toggle then
+            label = Mute_Label()
+        else
+            label = b.label
+            if type(label) == 'function' then
+                label = Safe(label) or ''
+            end
+        end
     end
-    if b.scale_bar then
-        return Scale_Bar_Label()
+    label = tostring(label or '')
+    -- Boolean controls no longer waste button space spelling out ON/OFF.
+    -- Their existing status marker is red when inactive and green when active.
+    -- Keep the flag once discovered so multi-state controls that start at OFF
+    -- (for example Abyssea's colour cycle) remain visibly enabled afterwards.
+    if label:match(':%s*ON$') or label:match(':%s*OFF$') then
+        b.red_green_toggle = true
+        label = label:gsub(':%s*ON$', ''):gsub(':%s*OFF$', '')
     end
-    if b.mute_toggle then
-        return Mute_Label()
-    end
-    local label = b.label
-    if type(label) == 'function' then
-        return Safe(label) or ''
-    end
-    return label or ''
+    return label
 end
 -- Shrinks the font for long labels so they stay inside the button.
 local function Label_Base(text)
@@ -851,10 +903,11 @@ local function Resolve_Job_Settings()
         return job == j or (sub_job ~= '' and sub_job == j)
     end
     local entries = {}
-    local function add(label, tip, run, active, full_row)
+    local function add(label, tip, run, active, full_row, red_green_toggle)
         entries[#entries + 1] = {
             label = label, tip = tip, run = run, active = active,
             full_row = full_row, job_hdr = full_row,
+            red_green_toggle = red_green_toggle,
         }
     end
     local function quiet_save()
@@ -917,27 +970,11 @@ local function Resolve_Job_Settings()
     if not ok_bj then BatchBJobs = nil end
     local ok_rl, RangedLogic = pcall(require, 'Logic/Combat/rangedlogic')
     if not ok_rl then RangedLogic = nil end
-    local TWILIGHT_JOBS = { WHM = true, BLM = true, RDM = true, DRK = true, SMN = true, SCH = true, GEO = true }
     local CASTER_NUKE_JOBS = { BLM = true, RDM = true, SCH = true, GEO = true, DRK = true }
     -- Per-job option panels (only jobs with real settings).
     local function fill_job(j)
         if not show(j) then return end
         if not job_header(j) then return end
-        -- Twilight Cloak Impact toggle for all 7 equippable jobs (WHM/BLM/RDM/DRK/SMN/SCH/GEO)
-        if TWILIGHT_JOBS[j] then
-            local imp_on = (settings and settings.job_impact_enabled) or (BatchAMB and BatchAMB.state and BatchAMB.state.impact_enabled) or false
-            add('Impact: ' .. (imp_on and 'ON' or 'OFF'),
-                'Twilight Cloak: automatically cast Impact whenever its recast timer is ready.',
-                function()
-                    local next_val = not ((settings and settings.job_impact_enabled) or (BatchAMB and BatchAMB.state and BatchAMB.state.impact_enabled) or false)
-                    if settings then settings.job_impact_enabled = next_val end
-                    if BatchAMB and BatchAMB.set_impact then BatchAMB.set_impact(next_val) end
-                    quiet_save()
-                end,
-                function()
-                    return (settings and settings.job_impact_enabled) or (BatchAMB and BatchAMB.state and BatchAMB.state.impact_enabled) or false
-                end)
-        end
         -- Magic Type & High Tier Nuke (Free Nuke / MB Only - End of Chain)
         if CASTER_NUKE_JOBS[j] then
             local mtype = (settings and settings.job_magic_type) or (BatchAMB and BatchAMB.state and BatchAMB.state.magic_type) or 'Auto'
@@ -995,17 +1032,6 @@ local function Resolve_Job_Settings()
                     quiet_save()
                 end)
         end
-        if j == 'COR' then
-            add("Bolter's Roll",
-                "One-shot Bolter's Roll using Double-Up only (no Snake Eye / Crooked Cards).",
-                function()
-                    if BatchBJobs and BatchBJobs.use_bolters_roll_once then
-                        BatchBJobs.use_bolters_roll_once()
-                    else
-                        windower.send_command("input /ja 'Bolter's Roll' <me>")
-                    end
-                end)
-        end
         if j == 'THF' then
             local on = (Job_THF_TH_Mode and Job_THF_TH_Mode()) and true or false
             add('TH Mode: ' .. (on and 'ON' or 'OFF'),
@@ -1049,24 +1075,30 @@ local function Resolve_Job_Settings()
                 Job_Cycle('job_rdm_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
             end)
         elseif j == 'BRD' then
+            add('Mazurka', 'Manual movement-speed song. Uses Raptor Mazurka if learned and ready, otherwise Chocobo Mazurka. Works with Domo stopped.', function()
+                if Domo_Speed_BRD then Domo_Speed_BRD() end
+            end)
             local slots = (Job_BRD_Song_Slots and Job_BRD_Song_Slots()) or 4
-            local honor = (Job_BRD_Honor_March and Job_BRD_Honor_March()) and true or false
-            local aria = (Job_BRD_Aria and Job_BRD_Aria()) and true or false
-            add('Songs: ' .. tostring(slots), '4-song or 5-song set.', function()
+            add('Songs: ' .. tostring(slots), '4-song or 5-song rotation.', function()
                 if not settings then return end
                 settings.job_brd_song_slots = (slots == 4) and 5 or 4
                 quiet_save()
             end)
-            add('Honor March: ' .. (honor and 'ON' or 'OFF'), 'Requires appropriate instrument.', function()
-                if not settings then return end
-                settings.job_brd_honor_march = not honor
-                quiet_save()
-            end, function() return Job_BRD_Honor_March and Job_BRD_Honor_March() end)
-            add('Aria: ' .. (aria and 'ON' or 'OFF'), 'Aria of Passion.', function()
-                if not settings then return end
-                settings.job_brd_aria = not aria
-                quiet_save()
-            end, function() return Job_BRD_Aria and Job_BRD_Aria() end)
+            local function brd_gear(name, label, tip)
+                local owned = Job_BRD_Gear_Available and Job_BRD_Gear_Available(name) or false
+                add(label, tip .. ' Red = not owned; green = owned. Domo does not scan inventory.',
+                    function()
+                        if Job_BRD_Set_Gear_Available then Job_BRD_Set_Gear_Available(name, not owned) end
+                    end,
+                    function() return Job_BRD_Gear_Available and Job_BRD_Gear_Available(name) or false end,
+                    false, true)
+            end
+            brd_gear('Gjallarhorn', 'Gjallarhorn', 'Relic wind instrument.')
+            brd_gear('Daurdabla', 'Daurdabla', 'Empyrean string instrument.')
+            brd_gear('Marsyas', 'Marsyas', 'Aeonic instrument; owning it enables the Honor March song in the BRD rotation.')
+            brd_gear('Miracle Cheer', 'Miracle Cheer', 'Optional instrument; mark green only if owned.')
+            brd_gear('Carnwenhan', 'Carnwenhan', 'Mythic dagger; Domo equips it in main hand for the song rotation.')
+            brd_gear('Loughnashade', 'Aria', 'Sortie Prime instrument Loughnashade; owning it enables the Aria of Passion song in the BRD rotation.')
             local requiem = (Job_BRD_Requiem and Job_BRD_Requiem()) and true or false
             local lullaby = (Job_BRD_Lullaby and Job_BRD_Lullaby()) and true or false
             add('Requiem: ' .. (requiem and 'ON' or 'OFF'), 'Foe Requiem (damage over time) on each enemy, highest tier you have. Turn off for mobs it is bad against.', function()
@@ -1079,6 +1111,10 @@ local function Resolve_Job_Settings()
                 settings.job_brd_lullaby = not lullaby
                 quiet_save()
             end, function() return Job_BRD_Lullaby and Job_BRD_Lullaby() end)
+        elseif j == 'DNC' then
+            add('Chocobo Jig II', 'Manual movement-speed ability. Respects its recast and does not interrupt another action. Works with Domo stopped.', function()
+                if Domo_Speed_DNC then Domo_Speed_DNC() end
+            end)
         elseif j == 'NIN' then
             local utsu = (Job_NIN_Utsusemi and Job_NIN_Utsusemi()) and true or false
             local el = (Job_NIN_Element and Job_NIN_Element()) or 'Auto'
@@ -1089,6 +1125,9 @@ local function Resolve_Job_Settings()
                 Job_Cycle('job_nin_element', JobSettings_Elements and JobSettings_Elements() or { 'Auto' })
             end)
         elseif j == 'SMN' then
+            add('Fleet Wind', 'Manual movement-speed action: summon Garuda, use Fleet Wind, then stop. Works with Domo stopped.', function()
+                if Domo_Speed_SMN then Domo_Speed_SMN() end
+            end)
             local mode = (settings and settings.job_smn_mode) or 'Normal'
             local cur = (Job_SMN_Avatar and Job_SMN_Avatar()) or 'Ifrit'
             add('Mode: ' .. tostring(mode), 'Mewling forces Cait Sith.', function()
@@ -1123,13 +1162,14 @@ local function Resolve_Job_Settings()
                 'Master Level SCH uses the profile solo skillchain tree.', function() end)
         elseif j == 'GEO' then
             local indi = (Job_GEO_Indi and Job_GEO_Indi()) or 'Indi-Fury'
-            local ent = (Job_GEO_Entrust and Job_GEO_Entrust()) or 'Indi-Haste'
+            local ent = (Job_GEO_Entrust and Job_GEO_Entrust()) or 'Auto'
             local geo = (Job_GEO_Spell and Job_GEO_Spell()) or 'Geo-Frailty'
             add('Indi: ' .. indi:gsub('Indi%-', ''), 'Your Indi bubble.', function()
                 Job_Cycle('job_geo_indi', JobSettings_Geo_Indi and JobSettings_Geo_Indi() or { 'Indi-Fury' })
             end)
-            add('Entrust: ' .. ent:gsub('Indi%-', ''), 'Indi via Entrust.', function()
-                Job_Cycle('job_geo_entrust', JobSettings_Geo_Indi and JobSettings_Geo_Indi() or { 'Indi-Haste' })
+            add('Entrust: ' .. (ent == 'Auto' and 'Auto' or ent:gsub('Indi%-', '')),
+                'Auto uses the profile party-aware Entrust rotation; otherwise overrides all profile Entrust spells with this Indi selection.', function()
+                Job_Cycle('job_geo_entrust', JobSettings_Geo_Entrust and JobSettings_Geo_Entrust() or { 'Auto', 'Indi-Fury' })
             end)
             add('Geo: ' .. geo:gsub('Geo%-', ''), 'Luopan spell.', function()
                 Job_Cycle('job_geo_spell', JobSettings_Geo_Spells and JobSettings_Geo_Spells() or { 'Geo-Frailty' })
@@ -1164,6 +1204,7 @@ local function Resolve_Job_Settings()
                         b.tip = e.tip
                         b.run = e.run
                         b.active = e.active
+                        b.red_green_toggle = e.red_green_toggle
                         b.partytext = nil
                         b.full_row = e.full_row
                         b.job_hdr = e.job_hdr
@@ -1173,6 +1214,7 @@ local function Resolve_Job_Settings()
                         b.tip = nil
                         b.run = nil
                         b.active = nil
+                        b.red_green_toggle = nil
                         b.full_row = nil
                         b.job_hdr = nil
                     end
@@ -1467,12 +1509,15 @@ local function Layout(skip_compute)
             elseif waiting then
                 mark:color(255, 70, 70)
                 mark:alpha(115)
+            elseif b.red_green_toggle and not Is_Active(b) then
+                mark:color(255, 70, 70)
+                mark:alpha(90)
             else
                 mark:color(120, 230, 140)
                 mark:alpha(80)
             end
             Band(mark, bx + bw / 2, by + bh / 2, bw - 2 * s, bh - 2 * s, FILL)
-            mark:visible(visible and (gated or waiting or Is_Active(b)))
+            mark:visible(visible and (gated or waiting or Is_Active(b) or b.red_green_toggle))
         else
             O.marks[b.i]:visible(false)
         end
@@ -1563,7 +1608,35 @@ local function Set_Text(key, obj, value)
         obj:text(value)
     end
 end
--- Title bar: "Domo BLM/WHM ML40" (job/sub + master level when known).
+-- Title bar: job/sub + master level, with JP progress for level-99 jobs
+-- that have not reached ML99. Stored JP is refreshed on job change or every
+-- 30 minutes so the title does not poll the job-point table continuously.
+local jp_display_cache = nil
+local jp_display_job = nil
+local jp_display_refreshed_at = 0
+local JP_DISPLAY_REFRESH_SECONDS = 1800
+local function Job_Point_Display(player, master_level)
+    local main_level = tonumber(player and player.main_job_level) or 0
+    local ml = tonumber(master_level) or 0
+    if main_level < 99 or ml >= 99 then
+        return nil
+    end
+    local job = tostring(player.main_job or current_job or ''):lower()
+    if job == '' then return nil end
+    local now = os.time()
+    if jp_display_job ~= job or now - jp_display_refreshed_at >= JP_DISPLAY_REFRESH_SECONDS then
+        local jp = player.job_points and player.job_points[job]
+        if jp then
+            jp_display_cache = (tonumber(jp.jp_spent) or 0) + (tonumber(jp.jp) or 0)
+        else
+            jp_display_cache = nil
+        end
+        jp_display_job = job
+        jp_display_refreshed_at = now
+    end
+    if jp_display_cache == nil then return nil end
+    return string.format('JP %d / 2100', jp_display_cache)
+end
 local function Panel_Title()
     local player = windower.ffxi.get_player()
     if not player then
@@ -1591,6 +1664,10 @@ local function Panel_Title()
     end
     if type(ml) == 'number' and ml > 0 then
         parts[#parts + 1] = 'ML' .. tostring(ml)
+    end
+    local jp_label = Job_Point_Display(player, ml)
+    if jp_label then
+        parts[#parts + 1] = jp_label
     end
     return table.concat(parts, ' ')
 end

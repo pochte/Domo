@@ -94,7 +94,6 @@ function Bd_Get(key)
     return Bd_Value(key)
 end
 local function Fmt(key, v)
-    if type(v) ~= 'number' then return tostring(v or '') end
     if key == 'combat' or key == 'cast_min' then
         return string.format('%.2f', v)
     end
@@ -110,7 +109,7 @@ function Bd_Describe(key)
         cast_max = 'up to ' .. CAST_MAX_LIMIT,
         cast_min = 'not below Combat (' .. Fmt('combat', battle_distance.combat) .. ')',
     })[key]
-    return string.format('%s %s yalms (%s)', tostring(NAMES[key] or key), Fmt(key, v), tostring(limit or 'default'))
+    return string.format('%s %s yalms (%s)', NAMES[key], Fmt(key, v), limit)
 end
 function Bd_Set(key, value)
     if not battle_distance or not NAMES[key] or type(value) ~= 'number' then

@@ -159,15 +159,30 @@ local function Has_Buff(name)
     end
     return false
 end
+local function In_KRT()
+    local info = windower.ffxi.get_info()
+    local zone = info and info.zone
+    if zone == 190 then
+        return true
+    end
+    local zone_res = zone and res and res.zones and res.zones[zone]
+    return zone_res and Lower(zone_res.en) == "king ranperre's tomb" or false
+end
 local function Active_Buff_Names()
     local out, seen = {}, {}
     local pl = Player()
     if not pl or not pl.buffs then
         return out
     end
+    local in_krt = In_KRT()
     for _, id in ipairs(pl.buffs) do
         local b = res.buffs[id]
-        if b and b.en and not seen[b.en] then
+        -- Evasion Down is deliberately left alone in King Ranperre's Tomb:
+        -- the bats reapply it repeatedly, so cleansing it creates a loop.
+        if b and b.en
+            and not (in_krt and Lower(b.en) == 'evasion down')
+            and not seen[b.en]
+        then
             seen[b.en] = true
             out[#out + 1] = b.en
         end

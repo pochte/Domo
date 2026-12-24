@@ -1,7 +1,32 @@
 -- ============================================================================
--- Logic/Jobs/BuffLogic.lua
--- Buff_Tick (dispel, mob-specific spells, JAs, self/entrust/party buffs) & Buff_Monitor.
+-- Logic/Combat/Jobs/BuffLogic.lua
+-- Buff_Tick (SMN tick dispatch, dispel, mob-specific spells, JAs,
+-- self/entrust/party buffs) & Buff_Monitor.
 -- ============================================================================
+local function Domo_Run_SMN_Tick()
+    if current_job ~= 'SMN' or not SMN_Tick then
+        return false
+    end
+    if Yield_Safe_Pcall then
+        local ok, acted = Yield_Safe_Pcall(SMN_Tick)
+        if not ok then
+            if windower and windower.add_to_chat then
+                windower.add_to_chat(167, '[Domo][SMN] SMN_Tick error: ' .. tostring(acted))
+            end
+            return false
+        end
+        return acted and true or false
+    end
+    local ok, acted = pcall(SMN_Tick)
+    if not ok then
+        if windower and windower.add_to_chat then
+            windower.add_to_chat(167, '[Domo][SMN] SMN_Tick error: ' .. tostring(acted))
+        end
+        return false
+    end
+    return acted and true or false
+end
+
 function Buff_Tick()
     if BRD_May_Sing and not BRD_May_Sing() then
         return
@@ -17,6 +42,10 @@ function Buff_Tick()
     if not player then return end
     local now = os.clock()
     Update_Job_Profile()
+    -- SMN owns its avatar rotation, wards, rage pacts, Favor, and Siphon.
+    if Domo_Run_SMN_Tick() then
+        return
+    end
     -- 1. DEBUFF LOGIC :Once per mob
     if active_profile.debuffs then
         Ensure_Debuff_Target()

@@ -7,9 +7,16 @@ function Targeting()
 while Start_Engine do
 local player = windower.ffxi.get_player()
 if player then
+-- Engage OFF keeps the character out of new fights and stops pre-engage chasing.
+-- Existing fights are left intact; support/job logic continues in its own ticks.
+if settings and settings.engage == false and player.status ~= 1 then
+    pending_target_id = nil
+    pending_target_time = 0
+    if combat_locked_target_id or managed_target_id then Clear_Combat_Target() end
+    windower.ffxi.follow(0)
 -- FOLLOWER SAFETY: a follower selects, engages and fights nothing until
 -- the leader has started (FollowerGate.lua).
-if Follower_Idle and Follower_Idle() then
+elseif Follower_Idle and Follower_Idle() then
 -- idle
 -- COMBAT LOCK
 -- Always let the current fight continue, even when a trust

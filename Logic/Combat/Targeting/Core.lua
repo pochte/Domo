@@ -400,6 +400,7 @@ end
 -- Direct engage. Does not use Engage_Target() so Semi-Auto still works.
 -- kind: 'ph' | 'nm'
 function NM_Hunt_Engage(mob, kind)
+    if settings and settings.engage == false then return false end
     if not mob or not mob.id then
         return false
     end
@@ -468,6 +469,11 @@ function NM_Hunt_Engage_PH(mob)
     return NM_Hunt_Engage(mob, 'ph')
 end
 local function NM_Hunt_Tick()
+    if settings and settings.engage == false then
+        nm_hunt_engage_id = nil
+        NM_Hunt_Clear_Chase()
+        return
+    end
     if not settings or not settings.show_mob_id then
         nm_hunt_last_id = nil
         nm_hunt_engage_id = nil

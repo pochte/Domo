@@ -6,11 +6,12 @@
 local NonUICommands = {}
 NonUICommands.LIST = {
     { cmd = '//domo start | stop | hold',              desc = 'Start, stop, or pause automation without changing role' },
-    { cmd = '//domo set <Player> <role>',              desc = 'Assign leader, follower, puller, or healer role across party' },
+    { cmd = '//domo set <Player> <role>',              desc = 'Assign an operating Mode (leader/follower) or Group Role (DPS/Nuke/Buff/Puller/Healer) across party' },
     { cmd = '/p The leader is <Player>',               desc = 'Explicit party chat command to transfer leader authority' },
     { cmd = '/p Trust Check',                          desc = 'Finish current fight, scan party players, and fill missing trust slots' },
     { cmd = '//domo pullmode on | off',                desc = 'Toggle Pull Mode state machine directly via command' },
-    { cmd = '//domo wsmode <mode>',                    desc = 'Set WS mode: Party Chain, Opener Only, Closer Only, Follow Chain, Spam, Silent' },
+    { cmd = '//domo wsmode <mode>',                    desc = 'Set WS behaviour: smart, preset, spam, none' },
+    { cmd = '//domo wschain list | new | clear | add ...',    desc = 'Edit the five-step Preset Chain; add exact WS names, skillchain properties, or elements' },
     { cmd = '//domo rangedws ranged | melee',          desc = 'Switch RNG/COR WS mode between Ranged and Melee' },
     { cmd = '//domo convert idle | safe | whenever',   desc = 'Set RDM Convert safety mode' },
     { cmd = '//domo impact on | off',                  desc = 'Toggle auto-casting Impact whenever recast is up' },

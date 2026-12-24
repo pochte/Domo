@@ -25,7 +25,7 @@ local BARSPELLS_STATUS = {
 }
 local AVATARS = {
     'Ifrit', 'Titan', 'Leviathan', 'Garuda', 'Shiva', 'Ramuh',
-    'Fenrir', 'Diabolos', 'Carbuncle', 'Cait Sith', 'Siren', 'Atomos',
+    'Fenrir', 'Diabolos', 'Carbuncle', 'Cait Sith', 'Siren',
 }
 local COR_ROLLS = {
     "Fighter's", 'Chaos', "Wizard's", "Evoker's", "Corsair's",
@@ -40,6 +40,10 @@ local GEO_INDI = {
 local GEO_SPELLS = {
     'Geo-Frailty', 'Geo-Malaise', 'Geo-Gravity', 'Geo-Refresh',
 }
+-- Entrust can either retain the profile's party-aware spell/target rotation (Auto),
+-- or replace every profile Entrust spell with the same selected Indi spell.
+local GEO_ENTRUST = { 'Auto' }
+for _, spell in ipairs(GEO_INDI) do GEO_ENTRUST[#GEO_ENTRUST + 1] = spell end
 -- RUN runes (elemental wheel)
 local RUN_RUNES = {
     'Ignis', 'Gelus', 'Flabra', 'Tellus', 'Sulpor', 'Unda', 'Lux', 'Tenebrae',
@@ -70,6 +74,13 @@ function Job_Override_Name(name, job)
                 return v
             end
         end
+    elseif job == 'GEO' then
+        for _, n in ipairs(GEO_INDI) do
+            if n == name then return Job_GEO_Indi() end
+        end
+        for _, n in ipairs(GEO_SPELLS) do
+            if n == name then return Job_GEO_Spell() end
+        end
     end
     return name
 end
@@ -97,6 +108,7 @@ function JobSettings_Barspells_Status() return BARSPELLS_STATUS end
 function JobSettings_Avatars() return AVATARS end
 function JobSettings_Cor_Rolls() return COR_ROLLS end
 function JobSettings_Geo_Indi() return GEO_INDI end
+function JobSettings_Geo_Entrust() return GEO_ENTRUST end
 function JobSettings_Geo_Spells() return GEO_SPELLS end
 function JobSettings_Run_Runes() return RUN_RUNES end
 local function S()
@@ -239,7 +251,16 @@ function Job_SMN_Avatar()
         return 'Cait Sith'
     end
     local v = S() and S().job_smn_avatar
-    return (v and v ~= '') and v or 'Ifrit'
+    -- Atomos is a two-hour ability, not a selectable avatar. Also recover
+    -- safely from stale/invalid values persisted by older settings files.
+    for _, avatar in ipairs(AVATARS) do
+        if v == avatar then return v end
+    end
+    if S() and v ~= 'Garuda' then
+        S().job_smn_avatar = 'Garuda'
+        Silent_Save()
+    end
+    return 'Garuda'
 end
 -- --- COR ---
 function Job_COR_Roll1()
@@ -287,15 +308,40 @@ function Job_NIN_Toggle_Element(name)
     S().job_nin_element = name
     Silent_Save()
 end
--- --- BRD (Funkworkz-style slots + rare song toggles) ---
+-- --- BRD gear ownership + song controls ---
+-- These are manual ownership flags. Domo deliberately does not scan inventory.
+local BRD_GEAR_KEYS = {
+    Gjallarhorn = 'job_brd_gjallarhorn',
+    Daurdabla = 'job_brd_daurdabla',
+    Marsyas = 'job_brd_marsyas',
+    ['Miracle Cheer'] = 'job_brd_miracle_cheer',
+    Carnwenhan = 'job_brd_carnwenhan',
+    Loughnashade = 'job_brd_aria',
+}
+function Job_BRD_Gear_Available(name)
+    local key = BRD_GEAR_KEYS[name]
+    return key ~= nil and S() ~= nil and S()[key] == true or false
+end
+function Job_BRD_Set_Gear_Available(name, on)
+    local key = BRD_GEAR_KEYS[name]
+    if not key or not S() then return false end
+    S()[key] = on and true or false
+    Silent_Save()
+    return true
+end
+function Job_BRD_Gjallarhorn() return Job_BRD_Gear_Available('Gjallarhorn') end
+function Job_BRD_Daurdabla() return Job_BRD_Gear_Available('Daurdabla') end
+function Job_BRD_Marsyas() return Job_BRD_Gear_Available('Marsyas') end
+function Job_BRD_Miracle_Cheer() return Job_BRD_Gear_Available('Miracle Cheer') end
+function Job_BRD_Carnwenhan() return Job_BRD_Gear_Available('Carnwenhan') end
 function Job_BRD_Song_Slots()
     local v = S() and tonumber(S().job_brd_song_slots)
     if v == 5 then return 5 end
     return 4
 end
 function Job_BRD_Honor_March()
-    if S() and S().job_brd_honor_march == false then return false end
-    return true  -- default on if they have it; profile may still lack instrument
+    -- Honor March is available only when the user marks Marsyas as owned.
+    return Job_BRD_Marsyas()
 end
 -- Debuff songs. Requiem (damage over time) is on by default; turn it off for mobs that it
 -- hurts you against. Lullaby (sleep) is situational, so it is off by default.
@@ -307,12 +353,14 @@ function Job_BRD_Lullaby()
     return S() and S().job_brd_lullaby and true or false
 end
 function Job_BRD_Aria()
-    return S() and S().job_brd_aria and true or false
+    -- The Aria availability toggle represents ownership of the Sortie
+    -- instrument Loughnashade; no Sortie weapon is listed in the generic gear list.
+    return Job_BRD_Gear_Available('Loughnashade')
 end
 -- Built song list for combat: guided set + toggles.
 -- Order follows the modern Bard guide (BG-Wiki, Funkworkz): two Marches are the best pair, then
 -- Minuet V and a second Minuet for the melee. Madrigal is safe to skip nowadays (accuracy is
--- easy to cap), so it is only a late filler. Ballad is the last filler, for mage support.
+-- easy to cap), so it is only a late filler. Ballad is handled separately for mage players.
 function Job_BRD_Songs()
     local slots = Job_BRD_Song_Slots()
     local songs = {}
@@ -336,7 +384,6 @@ function Job_BRD_Songs()
         push("Sentinel's Scherzo")
     end
     push('Blade Madrigal')
-    push("Mage's Ballad III")
     return songs
 end
 function Job_BRD_Toggle_Song(name)
@@ -349,7 +396,10 @@ function Job_GEO_Indi()
 end
 function Job_GEO_Entrust()
     local v = S() and S().job_geo_entrust
-    return (v and v ~= '') and v or 'Indi-Haste'
+    if not v or v == '' then return 'Auto' end
+    -- Older settings used Indi-Haste as the implicit default. Treat that legacy
+    -- value as an explicit selection; only a missing value becomes Auto.
+    return v
 end
 function Job_GEO_Spell()
     local v = S() and S().job_geo_spell

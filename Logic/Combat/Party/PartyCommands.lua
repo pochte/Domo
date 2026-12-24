@@ -28,7 +28,7 @@ local function Party_Say_Allowed(msg)
     if m:find('^please summon ') or m:find('^please dismiss ') then return true end
     if m:find('^summon .+ please') or m:find('^dismiss .+ please') then return true end
     if m:find('^sync ') or m == 'sync off' then return true end
-    if m:find(' is puller%.?$') then return true end
+    if m:find(' is puller%.?$') or m:find(' is no longer puller%.?$') then return true end
     if m:find('^next floor') then return true end
     -- Leader soft-reject for missing trust (short, actionable).
     if m:find("^sorry, don't have ") or m:find('^sorry, dont have ') then return true end
@@ -1416,8 +1416,19 @@ local function Cleanse_Tick(roster)
     end
     local now = os.clock()
     local ignore = {}
-    for _, n in ipairs(Opt('cleanse_ignore', { 'Evasion Down' })) do
-        ignore[string.lower(n)] = true
+    local info = windower.ffxi.get_info()
+    local in_krt = info and info.zone == 190
+    for _, n in ipairs(Opt('cleanse_ignore', {})) do
+        local key = string.lower(n)
+        -- Evasion Down is ignored only in King Ranperre's Tomb. Outside KRT,
+        -- it remains eligible for normal cleansing even if an older saved
+        -- settings file still contains it in cleanse_ignore.
+        if key ~= 'evasion down' or in_krt then
+            ignore[key] = true
+        end
+    end
+    if in_krt then
+        ignore['evasion down'] = true
     end
     local delay = My_Turn_Delay(roster, Opt('cleanse_step', 2), 0)
     if not delay then
@@ -2402,39 +2413,81 @@ windower.register_event('chat message', function(message, sender, mode, gm)
         Defer_Party_Cmd(is_self, sender, text, function() Run_Trust_Command(trust_kind, trust_arg, sender) end)
         return
     end
-    -- Explicit role assignment: "set <PlayerName> follower|leader|puller|healer"
+    -- Group Puller announcements synchronize the selected puller across clients.
+    do
+        local puller_name = text:match('^([%a]+) is puller%.?$')
+        local cleared_name = text:match('^([%a]+) is no longer puller%.?$')
+        if puller_name or cleared_name then
+            if not is_self and not Party_Is_Trusted(sender) then
+                Say('Ignored puller assignment from ' .. sender .. ' (not trusted).')
+                return
+            end
+            Defer_Party_Cmd(is_self, sender, text, function()
+                local name = puller_name or cleared_name
+                name = name:sub(1, 1):upper() .. name:sub(2):lower()
+                if puller_name then
+                    camp_puller_name = name
+                elseif camp_puller_name and camp_puller_name:lower() == name:lower() then
+                    camp_puller_name = nil
+                end
+            end)
+            return
+        end
+    end
+    -- Explicit assignment: set <PlayerName> <leader|follower|dps|nuke|buff|puller|healer>.
+    -- Leader/Follower are operating Modes; the remaining values are Group Roles.
     do
         local target_p, target_r = text:match('^set%s+([%a]+)%s+([%a]+)$')
         if target_p and target_r then
-            local valid = { leader = true, follower = true, puller = true, healer = true }
+            local valid = {
+                leader = true, follower = true,
+                dps = true, nuke = true, buff = true, puller = true, healer = true,
+            }
             if valid[target_r] then
                 if not is_self and not Party_Is_Trusted(sender) then
                     Say('Ignored "' .. text .. '" from ' .. sender .. ' (not trusted).')
                     return
                 end
                 Defer_Party_Cmd(is_self, sender, text, function()
-                local clean_p = target_p:sub(1, 1):upper() .. target_p:sub(2):lower()
-                local ok_pm, PlayMode = pcall(require, 'Logic/Combat/Jobs/PlayMode')
-                local me = windower.ffxi.get_player()
-                if me and string.lower(clean_p) == string.lower(me.name) then
-                    if ok_pm and PlayMode and PlayMode.set_role then
-                        PlayMode.set_role(target_r, true)
-                    end
-                    if settings then
+                    local clean_p = target_p:sub(1, 1):upper() .. target_p:sub(2):lower()
+                    local ok_pm, PlayMode = pcall(require, 'Logic/Combat/Jobs/PlayMode')
+                    local me = windower.ffxi.get_player()
+                    local is_me = me and string.lower(clean_p) == string.lower(me.name)
+                    if is_me and (target_r == 'leader' or target_r == 'follower') then
+                        settings.semi_auto = false
+                        settings.role_set_by_user = true
+                        settings.default_role = target_r
                         settings.force_leader = (target_r == 'leader')
+                        if target_r == 'leader' then
+                            settings.assist = ''
+                            settings.autotarget = true
+                        else
+                            settings.autotarget = false
+                        end
+                        if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+                        Say('Mode set to ' .. target_r .. '.')
+                    elseif is_me then
+                        local previous_group_role = ok_pm and PlayMode and PlayMode.get_role and PlayMode.get_role() or 'dps'
+                        if ok_pm and PlayMode and PlayMode.set_role
+                            and (not PlayMode.is_role_available or PlayMode.is_role_available(target_r))
+                            and PlayMode.set_role(target_r, true) then
+                            settings.group_role = target_r
+                            settings.party_role = target_r
+                            if target_r == 'puller' then
+                                if Camp_Assign_Puller then Camp_Assign_Puller(me.name) else camp_puller_name = me.name end
+                            elseif previous_group_role == 'puller' and camp_puller_name == me.name then
+                                camp_puller_name = nil
+                                if Party_Say then Party_Say(me.name .. ' is no longer puller.') end
+                            end
+                            if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+                            Say('Group Role set to ' .. target_r .. '.')
+                        end
                     end
-                    Say('Role set to ' .. target_r .. '.')
-                end
-                if target_r == 'leader' then
-                    if ok_pm and PlayMode and PlayMode.set_leader then
-                        PlayMode.set_leader(clean_p)
+                    if target_r == 'leader' and not is_me then
+                        if ok_pm and PlayMode and PlayMode.set_leader then PlayMode.set_leader(clean_p) end
+                        if settings then settings.assist = clean_p; settings.force_leader = false end
+                        Say('Leader set to ' .. clean_p .. '.')
                     end
-                    if settings and me and string.lower(clean_p) ~= string.lower(me.name) then
-                        settings.assist = clean_p
-                        settings.force_leader = false
-                    end
-                    Say('Leader set to ' .. clean_p .. '.')
-                end
                 end)
                 return
             end
@@ -2724,9 +2777,9 @@ function Party_Command(command, args, raw_args)
     if command == 'set' then
         local target_p = raw_args[2]
         local target_r = args[3] and string.lower(args[3])
-        local valid = { leader = true, follower = true, puller = true, healer = true }
+        local valid = { leader = true, follower = true, dps = true, nuke = true, buff = true, puller = true, healer = true }
         if not target_p or not target_r or not valid[target_r] then
-            print('//domo set <PlayerName> follower|leader|puller|healer')
+            print('//domo set <PlayerName> leader|follower|dps|nuke|buff|puller|healer')
             return true
         end
         local clean_p = target_p:sub(1, 1):upper() .. target_p:sub(2):lower()
@@ -2885,7 +2938,7 @@ end)
 -- DROP-IN BLOCK FOR: Domo/Logic/Combat/Party/PartyCommands.lua
 -- Purpose:
 --   1. Prevents start/stop/hold from changing role or reassigning leader.
---   2. Handles "set <PlayerName> follower|leader|puller|healer" in chat & cmd.
+--   2. Handles "set <PlayerName> leader|follower|dps|nuke|buff|puller|healer" in chat & cmd.
 --   3. Handles "The leader is <PlayerName>" in party chat.
 --   4. Provides PartyCommands.set_leader_to_target() for the UI button.
 -- ============================================================================
@@ -2894,7 +2947,7 @@ local function normalize_player(name)
     if not name or name == '' then return nil end
     return name:sub(1, 1):upper() .. name:sub(2):lower()
 end
--- Handles: set <PlayerName> follower|leader|puller|healer
+-- Handles: set <PlayerName> leader|follower|dps|nuke|buff|puller|healer
 function Set_Leader_To_Target()
     local target = windower.ffxi.get_mob_by_target('t')
     if not target or not target.name or target.is_npc then

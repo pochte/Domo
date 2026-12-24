@@ -2,6 +2,7 @@
 -- Loaded by UI.lua after helpers are placed in UI_H.
 local H = UI_H or {}
 local Run = H.Run
+local NUKE_CYCLE = H.NUKE_CYCLE
 local Trust_Slots = H.Trust_Slots
 local Zone_Group = H.Zone_Group
 local PERSONAL_TRUST_SLOTS = (UI_C and UI_C.PERSONAL_TRUST_SLOTS) or 5
@@ -30,15 +31,69 @@ if UI_ZONE_PHARMACY then ZONE_GROUPS[#ZONE_GROUPS + 1] = UI_ZONE_PHARMACY end
 if UI_ZONE_GATHER then ZONE_GROUPS[#ZONE_GROUPS + 1] = UI_ZONE_GATHER end
 -- SECTIONS in display order within each tab (tab number is on each section).
 SECTIONS = {}
-append(SECTIONS, UI_SEC_CONTROLS)          -- tab 1: Controls
--- Pharmacy moved into Controls (tab 1)
-if UI_ZONE_PHARMACY then
-    SECTIONS[#SECTIONS + 1] = {
-        tab = 1,
-        title = 'CONTROLS: Pharmacy',
-        buttons = UI_ZONE_PHARMACY,
-    }
+-- Controls sections are authored explicitly in sections/controls.lua so their
+-- order and grouping stay predictable; do not regroup them by button labels here.
+append(SECTIONS, UI_SEC_CONTROLS)
+-- Mage-wide controls and the existing healer/pharmacy controls share one
+-- Magic Options section. Impact and Magic Burst are global mage controls, not
+-- per-job settings.
+local ok_amb, BatchAMB = pcall(require, 'Logic/Combat/BatchAMB')
+if not ok_amb then BatchAMB = nil end
+local function Impact_Enabled()
+    return settings and settings.job_impact_enabled == true or false
 end
+local function Set_Impact_Enabled(value)
+    if settings then settings.job_impact_enabled = value and true or false end
+    if BatchAMB and BatchAMB.set_impact then BatchAMB.set_impact(value) end
+    if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+end
+local magic_buttons = {
+    { label = 'Buffs', toggle = 'buffs', active = function() return settings and settings.buffs_active end,
+      tip = 'Turn buff maintenance on or off.' },
+    { label = 'Rest', toggle = 'rest', active = function() return settings and settings.rest_active end,
+      tip = 'Turn mage resting on or off.' },
+}
+if NUKE_CYCLE then magic_buttons[#magic_buttons + 1] = NUKE_CYCLE end
+magic_buttons[#magic_buttons + 1] = {
+    label = 'Impact: OFF',
+    tip = 'Attempt Impact once during each valid magic-burst window when learned, off recast, and affordable. GearSwap handles the Twilight Cloak.',
+    run = function() Set_Impact_Enabled(not Impact_Enabled()) end,
+    active = Impact_Enabled,
+    red_green_toggle = true,
+    dynamic_label = function() return Impact_Enabled() and 'Impact: ON' or 'Impact: OFF' end,
+}
+
+-- Keep the existing pharmacy controls and healer handlers intact in this
+-- section; only their grouping/title changes.
+if UI_ZONE_PHARMACY then
+    for i, button in ipairs(UI_ZONE_PHARMACY) do
+        if not (i == 1 and button.cleanup_hdr == 'pharmacy') then
+            magic_buttons[#magic_buttons + 1] = button
+        end
+    end
+end
+magic_buttons[#magic_buttons + 1] = {
+    label = 'Healer: OFF',
+    tip = 'ON: if you can heal, you heal the others in your party: Cure on any job that has it, Curing Waltz on main or sub DNC (COR/DNC too), Magic Fruit / Wild Carrot on BLU. Works with Domo stopped.',
+    run = function() Run('healer') end,
+    active = function() return Healer_On and Healer_On() end,
+    dynamic_label = function()
+        return (Healer_On and Healer_On()) and 'Healer: ON' or 'Healer: OFF'
+    end,
+}
+magic_buttons[#magic_buttons + 1] = {
+    label = 'Heal at: 70%',
+    tip = 'Heal party members who drop below this HP %. Click to cycle 50 / 60 / 70 / 80 / 90. You only heal yourself below 40%.',
+    run = function() Run('healer threshold') end,
+    dynamic_label = function()
+        return 'Heal at: ' .. tostring(Healer_Threshold and Healer_Threshold() or 70) .. '%'
+    end,
+}
+table.insert(SECTIONS, 3, {
+    tab = 1,
+    title = 'CHARACTER: Magic Options',
+    buttons = magic_buttons,
+})
 append(SECTIONS, UI_SEC_TRUSTS)            -- tab 2: Trusts
 append(SECTIONS, UI_SEC_JOB)               -- tab 3: Job
 -- Tab 4: Utility (Cleanup, Gather Modes, Crafting)

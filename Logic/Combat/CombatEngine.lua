@@ -1,16 +1,9 @@
 -- ============================================================================
 -- Logic/Combat/CombatEngine.lua
--- Weaponskill selection, Engine(), SC_Monitor, DNC actions, Buff/Cure
--- monitors extracted from Domo.lua.
+-- Engine(), DNC actions, Buff/Cure monitors extracted from Domo.lua.
+-- Weaponskill selection and SC_Monitor now live in Weaponskill/.
 -- ============================================================================
 
-function Next_WS()
-local closers = Get_WS_Closers()
-if not closers or #closers == 0 then return nil end
-local ws = closers[ws_index]
-ws_index = (ws_index % #closers) + 1
-return ws
-end
 -- NOTE: HeadingTo, TurnToTarget and Combat now live in TargetLogic.lua.
 -- NOTE:
 -- Origin_Distance, Set_Origin and Path_To_Origin are now supplied by
@@ -38,62 +31,6 @@ isBusy = isBusy - 1
 end
 end
 coroutine.sleep(1)
-end
-end
-function SC_Monitor()
-while Start_Engine do
-local player = windower.ffxi.get_player()
-if player
-and not ((current_job == 'RDM' or current_job == 'GEO') and Debuff_Pending and Debuff_Pending())
-and player.status == 1
-and isBusy < 1
-and player.vitals.tp >= 1000
-and not (Follower_Idle and Follower_Idle())
-then
-local target = windower.ffxi.get_mob_by_target('t')
-if target and sc_ready and sc_ready(target.id) then
-local chain = Get_WS_Chain()
-if chain then
--- Ordered chain: step N has landed, so entry N + 1 is next.
--- Past the last entry the chain is finished; the opener fires
--- again once the window is gone.
-local step = sc_get_step and sc_get_step(target.id)
-local nxt = step and chain[step + 1]
-if nxt and player.vitals.tp >= nxt[2] then
-windower.send_command('input /ws \"' .. nxt[1] .. '\" <t>')
-isBusy = Action_Delay
-dnc_flourish_pending = true
-end
-elseif ws_mode == 'party' then
--- Partychain: continue the open skillchain with the best weaponskill we
--- can use right now, whoever started it. Nothing continues it: do nothing,
--- the burst takes the end of the chain.
-local ranked = sc_rank_ws and sc_rank_ws(target.id, Get_Party_Prefer()) or {}
-local best = ranked[1]
-if best and active_profile and active_profile.use_weaponskills ~= false then
-windower.send_command('input /ws \"' .. best.name .. '\" <t>')
-isBusy = Action_Delay
-dnc_flourish_pending = true
-end
-else
-local options = sc_get_ws(target.id) or {}
-local fired = false
-for _, ws in ipairs(options) do
-if fired then break end
-for _, closer in ipairs(Get_WS_Closers() or {}) do
-if ws == closer then
-windower.send_command('input /ws \"' .. closer .. '\" <t>')
-isBusy = Action_Delay
-dnc_flourish_pending = true
-fired = true
-break
-end
-end
-end
-end
-end
-end
-coroutine.sleep(0.5)
 end
 end
 -- COMBAT

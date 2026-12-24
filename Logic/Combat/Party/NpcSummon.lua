@@ -411,17 +411,23 @@ end
 local lowmp_last = {}   -- trust name -> os.clock() of its last swap
 local function Swap_Trust(name)
     local r = Resolve(name)
-    Say(name .. ' is low on MP: dismissing and summoning again.')
+    Say(name .. ' is low on MP: dismissing and restoring the same trust.')
+    -- Keep the trust in tracked_trusts: that list is the desired roster, not
+    -- merely the currently visible party. Removing it here prevented the
+    -- running Trust_Tick from noticing the missing trust and restoring it.
     tracked_trusts = tracked_trusts or {}
-    for i = #tracked_trusts, 1, -1 do
-        if Lower(tracked_trusts[i]) == Lower(name) then
-            table.remove(tracked_trusts, i)
-        end
-    end
+    trust_recovery_pending = trust_recovery_pending or {}
+    trust_recovery_pending[name] = true
+    trust_recovery_paused = true
+    trust_resummon_last = trust_resummon_last or {}
+    trust_resummon_last[name] = nil
     windower.send_command('input /retr ' .. name)
-    if r and Trust_Summon then
+    if not Start_Engine and r and Trust_Summon then
+        -- When Domo is stopped, queue the same trust through the manual
+        -- summon path. While running, Trust_Tick owns recovery and will
+        -- resummon the still-tracked trust after the dismissal completes.
         coroutine.schedule(function()
-            coroutine.sleep(1.2)   -- summon it again right away
+            coroutine.sleep(1.2)
             Trust_Summon(r.spell.en, true)
         end, 0)
     end

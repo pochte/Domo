@@ -53,6 +53,12 @@ and actor_id
 and not Is_Party_Member(actor_id)
 then
 local actor = windower.ffxi.get_mob_by_id(actor_id)
+-- Player-owned pets (including SMN avatars such as Garuda) can appear
+-- as the action actor, but their actions must never be treated as damage
+-- against their own master. Is_Player_Pet uses the owner's pet_index.
+if actor and Is_Player_Pet and Is_Player_Pet(actor) then
+break
+end
 last_damage_source =
 actor and actor.name
 or last_damage_source
@@ -245,8 +251,51 @@ end
 end
 return false
 end
+-- Followers occasionally inherit a target that the leader has stopped
+-- fighting (for example, a mob stolen by another party). Keep the current
+-- target while we are actively landing hits; after 10 seconds without a
+-- successful personal hit, ask the configured leader for their current target.
+local FOLLOWER_TARGET_IDLE_SECONDS = 10
+local FOLLOWER_ASSIST_REFRESH_INTERVAL = 10
+local function Refresh_Idle_Follower_Target(player, current_id, now, last_refresh)
+    if not settings or not settings.assist or settings.assist == '' then
+        return last_refresh
+    end
+    local last_hit = last_self_hit_on_current_target or combat_lock_time or now
+    if (now - last_hit) < FOLLOWER_TARGET_IDLE_SECONDS
+        or (now - (last_refresh or 0)) < FOLLOWER_ASSIST_REFRESH_INTERVAL then
+        return last_refresh
+    end
+    last_refresh = now
+    local old_target_id = current_id
+    -- /assist resolves the leader's live target in the client. Allow the
+    -- target packet to settle before reading <t>.
+    windower.send_command('input /assist ' .. settings.assist)
+    coroutine.sleep(0.25)
+    local leader_target = windower.ffxi.get_mob_by_target('t')
+    if leader_target and leader_target.id and leader_target.id ~= old_target_id
+        and Can_Switch_To(leader_target, player) then
+        if Handoff_Combat_Lock(leader_target,
+            '[Domo] No personal hit for 10 seconds; following leader to: ') then
+            last_self_hit_on_current_target = os.clock()
+            damage_watch_target_id = leader_target.id
+            return last_refresh
+        end
+    end
+    -- /assist can temporarily select the leader or an invalid target. Keep
+    -- the existing fight target unless a valid replacement was confirmed.
+    if old_target_id then
+        local old_target = windower.ffxi.get_mob_by_id(old_target_id)
+        if old_target and old_target.valid_target then
+            Select_Target_By_Id(old_target)
+        end
+    end
+    last_self_hit_on_current_target = os.clock()
+    return last_refresh
+end
 function Engagement_Sync()
 local lock_missing_since = nil
+local last_follower_assist_refresh = 0
 while Start_Engine do
 local player = windower.ffxi.get_player()
 if player then
@@ -255,6 +304,10 @@ end
 if player and player.status == 1
 and not (Follower_Idle and Follower_Idle())
 then
+local current_target = windower.ffxi.get_mob_by_target('t')
+local current_target_id = combat_locked_target_id or (current_target and current_target.id)
+last_follower_assist_refresh = Refresh_Idle_Follower_Target(
+    player, current_target_id, os.clock(), last_follower_assist_refresh)
 local target_ok = false
 local current_id = nil
 if combat_locked_target_id then

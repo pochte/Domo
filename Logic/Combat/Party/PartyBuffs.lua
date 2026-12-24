@@ -307,8 +307,19 @@ local function Cleanse_Tick(roster)
     end
     local now = os.clock()
     local ignore = {}
-    for _, n in ipairs(Opt('cleanse_ignore', { 'Evasion Down' })) do
-        ignore[string.lower(n)] = true
+    local info = windower.ffxi.get_info()
+    local in_krt = info and info.zone == 190
+    for _, n in ipairs(Opt('cleanse_ignore', {})) do
+        local key = string.lower(n)
+        -- Evasion Down is ignored only in King Ranperre's Tomb. Outside KRT,
+        -- it remains eligible for normal cleansing even if an older saved
+        -- settings file still contains it in cleanse_ignore.
+        if key ~= 'evasion down' or in_krt then
+            ignore[key] = true
+        end
+    end
+    if in_krt then
+        ignore['evasion down'] = true
     end
     local delay = My_Turn_Delay(roster, Opt('cleanse_step', 2), 0)
     if not delay then

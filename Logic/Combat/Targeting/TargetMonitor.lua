@@ -70,6 +70,10 @@ tostring(combat_locked_target_id)
 )
 Clear_Combat_Target()
 else
+if settings and settings.engage == false then
+    windower.ffxi.follow(0)
+    Clear_Combat_Target()
+else
 -- Pre-engage lock that never actually reached combat.
 local locked =
 windower.ffxi.get_mob_by_id(combat_locked_target_id)
@@ -113,17 +117,20 @@ then
     else
         local dist = locked.distance and math.sqrt(locked.distance)
         if dist and dist <= ((Stop_Range and Stop_Range(locked)) or 3) + 1 then
-            Debug.Log(
-                '>>> RESENDING /attack on <<< target=' ..
-                tostring(locked.id)
-            )
-            windower.send_command('input /attack on')
+            if not (settings and settings.engage == false) then
+                Debug.Log(
+                    '>>> RESENDING /attack on <<< target=' ..
+                    tostring(locked.id)
+                )
+                windower.send_command('input /attack on')
+            end
         elseif dist and dist > 3.5 then
             windower.ffxi.follow(locked.index)
         end
     end
 end
 -- No longer bench the mob after 10s — keep trying melee instead.
+end
 end
 end
 coroutine.sleep(0.1)

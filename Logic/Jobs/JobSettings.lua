@@ -25,7 +25,7 @@ local BARSPELLS_STATUS = {
 }
 local AVATARS = {
     'Ifrit', 'Titan', 'Leviathan', 'Garuda', 'Shiva', 'Ramuh',
-    'Fenrir', 'Diabolos', 'Carbuncle', 'Cait Sith', 'Siren', 'Atomos',
+    'Fenrir', 'Diabolos', 'Carbuncle', 'Cait Sith', 'Siren',
 }
 local COR_ROLLS = {
     "Fighter's", 'Chaos', "Wizard's", "Evoker's", "Corsair's",

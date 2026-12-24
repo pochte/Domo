@@ -380,6 +380,7 @@ local PULLER_JAS = {
     'Fight', -- BST
 }
 function Camp_Puller_Try_Pull(mob, distance)
+    if settings and settings.engage == false then return false end
     if not Is_Camp_Puller or not Is_Camp_Puller() then
         return false
     end

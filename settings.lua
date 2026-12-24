@@ -10,6 +10,8 @@ ws_sc_starter = { 'Savage Blade' }
 ws_sc_closers = {
     'Savage Blade',
 }
+-- Shared minimum TP for fresh chain starts and Spam WS behaviour.
+ws_tp_threshold = 1000
 -- MAGIC BURST TIMING
 burst_when = 'final'
 burst_quiet = 2
@@ -105,7 +107,7 @@ party_commands = {
     doom_holy_water = true,
     holy_water_tries = 8,
     cleanse_step = 2,
-    cleanse_ignore = { 'Evasion Down' },
+    cleanse_ignore = {},
     regroup_timeout = 45,
     go_home_items = {
         { name = 'Warp Ring',   slot = 'ring2' },

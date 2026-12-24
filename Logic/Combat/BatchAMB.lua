@@ -5,7 +5,7 @@ local BatchAMB = {}
 BatchAMB.state = {
     magic_type         = 'Fire',
     high_tier_nuke     = 'MB Only',
-    impact_enabled     = false,
+    impact_enabled     = settings and settings.job_impact_enabled == true or false,
     sc_active          = false,
     sc_step_count      = 0,
     sc_last_time       = 0,
@@ -49,9 +49,12 @@ function BatchAMB.toggle_high_tier_nuke()
     end
     return BatchAMB.state.high_tier_nuke
 end
-function BatchAMB.toggle_impact()
-    BatchAMB.state.impact_enabled = not BatchAMB.state.impact_enabled
+function BatchAMB.set_impact(value)
+    BatchAMB.state.impact_enabled = value and true or false
     return BatchAMB.state.impact_enabled
+end
+function BatchAMB.toggle_impact()
+    return BatchAMB.set_impact(not BatchAMB.state.impact_enabled)
 end
 function BatchAMB.on_skillchain_detected(sc_name)
     local now = os.clock()

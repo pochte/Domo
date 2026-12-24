@@ -29,11 +29,16 @@ if rp and mob then
     end
     return rp.engage_distance or Melee_Range()
 end
+if active_profile and active_profile.auto_engage == false then
+    -- The profile's normal idle distance is casting range, but universal
+    -- Engage explicitly opts this character into melee/TP engagement.
+    if Mage_Engage_Enabled and Mage_Engage_Enabled() then
+        return Melee_Range()
+    end
+    return Cast_Range()
+end
 if active_profile and active_profile.engage_distance then
 return active_profile.engage_distance
-end
-if active_profile and active_profile.auto_engage == false then
-return Cast_Range()
 end
 return Melee_Range()
 end

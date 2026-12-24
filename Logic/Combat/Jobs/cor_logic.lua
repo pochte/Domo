@@ -201,6 +201,10 @@ function Domo_Do_Bolters()
         windower.add_to_chat(167, "[Domo] Bolter's Roll needs COR as your main or sub job.")
         return false
     end
+    if isCasting or (tonumber(isBusy) or 0) > 0 then
+        windower.add_to_chat(167, "[Domo] Bolter's Roll skipped: character is busy.")
+        return false
+    end
     if Follower_Gate_Bypass then Follower_Gate_Bypass(true) end
     local ok, started = pcall(CorLogic_BatchB_BoltersOneShot)
     if Follower_Gate_Bypass then Follower_Gate_Bypass(false) end

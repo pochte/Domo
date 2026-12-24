@@ -469,6 +469,10 @@ function Buff_Tick()
     if not player then return end
     local now = os.clock()
     Update_Job_Profile()
+    -- SMN owns its avatar, Blood Pact, ward, Favor and Siphon rotation.
+    -- This file replaces the inline Buff_Tick in Domo.lua when mage logic
+    -- is loaded, so the SMN dispatcher must also be called here.
+    if current_job == 'SMN' and SMN_Tick and SMN_Tick() then return end
     -- 1. DEBUFF LOGIC :Once per mob
     if active_profile.debuffs then
         Ensure_Debuff_Target()
@@ -503,6 +507,11 @@ function Buff_Tick()
                     names = nil
                 end
                 if names and names[1] then
+                    -- The GEO Job tab can replace the profile's Geo spell while
+                    -- retaining its target, Blaze and follow-up metadata.
+                    if current_job == 'GEO' and #names == 1 and Job_Override_Name then
+                        names[1] = Job_Override_Name(names[1], current_job)
+                    end
                     local spell_key = tostring(mob_id)
                         .. ':' .. tostring(names[1])
                     local before_key = 'before:' .. spell_key
@@ -846,36 +855,47 @@ function Buff_Tick()
         local party = windower.ffxi.get_party()
         local earlier_target_exists = false  -- an earlier (higher priority) entry has a valid target
         for _, eb in ipairs(active_profile.entrust_buffs) do
+            local spell_name = eb.spell
+            -- Auto preserves the profile's party-aware spell rotation. A concrete
+            -- Job-tab choice replaces the spell for every profile target rule.
+            if current_job == 'GEO' and Job_GEO_Entrust then
+                local selected = Job_GEO_Entrust()
+                if selected and selected ~= 'Auto' then spell_name = selected end
+            end
             local interval = (eb.interval or 1) * 60
-            local last = entrust_last_cast[eb.spell]
-            local candidate = Find_Entrust_Target(eb, party, me_zone, now)
+            local last = entrust_last_cast[spell_name]
+            local entrust_entry = eb
+            if spell_name ~= eb.spell then
+                entrust_entry = setmetatable({ spell = spell_name }, { __index = eb })
+            end
+            local candidate = Find_Entrust_Target(entrust_entry, party, me_zone, now)
             local skip = eb.fallback and earlier_target_exists
             if candidate and not eb.fallback then earlier_target_exists = true end
             local ent = eb.ability or 'Entrust'
             if skip then
-                Entrust_Debug(eb.spell .. ':skip', eb.spell .. ' skipped (fallback; a mage target exists)')
+                Entrust_Debug(spell_name .. ':skip', spell_name .. ' skipped (fallback; a mage target exists)')
             elseif last and now - last < interval then
-                Entrust_Debug(eb.spell .. ':cd', eb.spell .. ' on interval, ' .. math.ceil(interval - (now - last)) .. 's left')
+                Entrust_Debug(spell_name .. ':cd', spell_name .. ' on interval, ' .. math.ceil(interval - (now - last)) .. 's left')
             elseif not candidate then
-                Entrust_Debug(eb.spell .. ':nt', 'no valid target in range for ' .. tostring(eb.spell) .. ' | party: ' .. Entrust_Party_Summary(party, me_zone))
+                Entrust_Debug(spell_name .. ':nt', 'no valid target in range for ' .. tostring(spell_name) .. ' | party: ' .. Entrust_Party_Summary(party, me_zone))
             else
                 local armed = Has_Buff_Named(ent)
                 if not armed then
                     local ok = Can_Cast_Ability(ent)
-                    Entrust_Debug(eb.spell .. ':ja', 'target ' .. candidate .. '; ' .. ent .. ' not active; Can_Cast_Ability=' .. tostring(ok) .. (ok and '' or (' (' .. Ability_Block_Reason(ent) .. ')')))
+                    Entrust_Debug(spell_name .. ':ja', 'target ' .. candidate .. '; ' .. ent .. ' not active; Can_Cast_Ability=' .. tostring(ok) .. (ok and '' or (' (' .. Ability_Block_Reason(ent) .. ')')))
                     if ok then
                         Cast_Ability(ent)
                         return
                     end
                 else
-                    local spell = res.spells:with('name', eb.spell)
-                    local ok = spell and Cast_Spell_On(eb.spell, candidate)
-                    Entrust_Debug(eb.spell .. ':sp', ent .. ' active; Cast_Spell_On(' .. eb.spell .. ', ' .. candidate .. ')=' .. tostring(ok and true or false) .. (spell and '' or ' (spell not in res)'))
+                    local spell = res.spells:with('name', spell_name)
+                    local ok = spell and Cast_Spell_On(spell_name, candidate)
+                    Entrust_Debug(spell_name .. ':sp', ent .. ' active; Cast_Spell_On(' .. spell_name .. ', ' .. candidate .. ')=' .. tostring(ok and true or false) .. (spell and '' or ' (spell not in res)'))
                     if ok then
-                        entrust_last_target[eb.spell] = { name = candidate, at = now }
+                        entrust_last_target[spell_name] = { name = candidate, at = now }
                         pending_cast = {
                             store = entrust_last_cast,
-                            key = eb.spell,
+                            key = spell_name,
                             spell_id = spell.id,
                             sent_at = now,
                         }

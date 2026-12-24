@@ -75,22 +75,27 @@ local function pick_first_known_ws(ws_list)
     local res_ws = require('resources').weapon_skills
     for _, name in ipairs(ws_list) do
         for id, info in pairs(res_ws) do
-            if info.en and info.en:lower() == name:lower() and known_ws[id] then
+            if info.en and info.en:lower() == name:lower() and known_ws[id]
+                and (not WS_Is_Available or WS_Is_Available(info.en)) then
                 return info.en
             end
         end
     end
-    return ws_list[1]
+    return nil
 end
 -- Returns the exact WS name to execute for COR or RNG based on Ranged/Melee mode
 function RangedLogic.select_ws(job_short, preferred_ranged_ws)
     local job = (job_short or ''):upper()
+    if settings and settings.job_ranged_ws_mode then
+        RangedLogic.set_ws_mode(settings.job_ranged_ws_mode)
+    end
     local mode = RangedLogic.state.ws_mode
     if job == 'COR' then
         if mode == 'Melee' then
-            return 'Savage Blade'
+            return pick_first_known_ws({ 'Savage Blade' })
         end
-        if preferred_ranged_ws and preferred_ranged_ws ~= '' then
+        if preferred_ranged_ws and preferred_ranged_ws ~= ''
+            and (not WS_Is_Available or WS_Is_Available(preferred_ranged_ws)) then
             return preferred_ranged_ws
         end
         return pick_first_known_ws(COR_RANGED_PRIORITY)
@@ -98,7 +103,8 @@ function RangedLogic.select_ws(job_short, preferred_ranged_ws)
         if mode == 'Melee' then
             return pick_first_known_ws(RNG_MELEE_PRIORITY)
         end
-        if preferred_ranged_ws and preferred_ranged_ws ~= '' then
+        if preferred_ranged_ws and preferred_ranged_ws ~= ''
+            and (not WS_Is_Available or WS_Is_Available(preferred_ranged_ws)) then
             return preferred_ranged_ws
         end
         return pick_first_known_ws(RNG_RANGED_PRIORITY)

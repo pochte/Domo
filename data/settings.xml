@@ -30,7 +30,14 @@
         <gather_logging>false</gather_logging>
         <gather_mining>false</gather_mining>
         <healer_mode>true</healer_mode>
+        <healer_threshold>80</healer_threshold>
         <job_blm_element>Auto</job_blm_element>
+        <job_brd_aria>false</job_brd_aria>
+        <job_brd_carnwenhan>false</job_brd_carnwenhan>
+        <job_brd_daurdabla>false</job_brd_daurdabla>
+        <job_brd_gjallarhorn>false</job_brd_gjallarhorn>
+        <job_brd_marsyas>false</job_brd_marsyas>
+        <job_brd_miracle_cheer>false</job_brd_miracle_cheer>
         <job_brd_songs>Honor March,Knight&apos;s Minne V,Valor Minuet V,Mage&apos;s Ballad III</job_brd_songs>
         <job_cor_light_shot>true</job_cor_light_shot>
         <job_cor_roll1>Fighter&apos;s</job_cor_roll1>
@@ -47,16 +54,19 @@
         <job_rdm_element>Fire</job_rdm_element>
         <job_rdm_enspell>Enthunder</job_rdm_enspell>
         <job_run_rune>Ignis</job_run_rune>
-        <job_smn_avatar>Ifrit</job_smn_avatar>
+        <job_smn_avatar>Garuda</job_smn_avatar>
         <job_smn_mode>Mewling</job_smn_mode>
         <job_thf_th_mode>true</job_thf_th_mode>
         <job_whm_barspell>Barfira</job_whm_barspell>
         <job_whm_barspell_status>None</job_whm_barspell_status>
         <join_all>true</join_all>
+        <engage>true</engage>
         <mage_engage>false</mage_engage>
         <mirror_clicks>false</mirror_clicks>
         <mount_hotkey>^e</mount_hotkey>
         <mount_name />
+        <group_role></group_role>
+        <party_role>dps</party_role>
         <pharmacy_ignore_poison>false</pharmacy_ignore_poison>
         <pharmacy_mode>false</pharmacy_mode>
         <pharmacy_party>false</pharmacy_party>
@@ -75,6 +85,8 @@
         <vw_navigate>false</vw_navigate>
         <weaponskill>Expiacion</weaponskill>
         <weaponskill_active>true</weaponskill_active>
+        <ws_behavior>smart</ws_behavior>
+        <ws_tp_threshold>1000</ws_tp_threshold>
     </global>
     <baelfire>
         <abyssea_mode>yellow</abyssea_mode>
@@ -91,6 +103,7 @@
         <force_leader>true</force_leader>
         <gather_clamming>true</gather_clamming>
         <gather_mining>true</gather_mining>
+        <healer_threshold>70</healer_threshold>
         <job_blm_element>Fire</job_blm_element>
         <job_cor_roll1>Corsair&apos;s</job_cor_roll1>
         <job_cor_roll2>Samurai</job_cor_roll2>
@@ -102,11 +115,14 @@
         <job_rdm_enspell>Enaero</job_rdm_enspell>
         <job_run_rune>Auto</job_run_rune>
         <job_smn_avatar>Cait Sith</job_smn_avatar>
+        <job_smn_mode>Normal</job_smn_mode>
         <job_thf_th_mode>false</job_thf_th_mode>
         <job_whm_barspell>Barblizzara</job_whm_barspell>
         <job_whm_barspell_status>Barstonra</job_whm_barspell_status>
         <join_all>false</join_all>
+        <engage>true</engage>
         <mage_engage>true</mage_engage>
+        <mount_hotkey>!.</mount_hotkey>
         <pharmacy_ignore_poison>true</pharmacy_ignore_poison>
         <pharmacy_mode>true</pharmacy_mode>
         <pharmacy_party>true</pharmacy_party>
@@ -114,8 +130,11 @@
         <role_set_by_user>true</role_set_by_user>
         <semi_auto>true</semi_auto>
         <show_mob_id>true</show_mob_id>
+        <spell />
         <target>rank eft</target>
         <trust_lowmp>false</trust_lowmp>
+        <weaponskill />
+        <weaponskill_active>false</weaponskill_active>
     </baelfire>
     <ullona>
         <assist>Nefrpitou</assist>
@@ -126,6 +145,7 @@
         <food_active>false</food_active>
         <gather_clamming>true</gather_clamming>
         <gather_mining>true</gather_mining>
+        <healer_threshold>70</healer_threshold>
         <job_cor_roll1>Chaos</job_cor_roll1>
         <job_cor_roll2>Fighter&apos;s</job_cor_roll2>
         <job_geo_entrust>Indi-Haste</job_geo_entrust>
@@ -134,6 +154,7 @@
         <job_rdm_element>Auto</job_rdm_element>
         <job_rdm_enspell>Enaero</job_rdm_enspell>
         <job_run_rune>Auto</job_run_rune>
+        <job_smn_avatar>Garuda</job_smn_avatar>
         <job_smn_mode>Normal</job_smn_mode>
         <job_thf_th_mode>false</job_thf_th_mode>
         <job_whm_barspell>Baraera</job_whm_barspell>
@@ -142,6 +163,7 @@
         <pharmacy_ignore_poison>true</pharmacy_ignore_poison>
         <pharmacy_mode>true</pharmacy_mode>
         <pharmacy_party>true</pharmacy_party>
+        <rest_active>false</rest_active>
         <role_set_by_user>true</role_set_by_user>
         <target>Locus Dire Bat</target>
         <trust_lowmp>false</trust_lowmp>

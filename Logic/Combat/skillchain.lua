@@ -399,8 +399,13 @@ local function get_main_weapon_name()
         or not items.equipment then
         return ''
     end
+    local slot = 'main'
+    if (current_job == 'COR' or current_job == 'RNG')
+        and ((settings and settings.job_ranged_ws_mode) or 'Ranged') == 'Ranged' then
+        slot = 'range'
+    end
     local main_idx =
-        items.equipment.main
+        items.equipment[slot]
     if not main_idx
         or main_idx == 0 then
         return ''
@@ -533,11 +538,6 @@ function sc_rank_ws(target_id, prefer)
         end
         return a.name < b.name
     end)
--- [BatchB_WSModeHook]
-local BatchAWSMode = require('Logic/Combat/BatchAWSMode')
-function Skillchain_BatchB_CanUseWS(tp, is_leader, has_closer)
-    return BatchAWSMode.can_use_ws(tp, is_leader, has_closer)
-end
 return result
 end
 -- ACTION PACKET HANDLER 

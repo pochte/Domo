@@ -31,12 +31,30 @@ do
 end
 -- MODULES & FALLBACK DEFINITIONS
 dofile(windower.addon_path .. 'settings.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Weaponskill/Selection.lua')
 dofile(windower.addon_path .. 'Logic/Combat/Jobs/PlayMode.lua')
+-- Resolve the selected role from persisted character settings. The role UI and
+-- start announcement both use this helper; a missing helper must never default
+-- a follower/semi character to claiming leadership.
+function Get_Play_Mode()
+    if not settings then return 'follower' end
+    if settings.semi_auto then return 'semi' end
+    if settings.force_leader then return 'leader' end
+    if settings.assist and settings.assist ~= '' then return 'follower' end
+    local saved = tostring(settings.default_role or ''):lower()
+    if saved == 'follower' then
+        return saved
+    end
+    if settings.autotarget then return 'leader' end
+    -- No explicit mode is safer as follower than announcing false leadership.
+    return 'follower'
+end
 dofile(windower.addon_path .. 'Logic/Combat/Party/FollowerGate.lua')
 dofile(windower.addon_path .. 'Logic/Combat/Party/WarpLogic.lua')
 dofile(windower.addon_path .. 'Logic/Combat/skillchain.lua')
 dofile(windower.addon_path .. 'Logic/Combat/magicburst.lua')
 dofile(windower.addon_path .. 'Logic/Combat/JobLogic.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Weaponskill/Controller.lua')
 local loaded_job_logic = {}
 -- Jobs that load HealBuffLogic.lua (automatic curing, buffs, debuffs, dispel,
 -- haste, refresh) and RestLogic.lua. Everything else keeps the inline
@@ -152,7 +170,6 @@ local move_threshold = 0.05
 -- COMBAT STATE
 local trust_ws_countdown = 0
 lockon_done = false
-local ws_index = 1
 PlayerH = 0
 -- DNC
 dnc_flourish_pending = false  -- global: Combat, dnc_logic.lua and Try_DNC_Actions share it
@@ -273,6 +290,26 @@ entrust_ability_last_success = {}
 dispel_last_cast = {}
 mob_spell_last_cast = {}
 Load_Profile_Logic(job)
+-- Keep Group Role valid for the active job. Unsupported roles fall back to DPS;
+-- Leader / Follower / Semi are never stored in this selector.
+do
+    local ok, GroupRole = pcall(require, 'Logic/Combat/Jobs/PlayMode')
+    local selected = tostring(settings and settings.group_role or 'dps'):lower()
+    if ok and GroupRole and GroupRole.is_role_available and not GroupRole.is_role_available(selected, active_profile, job) then
+        selected = 'dps'
+        GroupRole.set_role('dps', true)
+        if settings then
+            settings.group_role = selected
+            settings.party_role = selected
+            if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+        end
+    elseif ok and GroupRole and GroupRole.set_role then
+        GroupRole.set_role(selected, true)
+    end
+    if selected == 'puller' and Camp_Assign_Puller and player.name ~= camp_puller_name then
+        Camp_Assign_Puller(player.name)
+    end
+end
 if Apply_Job_Mode_Default then
     Apply_Job_Mode_Default(job)
 end
@@ -361,6 +398,8 @@ semi_auto = false,
 force_leader = false, -- sticky Leader: ignore party "I'm the Leader"/start assist hijack
 role_set_by_user = false, -- true after player clicks Leader/Follower/Semi
 default_role = '', -- 'leader' or 'follower' from job until user overrides
+group_role = '', -- combat priority: dps/nuke/buff/puller/healer
+party_role = 'dps', -- legacy compatibility mirror for older settings files
 buffs_active = true,
 cure_active = true,
 rest_active = true,
@@ -370,15 +409,25 @@ job_blm_element = 'Auto',
 job_rdm_enspell = 'Enthunder',
 job_whm_barspell = 'Barfira',
 job_whm_barspell_status = 'None',
-job_smn_avatar = 'Ifrit',
+job_smn_avatar = 'Garuda',
+job_impact_enabled = false,
 job_cor_roll1 = "Fighter's",
 job_cor_roll2 = 'Chaos',
 job_cor_light_shot = true,
 job_nin_utsusemi = true,
 job_nin_elements = '',
 job_brd_songs = "Honor March,Knight's Minne V,Valor Minuet V,Mage's Ballad III",
+job_brd_gjallarhorn = false,
+job_brd_daurdabla = false,
+job_brd_marsyas = false,
+job_brd_miracle_cheer = false,
+job_brd_carnwenhan = false,
+job_brd_aria = false,
 mage_engage = false,  -- nukers: engage + TP weaponskills
+engage = true,       -- global permission for normal combat engagement
 aoe_mode = false,     -- AOE nukes + AOE weaponskills
+ws_tp_threshold = 1000, -- shared minimum TP for fresh WS starts / Spam WS
+ws_behavior = 'smart', -- smart | preset | spam | none
 show_mob_id = false,  -- NM Hunt: announce target name + ID on <t> change (no start needed)
 pharmacy_mode = false,
 gather_mining = false,
@@ -393,6 +442,21 @@ mount_name = '',
 mount_hotkey = '!.',
 }
 settings = config.load(defaults)
+-- Restore Group Role independently of the primary operating Mode.
+-- Old Leader/Follower values belonged to the primary Mode, so migrate them to DPS.
+do
+    local ok, GroupRole = pcall(require, 'Logic/Combat/Jobs/PlayMode')
+    local saved_role = tostring(settings.group_role or ''):lower()
+    if saved_role == '' then saved_role = tostring(settings.party_role or 'dps'):lower() end
+    if saved_role == 'leader' or saved_role == 'follower' or saved_role == 'semi' then
+        saved_role = 'dps'
+    end
+    if ok and GroupRole and GroupRole.set_role then
+        if not GroupRole.set_role(saved_role, true) then saved_role = 'dps'; GroupRole.set_role('dps', true) end
+    end
+    settings.group_role = saved_role
+    settings.party_role = saved_role
+end
 -- Persist character settings after any in-game edit so they become this
 -- player's defaults on the next load (settings.xml for the character).
 function Domo_Save_Player_Settings(quiet)
@@ -447,6 +511,7 @@ pcall(dofile, windower.addon_path .. 'Logic/MonitorWatch.lua')
 dofile(windower.addon_path .. 'Logic/ZoneLogic/Escha/EschaLogic.lua')
 dofile(windower.addon_path .. 'Logic/ZoneLogic/Bcnm/BcnmLogic.lua')
 dofile(windower.addon_path .. 'Logic/Combat/Jobs/JobSettings.lua')
+dofile(windower.addon_path .. 'Logic/Combat/Jobs/SpeedBuffs.lua')
 dofile(windower.addon_path .. 'Logic/Combat/Targeting/TargetLogic.lua')
 pcall(dofile, windower.addon_path .. 'data/KnownPHs.lua')
 -- NMs/PHs you add in-game: 1st add = session, 2nd add = saved (data/user_known.txt).
@@ -685,7 +750,7 @@ function Domo_Do_Start(opts)
         -- switch to follower and assist this character. Semi-Auto stays put.
         -- from_party starts still announce if THIS client is the leader mode
         -- character who is starting (opts.claim_leader).
-        local mode = Get_Play_Mode and Get_Play_Mode() or 'leader'
+        local mode = Get_Play_Mode and Get_Play_Mode() or 'follower'
         do
             local function say(msg)
                 if Party_Say then
@@ -745,9 +810,11 @@ print('//domo rest on/off')
 print('//domo range <yalms>')
 print('//domo burstmode   (BLM/SCH: nuke only during magic burst)')
 print('//domo freenuke    (BLM/SCH: tier IV and lower on the target, V/VI for burst)')
-print('//domo chainmode   (fire the full ordered ws_sc_chain)')
-print('//domo partychain  (continue any open skillchain with the best weaponskill)')
-print('//domo openmode    (opener + closers only)')
+print('//domo wsmode <smart|preset|spam|none>')
+print('//domo wschain list | new | clear | remove <step> | add <WS name> [TP] | addprop <property> [TP] | addelement <element> [TP]')
+print('//domo chainmode   (legacy alias for Preset Chain)')
+print('//domo partychain  (legacy alias for Smart Chain)')
+print('//domo openmode    (legacy alias for Smart Chain)')
 print('//domo retrust')
 print('//domo join <name>   (same as them telling you the phrase)')
 print('//domo join cancel')
@@ -1417,9 +1484,7 @@ if command == 'follower' then
     end
     -- Quiet: Follower mode is shown on the UI Role button.
     windower.send_command('input /assist ' .. name)
-    if active_profile
-        and active_profile.auto_engage == false
-    then
+    if settings and settings.engage == false then
         windower.send_command(
             'wait 0.4; input /attack off'
         )
@@ -1463,11 +1528,18 @@ Update_Job_Profile()
 Set_Nuke_Mode('burst')
 return
 end
-if command == 'engage' or command == 'mageengage' then
+if command == 'engage' then
+local on = args[2] ~= 'off'
+settings.engage = on
+if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+windower.add_to_chat(3, '[Domo] Engage: ' .. (on and 'ON' or 'OFF'))
+return
+end
+if command == 'mageengage' then
 local on = args[2] ~= 'off'
 settings.mage_engage = on
 if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
-windower.add_to_chat(3, '[Domo] Mage engage (TP): ' .. tostring(on))
+windower.add_to_chat(3, '[Domo] Legacy mage engage (TP): ' .. tostring(on))
 return
 end
 if command == 'aoe' then
@@ -1477,35 +1549,82 @@ if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
 windower.add_to_chat(3, '[Domo] AOE mode: ' .. tostring(on))
 return
 end
+if command == 'impact' then
+    settings.job_impact_enabled = args[2] ~= 'off'
+    local ok_amb, BatchAMB = pcall(require, 'Logic/Combat/BatchAMB')
+    if ok_amb and BatchAMB and BatchAMB.set_impact then
+        BatchAMB.set_impact(settings.job_impact_enabled)
+    end
+    if Domo_Save_Player_Settings then Domo_Save_Player_Settings(true) end
+    windower.add_to_chat(3, '[Domo] Impact attempt: ' .. (settings.job_impact_enabled and 'ON' or 'OFF'))
+    return
+end
 if command == 'freenuke' then
 Update_Job_Profile()
 Set_Nuke_Mode('free')
 return
 end
+if command == 'wsmode' or command == 'wsbehavior' then
+Update_Job_Profile()
+Set_WS_Mode(args[2] or 'smart')
+return
+end
+if command == 'wschain' then
+    Update_Job_Profile()
+    local action = args[2] or 'list'
+    if action == 'list' then
+        local chain = Get_Configured_WS_Chain and Get_Configured_WS_Chain() or {}
+        if #chain == 0 then
+            windower.add_to_chat(167, '[Domo] No preset WS sequence configured.')
+        else
+            for i, entry in ipairs(chain) do
+                local label = entry.kind and (entry.value .. ' (' .. entry.kind .. ')') or (entry.name or entry[1])
+                windower.add_to_chat(207, string.format('[Domo] %d. %s @ %d TP', i, tostring(label), tonumber(entry.tp or entry[2]) or Get_WS_TP_Threshold()))
+            end
+        end
+        return
+    elseif action == 'new' then
+        New_WS_Preset_Chain()
+        windower.add_to_chat(2, '[Domo] Started a new empty preset WS sequence.')
+        return
+    elseif action == 'clear' then
+        Clear_WS_Preset_Chain()
+        windower.add_to_chat(2, '[Domo] Preset WS sequence cleared; profile sequence will be used.')
+        return
+    elseif action == 'remove' then
+        if Remove_WS_Preset_Entry(args[3]) then windower.add_to_chat(2, '[Domo] Removed preset step ' .. tostring(args[3]))
+        else windower.add_to_chat(167, '[Domo] Invalid preset step number.') end
+        return
+    elseif action == 'add' or action == 'addprop' or action == 'addelement' then
+        local tp = tonumber(raw_args[#raw_args])
+        local last_is_tp = tp ~= nil
+        local value_end = #raw_args - (last_is_tp and 1 or 0)
+        local value = table.concat(raw_args, ' ', 3, value_end)
+        local kind = action == 'add' and 'ws' or (action == 'addprop' and 'property' or 'element')
+        local ok, why = Add_WS_Preset_Entry(kind, value, tp)
+        if ok then windower.add_to_chat(2, '[Domo] Added preset step: ' .. value)
+        else windower.add_to_chat(167, '[Domo] ' .. tostring(why)) end
+        return
+    end
+    windower.add_to_chat(167, '[Domo] Use //domo wschain list|new|clear|remove <step>|add <WS name> [TP]|addprop <property> [TP]|addelement <element> [TP].')
+    return
+end
 if command == 'partychain' then
 Update_Job_Profile()
-Set_WS_Mode('party')
+Set_WS_Mode('smart')
 return
 end
 if command == 'chainmode' then
 Update_Job_Profile()
-Set_WS_Mode('chain')
+Set_WS_Mode('preset')
 return
 end
 if command == 'openmode' then
 Update_Job_Profile()
-Set_WS_Mode('open')
+Set_WS_Mode('smart')
 return
 end
 end)
--- WEAPONSKILLS
-function Next_WS()
-local closers = Get_WS_Closers()
-if not closers or #closers == 0 then return nil end
-local ws = closers[ws_index]
-ws_index = (ws_index % #closers) + 1
-return ws
-end
 -- NOTE: HeadingTo, TurnToTarget and Combat now live in TargetLogic.lua.
 -- NOTE:
 -- Origin_Distance, Set_Origin and Path_To_Origin are now supplied by
@@ -1533,62 +1652,6 @@ isBusy = isBusy - 1
 end
 end
 coroutine.sleep(1)
-end
-end
-function SC_Monitor()
-while Start_Engine do
-local player = windower.ffxi.get_player()
-if player
-and not ((current_job == 'RDM' or current_job == 'GEO') and Debuff_Pending and Debuff_Pending())
-and player.status == 1
-and isBusy < 1
-and player.vitals.tp >= 1000
-and not (Follower_Idle and Follower_Idle())
-then
-local target = windower.ffxi.get_mob_by_target('t')
-if target and sc_ready and sc_ready(target.id) then
-local chain = Get_WS_Chain()
-if chain then
--- Ordered chain: step N has landed, so entry N + 1 is next.
--- Past the last entry the chain is finished; the opener fires
--- again once the window is gone.
-local step = sc_get_step and sc_get_step(target.id)
-local nxt = step and chain[step + 1]
-if nxt and player.vitals.tp >= nxt[2] then
-windower.send_command('input /ws \"' .. nxt[1] .. '\" <t>')
-isBusy = Action_Delay
-dnc_flourish_pending = true
-end
-elseif ws_mode == 'party' then
--- Partychain: continue the open skillchain with the best weaponskill we
--- can use right now, whoever started it. Nothing continues it: do nothing,
--- the burst takes the end of the chain.
-local ranked = sc_rank_ws and sc_rank_ws(target.id, Get_Party_Prefer()) or {}
-local best = ranked[1]
-if best and active_profile and active_profile.use_weaponskills ~= false then
-windower.send_command('input /ws \"' .. best.name .. '\" <t>')
-isBusy = Action_Delay
-dnc_flourish_pending = true
-end
-else
-local options = sc_get_ws(target.id) or {}
-local fired = false
-for _, ws in ipairs(options) do
-if fired then break end
-for _, closer in ipairs(Get_WS_Closers() or {}) do
-if ws == closer then
-windower.send_command('input /ws \"' .. closer .. '\" <t>')
-isBusy = Action_Delay
-dnc_flourish_pending = true
-fired = true
-break
-end
-end
-end
-end
-end
-end
-coroutine.sleep(0.5)
 end
 end
 -- COMBAT
